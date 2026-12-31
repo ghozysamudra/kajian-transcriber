@@ -1,0 +1,41 @@
+/** The languages the three speech models are used for. */
+export type Lang = "id" | "ar" | "en";
+export const LANGS: readonly Lang[] = ["id", "ar", "en"];
+
+export const LANG_NAMES: Record<Lang, string> = { id: "Indonesian", ar: "Arabic", en: "English" };
+
+/** A word of the finished transcript. Times in seconds from the start of the recording. */
+export interface Word {
+  text: string;
+  start: number;
+  end: number;
+  lang: Lang;
+  /** Mean log-probability the model gave it (0: certain). */
+  conf: number;
+  /** The first word of a paragraph. */
+  para?: boolean;
+  /** Set by hand: this word starts a new subtitle, or stays with the one before it. */
+  cue?: "new" | "same";
+}
+
+/** What each model heard over the same audio. */
+export type Hypotheses = Partial<Record<Lang, HypWord[]>>;
+
+export interface HypWord {
+  text: string;
+  start: number;
+  end: number;
+  conf: number;
+}
+
+/** One stretch of speech in one language. */
+export interface Span {
+  lang: Lang;
+  start: number;
+  end: number;
+}
+
+export interface Stretch {
+  start: number;
+  end: number;
+}

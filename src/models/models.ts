@@ -1,0 +1,95 @@
+import type { Lang } from "../pipeline/types.ts";
+import manifest from "./manifest.json" with { type: "json" };
+
+// The speech models are served by the app itself (npm run models puts them in public/models) and kept in the browser's
+// cache storage, so they are downloaded once. Everything here also works without cache storage, which browsers only
+// offer on https and localhost; the models are then downloaded again on every visit.
+
+export type ModelName = Lang | "vad";
+
+const CACHE = "kajian-models";
+const base = import.meta.env.BASE_URL;
+
+interface Part {
+  url: string;
+  size: number;
+}
+
+function parts(name: ModelName): Part[] {
+  const { size, sha256 } = manifest.files[name];
+  return Array.from({ length: Math.ceil(size / manifest.partSize) }, (_, i) => ({
+    url: `${base}models/${name}.${i}.bin?${sha256.slice(0, 12)}`,
+    size: Math.min(manifest.partSize, size - i * manifest.partSize),
+  }));
+}
+
+const openCache = () => ("caches" in globalThis ? caches.open(CACHE).catch(() => null) : Promise.resolve(null));
+
+/** How many bytes of these models are not in this browser yet. */
+export async function missingBytes(names: readonly ModelName[]): Promise<number> {
+  const cache = await openCache();
+  const sizes = await Promise.all(names.flatMap(parts).map(async (p) => ((await cache?.match(p.url)) ? 0 : p.size)));
+  return sizes.reduce((a, b) => a + b, 0);
+}
+
+async function fetchPart(part: Part, onBytes?: (n: number) => void, signal?: AbortSignal): Promise<Response> {
+  const response = await fetch(part.url, { signal }).catch((error) => {
+    if (signal?.aborted) throw error;
+    throw new Error("The speech models could not be downloaded. Check your connection and try again.");
+  });
+  // Servers that answer unknown paths with a page would otherwise put that page in the cache.
+  if (!response.ok || !response.body || response.headers.get("content-type")?.includes("text/html")) {
+    throw new Error("The speech models are not on this server. Run “npm run models” in the project folder.");
+  }
+  if (!onBytes) return response;
+  const count = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      onBytes(chunk.length);
+      controller.enqueue(chunk);
+    },
+  });
+  return new Response(response.body.pipeThrough(count), { headers: { "content-type": "application/octet-stream" } });
+}
+
+/** Puts these models into the browser's cache, reporting the bytes that arrive. */
+export async function downloadModels(names: readonly ModelName[], onBytes: (n: number) => void, signal?: AbortSignal): Promise<void> {
+  const cache = await openCache();
+  if (!cache) return;
+  const wanted = names.flatMap(parts);
+  const current = new Set((["id", "ar", "en", "vad"] as const).flatMap(parts).map((p) => new URL(p.url, location.href).href));
+  for (const request of await cache.keys()) if (!current.has(request.url)) await cache.delete(request);
+
+  const queue: Part[] = [];
+  for (const part of wanted) if (!(await cache.match(part.url))) queue.push(part);
+  await Promise.all(
+    Array.from({ length: 3 }, async () => {
+      for (let part = queue.shift(); part; part = queue.shift()) await cache.put(part.url, await fetchPart(part, onBytes, signal));
+    }),
+  );
+}
+
+/** A model, unpacked. */
+export async function loadModel(name: ModelName): Promise<Uint8Array> {
+  const cache = await openCache();
+  const list = parts(name);
+  const responses = await Promise.all(list.map(async (part) => (await cache?.match(part.url)) ?? fetchPart(part)));
+  const packed = new Blob(await Promise.all(responses.map((r) => r.blob())));
+  try {
+    const stream = packed.stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch {
+    await Promise.all(list.map((part) => cache?.delete(part.url)));
+    throw new Error("A speech model arrived damaged. Try again to download it once more.");
+  }
+}
+
+/** The WebAssembly engine: the faster build where the browser can run it. */
+export async function loadEngine(): Promise<WebAssembly.Module> {
+  for (const build of ["relaxed", "simd"]) {
+    const response = await fetch(`${base}engine/kajian-engine.${build}.wasm`);
+    if (!response.ok) throw new Error("The speech engine is missing on this server.");
+    const bytes = await response.arrayBuffer();
+    if (WebAssembly.validate(bytes)) return WebAssembly.compile(bytes);
+  }
+  throw new Error("This browser is too old to run the speech engine. Please update it.");
+}

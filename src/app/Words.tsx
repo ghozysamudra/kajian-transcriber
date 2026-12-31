@@ -1,0 +1,132 @@
+import { cn } from "@cloudflare/kumo";
+import { Fragment, type RefObject, useEffect } from "react";
+import { isUnsure, readsRightToLeft, scriptRuns } from "../pipeline/text.ts";
+import type { Word } from "../pipeline/types.ts";
+import { currentTime, onTick, playback, usePlayback } from "../state/playback.ts";
+import { createStore, useStore } from "../state/store.ts";
+
+/** Ranges of words the search found; `current` is the one that is being looked at. */
+export interface Found {
+  ranges: { from: number; to: number }[];
+  current: number;
+}
+
+/** A piece of the transcript. Every word knows its index, so that clicks and selections can find it. */
+export function Words({ words, from, found }: { words: Word[]; from: number; found?: Found }) {
+  const mark = (i: number) => {
+    const at = found?.ranges.findIndex((r) => i >= r.from && i < r.to) ?? -1;
+    return at < 0 ? undefined : at === found?.current ? "bg-kumo-brand/45" : "bg-kumo-brand/20";
+  };
+  let index = from;
+  return scriptRuns(words).map((run, r) => {
+    const spans = run.words.map((w, k) => {
+      const i = index++;
+      return (
+        <Fragment key={i}>
+          {k > 0 && " "}
+          <span
+            data-i={i}
+            title={isUnsure(w) ? "The model was not sure about this word" : undefined}
+            className={cn(
+              "rounded-xs data-on:bg-kumo-brand/25",
+              isUnsure(w) && "underline decoration-kumo-warning decoration-dotted decoration-from-font underline-offset-4",
+              mark(i),
+            )}
+          >
+            {w.text}
+          </span>
+        </Fragment>
+      );
+    });
+    return (
+      <span key={index}>
+        {r > 0 && " "}
+        {run.arabic ? (
+          <span lang="ar" dir="rtl" className="arabic">
+            {spans}
+          </span>
+        ) : (
+          spans
+        )}
+      </span>
+    );
+  });
+}
+
+export const directionOf = (words: Word[]) => (readsRightToLeft(words) ? "rtl" : "ltr");
+
+/** Whether two pieces of the transcript would look the same. */
+export const sameWords = (a: Word[], b: Word[]) => a.length === b.length && a.every((w, i) => w === b[i]);
+
+/** The part of the search that lies in words[from..to), if any. */
+export function foundIn(found: Found | null, from: number, to: number): Found | undefined {
+  if (!found) return undefined;
+  const ranges = found.ranges.filter((r) => r.from < to && r.to > from);
+  return ranges.length ? { ranges, current: ranges.indexOf(found.ranges[found.current]) } : undefined;
+}
+
+export const sameFound = (a?: Found, b?: Found) =>
+  a === b || (a !== undefined && b !== undefined && a.current === b.current && a.ranges.length === b.ranges.length && a.ranges.every((r, i) => r === b.ranges[i]));
+
+// The text follows the player until somebody scrolls it.
+const following = createStore({ on: true });
+export const follow = () => following.set({ on: true });
+const unfollow = () => {
+  if (playback.get().playing) following.set({ on: false });
+};
+export const useLeftBehind = () => {
+  const on = useStore(following, (s) => s.on);
+  return usePlayback((s) => s.playing) && !on;
+};
+
+/** The last word that has started, or -1. */
+function wordAt(words: Word[], time: number): number {
+  let [low, high] = [0, words.length];
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (words[mid].start <= time) low = mid + 1;
+    else high = mid;
+  }
+  return low - 1;
+}
+
+/** Marks the word being spoken in a list of `Words`, and keeps it in view while playing. */
+export function useSpokenWord(list: RefObject<HTMLElement | null>, words: Word[]) {
+  useEffect(() => {
+    const root = list.current;
+    if (!root) return;
+    let last = -1;
+    let element: Element | null = null;
+    const update = () => {
+      const at = wordAt(words, currentTime());
+      if (at === last && element?.isConnected) return;
+      last = at;
+      element?.removeAttribute("data-on");
+      element = root.querySelector(`[data-i="${at}"]`);
+      element?.setAttribute("data-on", "");
+      if (element && playback.get().playing && following.get().on) reveal(root, element);
+    };
+    for (const old of root.querySelectorAll("[data-on]")) old.removeAttribute("data-on");
+    update();
+    const stop = onTick(update);
+    const caughtUp = following.subscribe(() => {
+      if (following.get().on && element) reveal(root, element);
+    });
+    root.addEventListener("wheel", unfollow, { passive: true });
+    root.addEventListener("touchmove", unfollow, { passive: true });
+    return () => {
+      stop();
+      caughtUp();
+      root.removeEventListener("wheel", unfollow);
+      root.removeEventListener("touchmove", unfollow);
+    };
+  });
+}
+
+/** Scrolls a list so that something in it is comfortably in view. */
+export function reveal(list: HTMLElement, element: Element) {
+  const [box, own] = [list.getBoundingClientRect(), element.getBoundingClientRect()];
+  if (own.top > box.top + 24 && own.bottom < box.top + box.height * 0.72) return;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  list.scrollBy({ top: own.top - box.top - box.height * 0.3, behavior: calm ? "auto" : "smooth" });
+}

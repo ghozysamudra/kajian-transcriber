@@ -1,0 +1,21 @@
+[package]
+name = "kajian-engine"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+description = "tinyasr (TelegramMessenger/TinyASR) for the browser: its C API plus voice activity and single-span decoding."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# engine/build.sh clones the pinned revision here and applies engine/patches
+tinyasr = { path = "vendor/tinyasr", features = ["c-api"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

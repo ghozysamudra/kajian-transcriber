@@ -1,0 +1,102 @@
+import type { HypWord, Lang, Word } from "./types.ts";
+
+/** A word without case and punctuation, for comparing. */
+export const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, "")
+    .trim();
+
+const TRAILING = /[^\p{L}\p{M}\p{N}]*$/u;
+
+/** A word with the punctuation that another one ends with, in the form its own script has for it. */
+export function withPunctuationOf(text: string, other: string): string {
+  const marks = TRAILING.exec(other)?.[0] ?? "";
+  const pairs = [",،", ";؛", "?؟"];
+  const own = isArabic(text) ? 1 : 0;
+  return text.replace(TRAILING, "") + [...marks].map((m) => pairs.find((p) => p.includes(m))?.[own] ?? m).join("");
+}
+
+type Timed = { text: string; start: number; end: number };
+/** How long it takes to say a word, going by its letters; and digits, which are whole words (s). */
+export const usualLength = (text: string) => 0.14 + 0.075 * plain(text).length + 0.2 * (text.match(/\d/g)?.length ?? 0);
+const longestEnd = (w: Timed) => Math.min(w.end, w.start + 2 * usualLength(w.text));
+
+/**
+ * When a word is over. The models only time its letters roughly: they stop short of the end of long words, and when they
+ * lose track of the speech, the last word before that seems to go on until they are back.
+ */
+export function spokenEnd(w: Timed, next?: { start: number }): number {
+  const usual = w.start + usualLength(w.text);
+  return Math.max(longestEnd(w), next ? Math.min(usual, next.start) : usual);
+}
+
+/** The middle of a word: whatever holds it holds the word. */
+export const middle = (w: Timed) => (w.start + longestEnd(w)) / 2;
+
+/** Formulas that the Indonesian model often shortens, in its own spelling, and how fast they are said (s per letter). */
+const FORMULAS: Record<string, string> = { saw: "sallallahu alaihi wasallam", swt: "Subhanahu wa Ta'ala" };
+const RATTLED_OFF = 0.055;
+
+/**
+ * Writes them out again. "SAW" is timed as short as it is written, so the rest of the formula would look like speech
+ * that the Indonesian model missed, and be heard a second time in Arabic.
+ */
+export function spelledOut(words: HypWord[]): HypWord[] {
+  return words.flatMap((w, i) => {
+    const formula = FORMULAS[plain(w.text)];
+    if (!formula) return [w];
+    const length = Math.max(w.end - w.start, Math.min(RATTLED_OFF * formula.length, (words[i + 1]?.start ?? Infinity) - w.start));
+    let start = w.start;
+    return withPunctuationOf(formula, w.text)
+      .split(" ")
+      .map((text) => {
+        const from = start;
+        start += (length * (text.length + 1)) / (formula.length + 1);
+        return { ...w, text, start: from, end: start };
+      });
+  });
+}
+
+/** Worth a second look by the reader: the model gave it less than an even chance. */
+export const isUnsure = (w: { conf: number }) => w.conf < -0.7;
+
+export const isArabic = (text: string) => /\p{Script=Arabic}/u.test(text);
+export const endsSentence = (text: string) => /[.?!…؟۔]["”’»)\]]*$/.test(text);
+export const endsClause = (text: string) => /[.?!…؟۔,;:،؛]["”’»)\]]*$/.test(text);
+
+/** Whether a line of these words reads from right to left. */
+export function readsRightToLeft(words: { text: string }[]): boolean {
+  let arabic = 0;
+  for (const w of words) if (isArabic(w.text)) arabic += w.text.length;
+  return arabic * 2 > words.reduce((sum, w) => sum + w.text.length, 0);
+}
+
+/** Runs of neighbouring words in Arabic script or not. */
+export function scriptRuns<T extends { text: string; lang?: Lang }>(words: T[]): { arabic: boolean; words: T[] }[] {
+  const runs: { arabic: boolean; words: T[] }[] = [];
+  for (const w of words) {
+    const last = runs.at(-1);
+    // Numbers and signs go with the language they were spoken in.
+    const arabic = /\p{L}/u.test(w.text) ? isArabic(w.text) : w.lang ? w.lang === "ar" : (last?.arabic ?? false);
+    if (last && last.arabic === arabic) last.words.push(w);
+    else runs.push({ arabic, words: [w] });
+  }
+  return runs;
+}
+
+const RLM = "\u200F";
+
+/**
+ * The words as one line of text. A full stop or comma at the edge of an Arabic phrase would jump to its other side in
+ * players and editors that lay out every line from left to right; an invisible right-to-left mark keeps it in place.
+ */
+export function lineText(words: Pick<Word, "text" | "lang">[]): string {
+  return scriptRuns(words)
+    .map((run) => {
+      const text = run.words.map((w) => w.text).join(" ");
+      if (!run.arabic) return text;
+      return (/^[^\p{L}\p{N}]/u.test(text) ? RLM : "") + text + (/[^\p{L}\p{M}\p{N}]$/u.test(text) ? RLM : "");
+    })
+    .join(" ");
+}

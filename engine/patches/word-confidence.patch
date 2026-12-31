@@ -1,0 +1,204 @@
+diff --git a/src/ffi.rs b/src/ffi.rs
+index 4d4f8cc..b7f79d3 100644
+--- a/src/ffi.rs
++++ b/src/ffi.rs
+@@ -143,6 +143,8 @@ fn words(ws: &[Word], o: &mut String) {
+         push_fixed(o, w.start, 2);
+         o.push_str(",\"end\":");
+         push_fixed(o, w.end, 2);
++        o.push_str(",\"conf\":");
++        push_fixed(o, w.conf, 3);
+         o.push_str(if w.join { ",\"join\":true}" } else { "}" });
+     }
+     o.push(']');
+@@ -151,6 +153,13 @@ fn words(ws: &[Word], o: &mut String) {
+ /// Events as a JSON array: {"type": "commit", "words": [...]}, {"type": "partial", "open": [...], "tail": [...]},
+ /// {"type": "eou", "at": s, "p": P}; a word is {"text", "start", "end"} plus "join": true when it is written without a
+ /// space before it (Khmer syllables, Chinese characters).
++/// Words as the JSON array the C API writes them.
++pub fn words_json(ws: &[Word]) -> String {
++    let mut o = String::new();
++    words(ws, &mut o);
++    o
++}
++
+ pub fn events_json(ev: &[Event]) -> String {
+     let mut o = String::from("[");
+     for (i, e) in ev.iter().enumerate() {
+@@ -609,13 +618,13 @@ mod tests {
+     #[test]
+     fn events_json_formats_floats_and_escapes() {
+         let ev = [
+-            Event::Commit(vec![Word { text: "hi\t\"\\\n".into(), start: 0.0, end: 1.236, join: true }]),
++            Event::Commit(vec![Word { text: "hi\t\"\\\n".into(), start: 0.0, end: 1.236, join: true, conf: -0.5 }]),
+             Event::Eou { at: 12.344, p: 0.9876 },
+         ];
+         let got = events_json(&ev);
+         assert_eq!(
+             got,
+-            r#"[{"type":"commit","words":[{"text":"hi\u0009\"\\\n","start":0.00,"end":1.24,"join":true}]},{"type":"eou","at":12.34,"p":0.988}]"#
++            r#"[{"type":"commit","words":[{"text":"hi\u0009\"\\\n","start":0.00,"end":1.24,"conf":-0.500,"join":true}]},{"type":"eou","at":12.34,"p":0.988}]"#
+         );
+     }
+ }
+diff --git a/src/file.rs b/src/file.rs
+index d761668..7d6b23e 100644
+--- a/src/file.rs
++++ b/src/file.rs
+@@ -209,7 +209,7 @@ impl<'m> Transcription<'m> {
+         if let Some(&(_, e)) = sp.last() {
+             self.last_end = e as f64;
+         }
+-        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join }).collect()
++        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join, conf: w.ls / w.ln.max(1) as f32 }).collect()
+     }
+ }
+ 
+diff --git a/src/lib.rs b/src/lib.rs
+index 1928d30..9a0ff7c 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -68,6 +68,8 @@ use alloc::string::String;
+ use alloc::vec::Vec;
+ 
+ pub use context::DEFAULT_CONTEXT_SCORE;
++#[cfg(feature = "c-api")]
++pub use ffi::words_json;
+ pub use file::Transcription;
+ pub use session::Session;
+ pub use vad::{Vad, VadState};
+@@ -112,13 +114,15 @@ fn one_lang(codes: &[&str], lang: &str) -> Result<usize, String> {
+ }
+ 
+ /// A recognized word: its text (with punctuation) and times (s from the start of the audio). `join`: written without a
+-/// space before it (Khmer: a word is cut into syllables, Chinese into characters, each with its own times).
++/// space before it (Khmer: a word is cut into syllables, Chinese into characters, each with its own times). `conf`: mean
++/// log-probability of its tokens without punctuation (0: certain; 0 also for the line breaks tinypar inserts).
+ #[derive(Clone, Debug, PartialEq)]
+ pub struct Word {
+     pub text: String,
+     pub start: f32,
+     pub end: f32,
+     pub join: bool,
++    pub conf: f32,
+ }
+ 
+ /// What recognition reports, in order.
+@@ -246,6 +250,19 @@ impl Models {
+         (self.asr.chunk * 20) as u32
+     }
+ 
++    /// One stretch of audio (up to ~30 s) decoded as a whole in `lang`: no VAD, no sentence logic, no left context. Its
++    /// words, timed from the start of `audio`. To compare languages on the same audio.
++    pub fn decode(&self, audio: &[f32], lang: &str, beam: usize) -> Result<Vec<Word>, String> {
++        let k = self.one_lang(lang)?;
++        let mut x = Vec::with_capacity(audio.len() + session::TAIL);
++        x.extend_from_slice(audio);
++        x.resize(audio.len() + session::TAIL, 0.0);
++        let tk = self.with_threads(|| self.asr.full(&x, k, beam.max(1), false, None));
++        let ws = text::balance_quotes(text::words(&self.asr.pieces, &tk, 0.0));
++        let sp = text::spans(&ws, 0.0, |_| None);
++        Ok(ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: text::show_quotes(w.w, &self.asr.langs[k]), start, end, join: w.join, conf: w.ls / w.ln.max(1) as f32 }).collect())
++    }
++
+     /// P(the speaker has finished) at the end of `turn` (the audio since the last sentence end, with the pause); None
+     /// without the head or for a turn too short to decode.
+     fn eou(&self, turn: &[f32], lang: usize) -> Option<f32> {
+diff --git a/src/session.rs b/src/session.rs
+index 21ba657..3a047d3 100644
+--- a/src/session.rs
++++ b/src/session.rs
+@@ -239,7 +239,7 @@ impl<'m> Session<'m> {
+         let mut ws: Vec<W> = ws.iter().zip(texts).map(|(w, text)| W { w: text, ..w.clone() }).collect();
+         ws = units(ws, self.m.asr.langs[self.lang].units);
+         let sp = spans(&ws, from, |f| usize::try_from(f - f0).ok().and_then(|i| self.vf.get(i).copied()));
+-        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join }).collect()
++        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join, conf: w.ls / w.ln.max(1) as f32 }).collect()
+     }
+ 
+     fn stream_words(&self) -> Vec<W> {
+@@ -333,7 +333,7 @@ impl<'m> Session<'m> {
+             w.text = close(&w.text, false, lang);
+         }
+         let mut key = String::new();
+-        for w in open.iter().chain([Word { text: "\0".into(), start: 0.0, end: 0.0, join: false }].iter()).chain(&tail) {
++        for w in open.iter().chain([Word { text: "\0".into(), start: 0.0, end: 0.0, join: false, conf: 0.0 }].iter()).chain(&tail) {
+             key.push_str(&w.text);
+             key.push(' ');
+         }
+diff --git a/src/text.rs b/src/text.rs
+index 6359e55..0ff74ed 100644
+--- a/src/text.rs
++++ b/src/text.rs
+@@ -18,6 +18,10 @@ pub struct W {
+     pub te: f64,
+     pub tw: f64,
+     pub lp: f32,
++    /// Sum of the log-probabilities of its tokens and how many there are, without punctuation: `ls / ln` is the word's
++    /// confidence.
++    pub ls: f32,
++    pub ln: u32,
+     pub ts: Vec<(usize, f64)>,
+     pub join: bool,
+ }
+@@ -38,10 +42,12 @@ pub fn words(pieces: &[String], tk: &[Token], t0: f64) -> Vec<W> {
+                 last.te = t;
+                 if p.chars().any(char::is_alphanumeric) {
+                     last.tw = t;
++                    last.ls += k.logp;
++                    last.ln += 1;
+                 }
+                 last.lp = k.logp;
+             }
+-            _ => out.push(W { w: p.replace('▁', ""), t, te: t, tw: t, lp: k.logp, ts: alloc::vec![(0, t)], join: false }),
++            _ => out.push(W { w: p.replace('▁', ""), t, te: t, tw: t, lp: k.logp, ls: k.logp, ln: 1, ts: alloc::vec![(0, t)], join: false }),
+         }
+     }
+     out.retain(|w| !w.w.is_empty());
+@@ -124,7 +130,7 @@ fn khmer_units(ws: Vec<W>) -> Vec<W> {
+             let (b0, b1) = (ch[x].0, ch[y - 1].0);
+             let end = if y < ch.len() { ch[y].0 } else { w.w.len() };
+             let (t, te) = (time(b0), time(b1));
+-            out.push(W { w: w.w[b0..end].into(), t, te, tw: te, lp: w.lp, ts: alloc::vec![(0, t)], join: k > 0 || w.join });
++            out.push(W { w: w.w[b0..end].into(), t, te, tw: te, lp: w.lp, ls: w.ls, ln: w.ln, ts: alloc::vec![(0, t)], join: k > 0 || w.join });
+         }
+     }
+     out
+@@ -160,7 +166,7 @@ fn char_units(w: W, out: &mut Vec<W>) {
+         let (b0, b1) = (ch[x].0, ch[y - 1].0);
+         let end = if y < ch.len() { ch[y].0 } else { w.w.len() };
+         let (t, te) = (time(b0), time(b1));
+-        out.push(W { w: w.w[b0..end].into(), t, te, tw: te, lp: w.lp, ts: alloc::vec![(0, t)], join: k > 0 || w.join });
++        out.push(W { w: w.w[b0..end].into(), t, te, tw: te, lp: w.lp, ls: w.ls, ln: w.ln, ts: alloc::vec![(0, t)], join: k > 0 || w.join });
+     }
+ }
+ 
+diff --git a/src/tinypar.rs b/src/tinypar.rs
+index d4dd3a7..2e4ff2d 100644
+--- a/src/tinypar.rs
++++ b/src/tinypar.rs
+@@ -842,6 +842,7 @@ impl ParaState {
+                     start,
+                     end: start,
+                     join: true,
++                    conf: 0.0,
+                 });
+                 for (wi, mut w) in sp.into_iter().enumerate() {
+                     if wi == 0 {
+@@ -982,6 +983,7 @@ impl TinyPar {
+                     start: st,
+                     end: st,
+                     join: true,
++                    conf: 0.0,
+                 });
+                 for (wi, mut w) in ws.into_iter().enumerate() {
+                     if wi == 0 {
+@@ -1059,7 +1061,7 @@ mod tests {
+         let m = TinyPar::from_bytes(&bytes).expect("load TPAR4");
+         let mk = |s: &str| -> Vec<Word> {
+             s.split_whitespace()
+-                .map(|w| Word { text: String::from(w), start: 0.0, end: 0.1, join: false })
++                .map(|w| Word { text: String::from(w), start: 0.0, end: 0.1, join: false, conf: 0.0 })
+                 .collect()
+         };
+         // Simulate a long speech where piece 4 is cut mid-sentence after "вы" (no terminal punctuation)

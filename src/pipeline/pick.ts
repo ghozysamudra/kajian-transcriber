@@ -1,0 +1,93 @@
+import type { Lexicon } from "./lexicon.ts";
+import { ALIKE, consonants, echoes } from "./sound.ts";
+import { endsClause, endsSentence, isArabic, middle, spokenEnd, usualLength, withPunctuationOf } from "./text.ts";
+import { type Hypotheses, type HypWord, LANGS, type Lang, type Span, type Word } from "./types.ts";
+
+/** How far apart two models may put the same moment (s). */
+const APART = 0.1;
+/** How sure a word must be to count although another language was chosen there; and next to one that was picked. */
+const CERTAIN = -0.1;
+const LIKELY: Record<Lang, number> = { id: -0.5, ar: -0.1, en: -0.5 };
+/** How doubtful the last word of an Arabic phrase may be, and how far from the one before (s). */
+const DOUBTFUL = -0.4;
+const BREATH = 0.6;
+
+/** A word of the transcript, and which one of its model it is. */
+interface Pick {
+  word: Word;
+  at: number;
+}
+
+/** The transcript: the words of each span from the model of its language. */
+export function pickWords(h: Hypotheses, spans: Span[], lexicon: Lexicon): Word[] {
+  const { id = [], ar = [] } = h;
+  const pick = (lang: Lang, at: number, w: HypWord): Pick => ({
+    word: { text: w.text, start: w.start, end: w.end, conf: w.conf, lang },
+    at,
+  });
+  const picked = spans.flatMap(({ lang, start, end }) =>
+    (h[lang] ?? []).flatMap((w, at) => (middle(w) >= start && middle(w) < end ? [pick(lang, at, w)] : [])),
+  );
+  const [inArabic, inIndonesian] = [echoes(id, ar), echoes(ar, id)];
+
+  // Changes of language are only roughly timed, and models keep quiet about words that they take for another language:
+  // "Amin" before يا رب العالمين. So words that fit between the picked ones, and are not there in the other script, are
+  // kept: any certain Indonesian one, and likely ones next to a word that was picked from the same model.
+  const taken = new Set(picked.map((p) => p.word.lang + p.at));
+  const written: typeof spokenEnd = (w) => Math.min(w.end, w.start + usualLength(w.text)) - APART;
+  for (const lang of LANGS) {
+    h[lang]?.forEach((w, at, words) => {
+      if (taken.has(lang + at) || w.conf < LIKELY[lang] || !consonants(w.text)) return;
+      if (lang === "ar" ? !isArabic(w.text) : lexicon.origin(w.text, lang, true) === "foreign") return;
+      const echo = lang === "id" ? inArabic[at] : lang === "ar" ? inIndonesian[at] : null;
+      if (echo && echo.same >= ALIKE && taken.has((lang === "id" ? "ar" : "id") + echo.as)) return;
+      const next = picked.findIndex((p) => p.word.start > w.start);
+      const i = next < 0 ? picked.length : next;
+      const [before, after] = [picked[i - 1], picked[i]];
+      const beside = [before, after].some((p) => p?.word.lang === lang && Math.abs(p.at - at) === 1);
+      if (!beside && (lang !== "id" || w.conf < CERTAIN)) return;
+      const end = beside ? written : spokenEnd;
+      if ((before && end(before.word, after?.word) > w.start) || (after && end(w, words[at + 1]) > after.word.start)) return;
+      picked.splice(i, 0, pick(lang, at, w));
+    });
+  }
+
+  // A sentence of one word that both wrote, right after an Arabic phrase, is the last word of that: "العزيز hakim."
+  picked.slice(1).forEach(({ at, word }, i) => {
+    const before = picked[i];
+    if (word.lang !== "id" || !endsSentence(word.text) || before.word.lang !== "ar") return;
+    const [last, same] = [ar[before.at + 1], inArabic[at]];
+    if (same.as !== before.at + 1 || same.part < ALIKE || last.conf < DOUBTFUL) return;
+    if (last.start - spokenEnd(before.word) >= BREATH) return;
+    const text = endsClause(last.text) ? last.text : withPunctuationOf(last.text, word.text);
+    picked[i + 1] = pick("ar", same.as, { ...last, text });
+  });
+
+  // Where the models take turns, both may have written the same word ("الحكيم hakim"), or one of them the end of the
+  // other's ("sekadar دار"). The more complete one stays; if both are, the one in Latin letters if it is a surer one.
+  const twice = new Set<Word>();
+  picked.slice(1).forEach((b, i) => {
+    const pair = [picked[i], b];
+    const [x, y] = [pair.find((p) => p.word.lang !== "ar"), pair.find((p) => p.word.lang === "ar")];
+    if (!x || !y) return;
+    const [latin, arabic] = [x.word, y.word];
+    let [latinToo, arabicToo] = [false, false];
+    if (latin.lang === "id") {
+      const [inY, inX] = [inArabic[x.at], inIndonesian[y.at]];
+      latinToo = inY.as === y.at && inY.part >= ALIKE;
+      arabicToo = inX.as === x.at && inX.part >= ALIKE;
+    } else if (lexicon.origin(latin.text, "en") === "neutral") {
+      // Of the English words, only borrowed ones can be the same: "Allah".
+      latinToo = arabicToo = [echoes([latin], [arabic]), echoes([arabic], [latin])].every(([echo]) => echo.part >= ALIKE);
+    }
+    if (latinToo && arabicToo) {
+      // A single consonant is easily alike by chance, so such words must also be spoken at the same time.
+      const end = (w: Word) => (consonants(w.text).length > 1 ? spokenEnd(w) : w.end);
+      if (latin.start > end(arabic) + APART || arabic.start > end(latin) + APART) return;
+      const surer = latin.conf > arabic.conf + 0.01 && lexicon.origin(latin.text, latin.lang as "id" | "en") === "native";
+      twice.add(surer ? arabic : latin);
+    } else if (latinToo && middle(latin) > arabic.start && middle(latin) < spokenEnd(arabic)) twice.add(latin);
+    else if (arabicToo && middle(arabic) > latin.start && middle(arabic) < spokenEnd(latin)) twice.add(arabic);
+  });
+  return picked.map((p) => p.word).filter((w) => !twice.has(w));
+}

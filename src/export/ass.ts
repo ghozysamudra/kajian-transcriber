@@ -1,0 +1,206 @@
+import type { Cue } from "../pipeline/cues.ts";
+import type { Word } from "../pipeline/types.ts";
+import { arabicFont, type Font, latinFont, nearestWeight } from "../style/fonts.ts";
+import { readableOn, type SubtitleStyle } from "../style/style.ts";
+
+// Advanced SubStation Alpha: the one common subtitle format that keeps fonts, colors and positions. Players show it as
+// is, and ffmpeg or HandBrake can burn it into the video. Left alone, its renderers would wrap lines, order mixed
+// scripts and draw boxes in ways of their own, so every line is put where the preview has it.
+
+export interface Frame {
+  width: number;
+  height: number;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface PlacedWord {
+  /** Its place in the transcript. */
+  index: number;
+  arabic: boolean;
+  rect: Rect;
+}
+
+export interface PlacedLine {
+  left: number;
+  right: number;
+  baseline: number;
+  rtl: boolean;
+  /** From left to right. */
+  words: PlacedWord[];
+}
+
+/** Where the preview draws a subtitle, in pixels of the frame. */
+export interface Placed {
+  box: Rect;
+  lines: PlacedLine[];
+}
+
+type Script = "Latin" | "Arabic";
+
+const RIGHT_TO_LEFT = ["\u202B", "\u202C"] as const;
+const TRAILING = /[^\p{L}\p{M}\p{N}]+$/u;
+
+/** 3723.456 → "1:02:03.46" */
+function assTime(seconds: number): string {
+  const cs = Math.max(0, Math.round(seconds * 100));
+  const two = (n: number) => String(Math.floor(n)).padStart(2, "0");
+  return `${Math.floor(cs / 360_000)}:${two((cs / 6000) % 60)}:${two((cs / 100) % 60)}.${two(cs % 100)}`;
+}
+
+/** "#rrggbb" and an opacity → "&HAABBGGRR" */
+function assColor(hex: string, opacity = 1): string {
+  const alpha = Math.round((1 - opacity) * 255)
+    .toString(16)
+    .padStart(2, "0");
+  return `&H${alpha}${hex.slice(5, 7)}${hex.slice(3, 5)}${hex.slice(1, 3)}`.toUpperCase();
+}
+const fill = (hex: string) => `\\1c&H${assColor(hex).slice(4)}&`;
+
+const num = (n: number) => String(Math.round(n * 10) / 10);
+const clean = (text: string) => text.replace(/\\/g, "/").replace(/\{/g, "(").replace(/\}/g, ")");
+
+/** A rectangle with round corners as a drawing, in eighths of a pixel. */
+function drawing({ x, y, width, height }: Rect, radius: number): string {
+  const r = Math.min(radius, width / 2, height / 2);
+  const k = r * 0.4477; // how far from the corner the handles of a quarter circle are
+  const at = (...points: number[]) => points.map((p) => Math.round(p * 8)).join(" ");
+  const [w, h] = [width, height];
+  const path = [
+    `m ${at(r, 0)} l ${at(w - r, 0)} b ${at(w - k, 0, w, k, w, r)}`,
+    `l ${at(w, h - r)} b ${at(w, h - k, w - k, h, w - r, h)}`,
+    `l ${at(r, h)} b ${at(k, h, 0, h - k, 0, h - r)}`,
+    `l ${at(0, r)} b ${at(0, k, k, 0, r, 0)}`,
+  ];
+  return `{\\pos(${num(x)},${num(y)})\\p4}${path.join(" ")}{\\p0}`;
+}
+
+export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: SubtitleStyle, frame: Frame, title: string): string {
+  const px = (style.size / 100) * Math.min(frame.width, frame.height);
+  const look: Record<Script, { font: Font; size: number; color: string }> = {
+    Latin: { font: latinFont(style.font), size: px, color: style.color },
+    Arabic: { font: arabicFont(style.arabicFont), size: px * style.arabicScale, color: style.arabicColor ?? style.color },
+  };
+  const scriptOf = (word: PlacedWord): Script => (word.arabic ? "Arabic" : "Latin");
+  const outline = style.box ? 0 : (px * style.outline) / 200;
+  const shadow = style.box ? 0 : style.shadow / 100;
+  const soft = `\\xshad${num(px * 0.03)}\\yshad${num(px * 0.05)}\\blur${num(px * 0.053)}`;
+
+  const styles: string[] = [];
+  const define = (name: string, font: Font, size: number, colors: [fill: string, outline: string, shadow: string], outline: number, alignment: number) => {
+    const weight = nearestWeight(font, style.weight);
+    const bold = weight === 400 ? 0 : weight === 700 ? -1 : weight;
+    const [main, edge, back] = colors;
+    styles.push(`Style: ${name},${font.name},${num(size * (font.win[0] + font.win[1]))},${main},${main},${edge},${back},${bold},0,0,0,100,100,0,0,1,${num(outline)},0,${alignment},0,0,0,1`);
+  };
+  const alignment = { left: 1, center: 2, right: 3 }[style.align];
+  const hidden = assColor("#000000", 0);
+  for (const [name, { font, size, color }] of Object.entries(look)) {
+    define(name, font, size, [assColor(color), assColor(style.outlineColor), hidden], outline, alignment);
+    // The shadow is a text of its own, as blurring it would otherwise blur the letters too.
+    if (shadow > 0) define(`${name} shadow`, font, size, [hidden, hidden, assColor("#000000", shadow)], Math.max(0.1, outline), alignment);
+  }
+  if (style.box) define("Box", look.Latin.font, px, [assColor(style.boxColor, style.boxOpacity), hidden, hidden], 0, 7);
+  if (style.highlight === "box") define("Spoken", look.Latin.font, px, [assColor(style.highlightColor), hidden, hidden], 0, 7);
+
+  const events: string[] = [];
+  const event = (layer: number, start: number, end: number, name: string, text: string) =>
+    events.push(`Dialogue: ${layer},${assTime(start)},${assTime(end)},${name},,0,0,0,,${text}`);
+
+  const shown = (word: PlacedWord) => {
+    const { text } = words[word.index];
+    return clean(style.uppercase && !word.arabic ? text.toLocaleUpperCase() : text);
+  };
+  const rightToLeft = (text: string) => `${RIGHT_TO_LEFT[0]}${text}${RIGHT_TO_LEFT[1]}`;
+
+  /**
+   * A line as ASS text. Renderers lay out the text between two tags on its own and put these pieces next to each other
+   * from left to right, so that is the order they are given in.
+   */
+  const lineText = (line: PlacedLine, suffix: string, tags: string, tagsOf?: (word: PlacedWord) => string): string => {
+    const runs: PlacedWord[][] = [];
+    for (const word of line.words) {
+      const last = runs.at(-1);
+      if (last && last[0].arabic === word.arabic) last.push(word);
+      else runs.push([word]);
+    }
+    // libass misjudges where a line starts if its leftmost letter is an Arabic one with dots: a tiny space goes first.
+    const start = runs[0][0].arabic ? "{\\fs1}\\h" : "";
+    const pieces = runs
+      .map((run) => {
+        const read = [...run].sort((a, b) => a.index - b.index);
+        const texts = new Map(read.map((word) => [word, shown(word)]));
+        if (line.rtl && !run[0].arabic) {
+          // In a line that reads from right to left, what ends a Latin phrase stands on its left.
+          const last = read[read.length - 1];
+          const end = TRAILING.exec(texts.get(last) as string)?.[0] ?? "";
+          texts.set(last, (texts.get(last) as string).slice(0, -end.length || undefined));
+          texts.set(read[0], [...end].reverse().join("") + texts.get(read[0]));
+        }
+        const reset = `\\r${scriptOf(run[0])}${suffix}${tags}`;
+        if (tagsOf) return run.map((word) => `{${reset}${tagsOf(word)}}${word.arabic ? rightToLeft(texts.get(word) as string) : texts.get(word)}`).join(" ");
+        const text = read.map((word) => texts.get(word)).join(" ");
+        return `{${reset}}${run[0].arabic ? rightToLeft(text) : text}`;
+      })
+      .join(" ");
+    return start + pieces;
+  };
+
+  cues.forEach((cue, n) => {
+    const { box, lines } = placed[n];
+    /** When a word is the one being spoken. */
+    const spoken = ({ index }: PlacedWord): [number, number] => [
+      index === cue.from ? cue.start : words[index].start,
+      index + 1 < cue.to ? words[index + 1].start : cue.end,
+    ];
+    const lit = (word: PlacedWord): string => {
+      const own = look[scriptOf(word)].color;
+      const [from, to] = spoken(word).map((t) => Math.round((t - cue.start) * 1000));
+      const on = fill(style.highlight === "box" ? readableOn(style.highlightColor) : style.highlightColor);
+      const start = from <= 0 ? on : `\\t(${from},${from + 1},${on})`;
+      return to >= Math.round((cue.end - cue.start) * 1000) ? start : `${start}\\t(${to},${to + 1},${fill(own)})`;
+    };
+
+    if (style.box) event(0, cue.start, cue.end, "Box", drawing(box, (px * style.boxRadius) / 100));
+    for (const line of lines) {
+      const x = { left: line.left, center: (line.left + line.right) / 2, right: line.right }[style.align];
+      const below = Math.max(...line.words.map((w) => look[scriptOf(w)].size * look[scriptOf(w)].font.win[1]));
+      const place = `{\\pos(${num(x)},${num(line.baseline + below)})}`;
+      const first = scriptOf(line.words[0]);
+      if (shadow > 0) event(0, cue.start, cue.end, `${first} shadow`, place + lineText(line, " shadow", soft));
+      event(2, cue.start, cue.end, first, place + lineText(line, "", "", style.highlight === "none" ? undefined : lit));
+      if (style.highlight !== "box") continue;
+      for (const word of line.words) {
+        const [from, to] = spoken(word);
+        const em = look[scriptOf(word)].size;
+        const [padX, padY] = [em * 0.14, em * 0.06];
+        const { x, y, width, height } = word.rect;
+        if (to > from) event(1, from, to, "Spoken", drawing({ x: x - padX, y: y - padY, width: width + 2 * padX, height: height + 2 * padY }, em * 0.2));
+      }
+    }
+  });
+
+  return [
+    "[Script Info]",
+    `Title: ${title.replace(/[\r\n]+/g, " ")}`,
+    "ScriptType: v4.00+",
+    `PlayResX: ${frame.width}`,
+    `PlayResY: ${frame.height}`,
+    "WrapStyle: 2",
+    "ScaledBorderAndShadow: yes",
+    "",
+    "[V4+ Styles]",
+    "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+    ...styles,
+    "",
+    "[Events]",
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ...events,
+    "",
+  ].join("\r\n");
+}

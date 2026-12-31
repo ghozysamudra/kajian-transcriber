@@ -1,0 +1,44 @@
+{
+  "name": "kajian-transcriber",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Transcribes long Indonesian, Arabic and English recordings in the browser, and makes subtitles from them.",
+  "type": "module",
+  "scripts": {
+    "models": "node scripts/fetch-models.mjs",
+    "dev": "node scripts/fetch-models.mjs && vite",
+    "build": "node scripts/fetch-models.mjs && tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@cloudflare/kumo": "^2.22.0",
+    "@fontsource-variable/cairo": "^6.0.0",
+    "@fontsource-variable/inter": "^6.0.2",
+    "@fontsource-variable/lora": "^6.0.2",
+    "@fontsource-variable/montserrat": "^6.0.2",
+    "@fontsource-variable/noto-naskh-arabic": "^6.0.1",
+    "@fontsource-variable/oswald": "^6.0.2",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.2",
+    "@fontsource/amiri": "^6.0.1",
+    "@fontsource/poppins": "^6.0.0",
+    "@fontsource/scheherazade-new": "^6.0.1",
+    "@mediabunny/ac3": "^1.66.8",
+    "@phosphor-icons/react": "^2.1.10",
+    "mediabunny": "^1.66.8",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

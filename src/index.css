@@ -1,0 +1,153 @@
+@source "../node_modules/@cloudflare/kumo/dist/**/*.{js,jsx,ts,tsx}";
+@import "@cloudflare/kumo/styles";
+@import "tailwindcss";
+@import "./fonts.css";
+
+@theme {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-arabic: "Noto Naskh Arabic Variable", "Noto Naskh Arabic", serif;
+
+  /* The three languages, on the timeline and wherever they are named. */
+  --color-lang-id: light-dark(#8c8c8c, #8f8f8f);
+  --color-lang-ar: light-dark(#dd6409, #f6821f);
+  --color-lang-en: light-dark(#2f6fd6, #6ba6f7);
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+  [data-mode="light"] {
+    color-scheme: light;
+  }
+  [data-mode="dark"] {
+    color-scheme: dark;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--color-kumo-canvas);
+    color: var(--text-color-kumo-default);
+    font-size: var(--text-base);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+}
+
+/* iPhones zoom in on a field with smaller text, and stay there. */
+@media (pointer: coarse) {
+  input,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
+/* Arabic between Latin words: a script of its own, larger so that both read equally well. */
+@utility arabic {
+  font-family: var(--font-arabic);
+  font-size: 1.22em;
+  /* Lines with and without it are the same distance apart. */
+  line-height: 1;
+}
+
+/* Long lists: only what is on screen is laid out. */
+@utility row-lazy {
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--row, 6rem);
+}
+
+@utility scroll-area {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-kumo-line) transparent;
+}
+
+/* The frame the subtitles are shown in. Lengths inside are relative to its shorter side. */
+.preview {
+  container-type: size;
+}
+.stage {
+  /* As large as the picture can be with the controls below it. */
+  height: min(100cqh - 14rem, 100cqw / var(--ratio));
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+.frame {
+  container-type: size;
+  position: relative;
+  overflow: hidden;
+  background: #0c0c0c;
+  color-scheme: dark;
+}
+/* Above the text on small screens: as high as the picture needs, but never most of the screen. */
+.compact .stage {
+  height: min(36dvh, (100vw - 1.5rem) / var(--ratio));
+}
+.stage > .frame {
+  aspect-ratio: var(--ratio);
+  width: min(100cqw, 100cqh * var(--ratio));
+}
+.frame video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.subtitle {
+  display: block;
+  width: fit-content;
+  font-size: calc(var(--size) * 1cqmin);
+  line-height: 1.35;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  paint-order: stroke fill;
+  -webkit-text-stroke: var(--outline, 0) var(--outline-color, #000);
+  stroke-linejoin: round;
+}
+.subtitle > span {
+  display: block;
+}
+.subtitle [lang="ar"] {
+  font-family: var(--arabic-font);
+  font-size: var(--arabic-scale);
+  font-weight: var(--arabic-weight);
+  color: var(--arabic-color);
+  line-height: 1.2;
+  text-transform: none;
+}
+.subtitle mark {
+  color: var(--mark-color, inherit);
+  background: none;
+}
+.subtitle[data-highlight="box"] mark {
+  /* The padding is taken back, so the text stays where it is when the next word is marked. */
+  margin-inline: -0.14em;
+  padding: 0.06em 0.14em;
+  background: var(--mark-box);
+  border-radius: 0.2em;
+  text-shadow: none;
+}
+
+/* A color field that shows nothing but the color. */
+@utility swatch {
+  &::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+  &::-webkit-color-swatch {
+    border: 1px solid rgb(128 128 128 / 0.45);
+    border-radius: 0.2rem;
+  }
+  &::-moz-color-swatch {
+    border: 1px solid rgb(128 128 128 / 0.45);
+    border-radius: 0.2rem;
+  }
+}
