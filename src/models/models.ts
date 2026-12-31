@@ -38,12 +38,17 @@ export async function missingBytes(names: readonly ModelName[]): Promise<number>
 }
 
 async function fetchPart(part: Part, onBytes?: (n: number) => void, signal?: AbortSignal): Promise<Response> {
-  const response = await fetch(part.url, { signal }).catch((error) => {
-    if (signal?.aborted) throw error;
-    throw new Error("The speech models could not be downloaded. Check your connection and try again.");
-  });
+  const ask = (cache?: RequestCache) =>
+    fetch(part.url, { signal, cache }).catch((error) => {
+      if (signal?.aborted) throw error;
+      throw new Error("The speech models could not be downloaded. Check your connection and try again.");
+    });
   // Servers that answer unknown paths with a page would otherwise put that page in the cache.
-  if (!response.ok || !response.body || response.headers.get("content-type")?.includes("text/html")) {
+  const isPart = (r: Response) => r.ok && r.body !== null && !r.headers.get("content-type")?.includes("text/html");
+  let response = await ask();
+  // The browser may have kept a wrong answer: this asks the server itself.
+  if (!isPart(response)) response = await ask("reload");
+  if (!isPart(response) || !response.body) {
     throw new Error("The speech models are not on this server. Run “npm run models” in the project folder.");
   }
   if (!onBytes) return response;

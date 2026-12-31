@@ -11,6 +11,20 @@ export interface Release {
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.1.1",
+    date: "2027-01-01",
+    changes: {
+      id: [
+        "Memperbaiki halaman yang tetap kosong jika aplikasi dibuka tepat saat versi baru sedang diterbitkan. Browser yang mengalaminya pulih sendiri, dan transkrip yang tersimpan tidak berubah.",
+        "Alamat yang tidak ada kini dijawab dengan halaman yang mengatakannya, bukan dengan halaman awal.",
+      ],
+      en: [
+        "Fixes a page that stayed blank when the app was opened just while a new version was being published. Browsers that ran into it recover by themselves, and saved transcripts are not changed.",
+        "An address that doesn’t exist is now answered with a page that says so, not with the start page.",
+      ],
+    },
+  },
+  {
     version: "1.1",
     date: "2027-01-01",
     changes: {

@@ -44,11 +44,17 @@ const stampServiceWorker: Plugin = {
   },
 };
 
+/**
+ * Names without capitals, which can't clash on any disk. It also gave every file a new name in 1.1.1: browsers that had
+ * kept the start page in place of a script of 1.1 (see public/404.html) would have gone on using it for a month.
+ */
+const output = { hashCharacters: "base36" } as const;
+
 export default defineConfig({
   input: ["index.html", "changelog.html", "licenses.html"],
   plugins: [react(), tailwindcss(), contentSecurityPolicy, stampServiceWorker],
-  worker: { format: "es" },
-  build: { chunkSizeWarningLimit: 1200 },
+  worker: { format: "es", rolldownOptions: { output } },
+  build: { chunkSizeWarningLimit: 1200, rolldownOptions: { output } },
   // Found out about only when a file is opened, these would make the development server reload the page just then.
   optimizeDeps: { include: ["mediabunny", "@mediabunny/ac3"] },
 });
