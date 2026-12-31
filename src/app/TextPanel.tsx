@@ -15,7 +15,7 @@ import { follow, type Found, reveal, useLeftBehind, useSpokenWord } from "./Word
 
 export type TextView = "transcript" | "subtitles";
 
-export function TextPanel({ view, onView, className }: { view: TextView; onView?: (view: TextView) => void; className?: string }) {
+export function TextPanel({ id, view, onView, className }: { id?: string; view: TextView; onView?: (view: TextView) => void; className?: string }) {
   const words = useWords();
   const list = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -46,7 +46,7 @@ export function TextPanel({ view, onView, className }: { view: TextView; onView?
   const onEdit = useCallback((next: Editing | null) => setEditing(next), []);
 
   return (
-    <section aria-label={m.textRegion} className={cn("relative flex min-h-0 flex-col bg-kumo-base", className)}>
+    <section id={id} aria-label={m.textRegion} className={cn("relative flex min-h-0 flex-col bg-kumo-base", className)}>
       <div className="flex h-13 shrink-0 items-center justify-between gap-2 px-4">
         {onView ? (
           <Tabs

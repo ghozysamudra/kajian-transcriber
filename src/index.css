@@ -86,9 +86,25 @@
   background: #0c0c0c;
   color-scheme: dark;
 }
-/* Above the text on small screens: as high as the picture needs, but never most of the screen. */
+/* Above the text on small screens: as high as the picture needs, or the user's resized height. */
+.compact {
+  container-type: inline-size;
+}
 .compact .stage {
-  height: min(36dvh, (100vw - 1.5rem) / var(--ratio));
+  height: var(--compact-stage-h, min(36dvh, 100cqi / var(--ratio)));
+}
+/* Prevent text selection and keep the resize cursor steady across panels while dragging a splitter. */
+:root[data-resizing] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+:root[data-resizing="vertical"],
+:root[data-resizing="vertical"] * {
+  cursor: col-resize !important;
+}
+:root[data-resizing="horizontal"],
+:root[data-resizing="horizontal"] * {
+  cursor: row-resize !important;
 }
 .stage > .frame {
   aspect-ratio: var(--ratio);

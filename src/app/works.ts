@@ -1,0 +1,110 @@
+import ffmpeg from "../licenses/ffmpeg.txt?raw";
+import fonts from "../licenses/fonts.txt?raw";
+import kumo from "../licenses/kumo.txt?raw";
+import mediabunny from "../licenses/mediabunny.txt?raw";
+import phosphor from "../licenses/phosphor-icons.txt?raw";
+import react from "../licenses/react.txt?raw";
+import silero from "../licenses/silero-vad.txt?raw";
+import tailwind from "../licenses/tailwindcss.txt?raw";
+import tinyasr from "../licenses/tinyasr.txt?raw";
+import words from "../licenses/word-lists.txt?raw";
+import type { Locale } from "./i18n.ts";
+
+export interface Work {
+  name: string;
+  license: string;
+  /** What it does in the app, and what the license wants said about it. */
+  about: Record<Locale, string>;
+  links: string[];
+  /** The license in full, with its copyright notice. */
+  text: string;
+}
+
+/** The works of others that the app contains. */
+export const WORKS: Work[] = [
+  {
+    name: "TinyASR",
+    license: "Apache 2.0",
+    about: {
+      id: "Mesin pengenal suara dan model suara bahasa Indonesia, Arab, dan Inggris. Mesinnya diubah: juga melaporkan seberapa yakin ia pada setiap kata, dan bisa dipakai dari web worker.",
+      en: "Speech engine and the Indonesian, Arabic and English speech models. The engine is changed: it also reports how sure it is of every word, and can be used from a web worker.",
+    },
+    links: ["https://github.com/dkaraush/tinyasr", "https://huggingface.co/TelegramMessenger/TinyASR"],
+    text: tinyasr,
+  },
+  {
+    name: "Silero VAD",
+    license: "MIT",
+    about: { id: "Pendeteksi suara orang berbicara.", en: "Speech detector." },
+    links: ["https://github.com/snakers4/silero-vad"],
+    text: silero,
+  },
+  {
+    name: "wordfreq",
+    license: "CC BY-SA 4.0",
+    about: {
+      id: "Sumber daftar kata bahasa Indonesia dan Inggris. Daftar turunannya berada di bawah lisensi yang sama.",
+      en: "Source of the Indonesian and English word lists. The lists derived from it are under the same license.",
+    },
+    links: ["https://github.com/rspeer/wordfreq", "https://creativecommons.org/licenses/by-sa/4.0/"],
+    text: words,
+  },
+  {
+    name: "Mediabunny, @mediabunny/ac3",
+    license: "MPL 2.0",
+    about: {
+      id: "Membaca dan menulis file audio dan video. Dipakai tanpa perubahan; kode sumbernya ada di tautan berikut.",
+      en: "Reads and writes audio and video files. Used unchanged; the source code is at this link.",
+    },
+    links: ["https://github.com/Vanilagy/mediabunny"],
+    text: mediabunny,
+  },
+  {
+    name: "FFmpeg",
+    license: "LGPL 2.1",
+    about: {
+      id: "Membaca suara AC-3, di dalam @mediabunny/ac3. Tautan kedua menjelaskan cara pembuatannya dan cara membuatnya ulang.",
+      en: "Decodes AC-3 sound, inside @mediabunny/ac3. The second link tells how it was built, and how to build it again.",
+    },
+    links: ["https://ffmpeg.org", "https://github.com/Vanilagy/mediabunny/tree/main/packages/ac3"],
+    text: ffmpeg,
+  },
+  {
+    name: "Kumo",
+    license: "MIT",
+    about: { id: "Komponen antarmuka.", en: "Interface components." },
+    links: ["https://github.com/cloudflare/kumo"],
+    text: kumo,
+  },
+  {
+    name: "Phosphor Icons",
+    license: "MIT",
+    about: { id: "Ikon.", en: "Icons." },
+    links: ["https://phosphoricons.com"],
+    text: phosphor,
+  },
+  {
+    name: "React",
+    license: "MIT",
+    about: { id: "Pustaka antarmuka.", en: "Interface library." },
+    links: ["https://react.dev"],
+    text: react,
+  },
+  {
+    name: "Tailwind CSS",
+    license: "MIT",
+    about: { id: "Gaya tampilan.", en: "Styling." },
+    links: ["https://tailwindcss.com"],
+    text: tailwind,
+  },
+  {
+    name: "Fonts",
+    license: "OFL 1.1",
+    about: {
+      id: "Inter, Plus Jakarta Sans, Montserrat, Poppins, Oswald, Lora, Noto Naskh Arabic, Amiri, Scheherazade New, dan Cairo.",
+      en: "Inter, Plus Jakarta Sans, Montserrat, Poppins, Oswald, Lora, Noto Naskh Arabic, Amiri, Scheherazade New and Cairo.",
+    },
+    links: [],
+    text: fonts,
+  },
+];

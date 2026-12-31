@@ -1,108 +1,121 @@
 # Kajian Transcriber
 
-**[Open the app](https://kajian-transcriber.pages.dev)**
+**Bahasa Indonesia** · [English](README.en.md)
 
-Turns a long recording that mixes Indonesian, Arabic and English into a transcript and subtitles. Everything runs in the
-browser with WebAssembly: the recording never leaves the device.
+[![Kajian Transcriber: kajian jadi teks dan subtitle. Bahasa Indonesia, Arab, dan Inggris; tidak ada yang diunggah; koreksi, cari, dan ganti teks; atur gaya subtitle; ekspor video, SRT, VTT, ASS, dan TXT.](public/og.png)](https://srt.syameela.id/)
 
-Speech recognition is by [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR), the interface is
+**[Buka aplikasinya](https://srt.syameela.id/)** · Versi 1.0 ([riwayat versi](https://srt.syameela.id/changelog))
+
+Mengubah rekaman panjang yang mencampur bahasa Indonesia, Arab, dan Inggris menjadi transkrip dan subtitle. Semuanya
+berjalan di browser dengan WebAssembly: rekaman tidak pernah meninggalkan perangkat Anda.
+
+Pengenalan suaranya memakai [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR), dan antarmukanya memakai
 [Kumo UI](https://kumo-ui.com).
 
-## Run it on your computer
+## Menjalankan di komputer sendiri
 
 ```sh
 npm install
 npm run dev
 ```
 
-Then open <http://localhost:5173>. This needs Node 22.12 or newer.
+Lalu buka <http://localhost:5173>. Diperlukan Node 22.12 atau yang lebih baru.
 
-The first start downloads the three TinyASR models and a speech detector (98 MB) to `public/models/` and checks them
-against their checksums. From then on nothing needs the internet.
+Saat pertama kali dijalankan, tiga model TinyASR dan satu pendeteksi suara (98 MB) diunduh ke `public/models/` dan
+dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan internet.
 
-## What it does
+## Yang bisa dilakukan
 
-- **Opens audio and video.** MP3, M4A, WAV, FLAC, OGG, Opus, MP4, MOV, MKV, WebM, MTS. The sound of a video is read
-  directly, without converting it. AVI, WMV and FLV cannot be read in a browser.
-- **Transcribes all three languages.** Text appears while it works. A transcription can be stopped and continued later.
-- **Lets you correct the text.** Click a word to hear it. Select words to edit them, or to have them heard again as
-  another language. Words the models were unsure of are underlined with dots. Find and replace covers the whole
-  transcript, and everything can be undone.
-- **Makes subtitles of the length you want.** Set the most words or the most characters shown at a time, one or two
-  lines, and where a new subtitle starts. Single subtitles can be split, joined and edited.
-- **Previews and styles them** on the video itself: fonts for Latin and Arabic letters, size, colors, outline, shadow,
-  box, and a mark on the word being spoken. Drag the subtitle to place it.
-- **Exports** MP4 video with the styled subtitles burned in (full recording or a clip, for both video and audio-only
-  files), plus SRT, VTT, ASS (with fonts, colors and position) and plain text, with or without times.
+- **Membuka audio dan video.** MP3, M4A, WAV, FLAC, OGG, Opus, MP4, MOV, MKV, WebM, MTS. Suara dari video dibaca
+  langsung, tanpa konversi. AVI, WMV, dan FLV tidak dapat dibaca di browser.
+- **Mentranskripsi ketiga bahasa.** Teks muncul selagi proses berjalan. Transkripsi bisa dihentikan dan dilanjutkan
+  nanti.
+- **Memperbaiki teks.** Klik sebuah kata untuk mendengarnya. Pilih beberapa kata untuk mengeditnya, atau agar
+  didengarkan ulang sebagai bahasa lain. Kata yang kurang diyakini model diberi garis bawah titik-titik. Cari dan ganti
+  berlaku untuk seluruh transkrip, dan semuanya bisa diurungkan.
+- **Membuat subtitle sepanjang yang Anda mau.** Atur jumlah kata atau karakter maksimal yang ditampilkan sekaligus, satu
+  atau dua baris, dan di mana subtitle baru dimulai. Setiap subtitle bisa dipisah, digabung, dan diedit.
+- **Melihat pratinjau dan mengatur gayanya** langsung di atas video: font untuk huruf Latin dan Arab, ukuran, warna, garis
+  tepi, bayangan, kotak, dan penanda pada kata yang sedang diucapkan. Seret subtitle untuk memindahkannya.
+- **Mengekspor** video MP4 dengan subtitle bergaya yang menyatu dengan gambar (rekaman penuh atau klip, untuk file video
+  maupun audio saja), juga SRT, VTT, ASS (dengan font, warna, dan posisi), serta teks biasa dengan atau tanpa waktu.
 
-Transcripts are kept in the browser. The recording is not copied, so choose the file again to play an old transcript.
+Transkrip disimpan di browser. Rekamannya tidak disalin. Chrome dan Edge menyimpan tautan ke filenya, sehingga rekaman
+terbuka lagi setelah halaman dimuat ulang, kadang setelah meminta izin. Di Safari dan Firefox, pilih kembali filenya.
 
-## How the languages are combined
+## Cara ketiga bahasa digabungkan
 
-A TinyASR model only knows its own language, and writes *something* for any speech it hears. So all three hear the whole
-recording, and [`src/pipeline`](src/pipeline) decides what to believe:
+Sebuah model TinyASR hanya mengenal bahasanya sendiri, dan menuliskan *sesuatu* untuk ucapan apa pun yang didengarnya.
+Karena itu ketiganya mendengarkan seluruh rekaman, lalu [`src/pipeline`](src/pipeline) memutuskan mana yang dipercaya:
 
-1. **Listen.** A speech detector cuts the recording into blocks of about a minute, at pauses. Every model transcribes
-   every block, and reports how certain it is of each word.
-2. **Choose** ([`fuse.ts`](src/pipeline/fuse.ts)). Certain words that are in the dictionary of a language speak for it,
-   unknown ones against it. The Indonesian and the Arabic text are also compared by sound
-   ([`sound.ts`](src/pipeline/sound.ts)): "illa zilluhu" and إلا ظله have the same consonants and are no Indonesian words,
-   so they are a quote. Changing language has a price, so the choice does not flicker.
-3. **Listen again** ([`second-look.ts`](src/pipeline/second-look.ts)). Short Arabic or English phrases tend to vanish
-   inside an Indonesian sentence. Where somebody speaks but the text is missing or doubtful, every model hears just that
-   stretch once more. What comes back fills gaps, but does not replace real words, which were heard within their sentence.
-   Phrases that speech models make up of noise, such as "Terima kasih", are dropped.
-4. **Put together** ([`pick.ts`](src/pipeline/pick.ts), [`polish.ts`](src/pipeline/polish.ts)). Where the models take
-   turns, words that both wrote are kept once, and words that fall in between are not lost. Capitals and full stops in
-   the middle of a sentence are removed, and the text is split into paragraphs.
+1. **Mendengarkan.** Pendeteksi suara memotong rekaman pada jeda menjadi blok sekitar satu menit. Setiap model
+   mentranskripsi setiap blok, dan melaporkan seberapa yakin ia pada setiap kata.
+2. **Memilih** ([`fuse.ts`](src/pipeline/fuse.ts)). Kata yang diyakini dan ada di kamus suatu bahasa mendukung bahasa itu,
+   sedangkan kata yang tidak dikenal melemahkannya. Teks Indonesia dan Arab juga dibandingkan menurut bunyinya
+   ([`sound.ts`](src/pipeline/sound.ts)): "illa zilluhu" dan إلا ظله memiliki konsonan yang sama dan bukan kata Indonesia,
+   jadi itu kutipan. Berpindah bahasa ada harganya, sehingga pilihannya tidak berubah-ubah.
+3. **Mendengarkan lagi** ([`second-look.ts`](src/pipeline/second-look.ts)). Frasa pendek berbahasa Arab atau Inggris sering
+   hilang di dalam kalimat Indonesia. Di bagian yang ada suara orang tetapi teksnya kosong atau meragukan, setiap model
+   mendengarkan potongan itu saja sekali lagi. Hasilnya mengisi yang kosong, tetapi tidak menggantikan kata yang
+   sebenarnya, yang sudah didengar di dalam kalimatnya. Frasa yang dikarang model suara dari derau, seperti "Terima
+   kasih", dibuang.
+4. **Menyatukan** ([`pick.ts`](src/pipeline/pick.ts), [`polish.ts`](src/pipeline/polish.ts)). Di titik pergantian model,
+   kata yang ditulis oleh keduanya disimpan sekali saja, dan kata yang jatuh di antaranya tidak hilang. Huruf besar dan
+   titik di tengah kalimat dihapus, lalu teks dibagi menjadi paragraf.
 
-## What to expect
+## Yang bisa diharapkan
 
-- **Speed.** An hour of kajian takes about 12 minutes on a 4-core server. A faster computer needs less.
-- **Memory.** Up to about 2 GB while transcribing, less with fewer languages.
-- **Languages.** In 23 minutes of two real kajian, 4 of 202 Arabic words were missed, and 2 of 1,995 Indonesian words came
-  out in another language. The rules were adjusted with these recordings. In a kajian and an English talk with Arabic
-  quotes that they had not met before, 5 minutes each, about 7 of 1,130 words were in the wrong script or lost where the
-  language changed (counted by reading the text). Religious terms that keep turning up in the wrong script can be added to
+- **Kecepatan.** Satu jam kajian memerlukan sekitar 12 menit di server 4 inti. Komputer yang lebih cepat memerlukan waktu
+  lebih singkat.
+- **Memori.** Sampai sekitar 2 GB selama transkripsi, lebih sedikit jika bahasanya lebih sedikit.
+- **Bahasa.** Dalam 23 menit dari dua kajian nyata, 4 dari 202 kata Arab terlewat, dan 2 dari 1.995 kata Indonesia muncul
+  dalam bahasa lain. Aturannya disesuaikan dengan rekaman-rekaman ini. Dalam satu kajian dan satu ceramah berbahasa
+  Inggris dengan kutipan Arab yang belum pernah ditemui aturan itu, masing-masing 5 menit, sekitar 7 dari 1.130 kata
+  tertulis dalam aksara yang salah atau hilang di tempat bahasanya berganti (dihitung dengan membaca teksnya). Istilah
+  agama yang terus muncul dalam aksara yang salah bisa ditambahkan ke
   [`kajian-words.ts`](src/pipeline/kajian-words.ts).
-- **Words.** In read sentences of all three languages, cut together, 7 % of the Indonesian and English and 10 % of the
-  Arabic words were wrong. Kajian are harder than read sentences, and there was no written transcript of one to compare
-  with. Names, titles of books and quoted hadith need the most correcting. Check Quran and hadith against the source
-  before publishing.
-- **Browsers.** Tested in Chromium, Firefox and WebKit, the engine of Safari, on Linux. Not tested in Safari itself.
-- **Harakat.** Arabic is written without vowel signs.
+- **Kata.** Dalam kalimat yang dibacakan dari ketiga bahasa dan disambung menjadi satu, 7% kata Indonesia dan Inggris serta
+  10% kata Arab salah. Kajian lebih sulit daripada kalimat yang dibacakan, dan tidak ada transkrip tertulis dari sebuah
+  kajian untuk dijadikan pembanding. Nama, judul kitab, dan kutipan hadis paling banyak perlu diperbaiki. Cocokkan ayat
+  Al-Qur'an dan hadis dengan sumbernya sebelum diterbitkan.
+- **Browser.** Diuji di Chromium, Firefox, dan WebKit, mesin yang dipakai Safari, di Linux. Belum diuji di Safari sendiri.
+- **Harakat.** Teks Arab ditulis tanpa harakat.
 
-## Put it on a server
+## Memasang di server
 
-The [site](https://kajian-transcriber.pages.dev) is on Cloudflare Pages, which builds and publishes every push to
-`main`. To do the same with a copy of this repository, set the build command to `npm run build` and the output directory
-to `dist`.
+[Situsnya](https://srt.syameela.id/) berada di Cloudflare Pages, yang membangun dan menerbitkan setiap push ke `main`.
+Untuk melakukan hal yang sama dengan salinan repositori ini, isi perintah build dengan `npm run build` dan direktori
+keluaran dengan `dist`.
 
-`npm run build` writes a static site to `dist/` (100 MB, nearly all of it the models) that any other web server can host
-too, at the root of a domain. No file is larger than 17 MB. Serve it over https: without it, browsers do not keep the
-models and only decode some formats.
+`npm run build` menulis situs statis ke `dist/` (100 MB, hampir semuanya model) yang juga bisa dipasang di server web lain,
+di akar sebuah domain. Tidak ada file yang lebih besar dari 17 MB. Sajikan lewat https: tanpanya, browser tidak menyimpan
+model dan hanya bisa membaca sebagian format.
 
-The built page has a Content Security Policy that only lets it talk to its own server.
+Halaman hasil build memiliki Content Security Policy yang hanya mengizinkannya berhubungan dengan servernya sendiri.
 
-## Work on it
+## Mengembangkan
 
-| Folder                                                       | Contents                                                              |
-| ------------------------------------------------------------ | --------------------------------------------------------------------- |
-| `src/app`                                                    | The interface                                                         |
-| `src/state`                                                  | The open transcript, undo, playback, saved transcripts                |
-| `src/pipeline`                                               | Combining languages, subtitles, search                                |
-| `src/asr`, `src/media`, `src/models`                         | Speech workers, reading files, downloading models                     |
-| `src/style`, `src/export`                                    | Subtitle styles and fonts, file formats                               |
-| `engine`                                                     | The WebAssembly engine: TinyASR's Rust code with a patch and a wrapper |
+| Folder                               | Isi                                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------- |
+| `src/app`                            | Antarmuka                                                                 |
+| `src/state`                          | Transkrip yang terbuka, urungkan, pemutaran, transkrip tersimpan          |
+| `src/pipeline`                       | Penggabungan bahasa, subtitle, pencarian                                  |
+| `src/asr`, `src/media`, `src/models` | Worker pengenal suara, pembacaan file, pengunduhan model                  |
+| `src/style`, `src/export`            | Gaya dan font subtitle, format file                                       |
+| `engine`                             | Mesin WebAssembly: kode Rust TinyASR dengan sebuah patch dan pembungkus   |
 
-`npm test` runs the tests, `npm run typecheck` the type check.
+`npm test` menjalankan pengujian, `npm run typecheck` memeriksa tipe.
 
-The built engine is part of the project (`public/engine`). To build it again, install [Rust](https://rustup.rs), run
-`rustup target add wasm32-unknown-unknown`, then `engine/build.sh`.
+Untuk versi baru, ubah nomornya di `package.json` (`npm version --no-git-tag-version 1.1.0`) dan jelaskan isinya di bagian
+atas [`src/app/releases.ts`](src/app/releases.ts), dalam kedua bahasa. Situs menampilkan keduanya; sebuah pengujian
+memastikan nomornya cocok.
 
-## Licenses
+Mesin yang sudah dibangun termasuk dalam proyek ini (`public/engine`). Untuk membangunnya lagi, pasang
+[Rust](https://rustup.rs), jalankan `rustup target add wasm32-unknown-unknown`, lalu `engine/build.sh`.
 
-TinyASR is under the Apache License 2.0. The word lists in `src/pipeline` come from
-[wordfreq](https://github.com/rspeer/wordfreq) and are under CC BY-SA 4.0
-([details](src/pipeline/words.LICENSE.md)). Everything else the app contains is listed in
-[`public/licenses.txt`](public/licenses.txt), which the app links to.
+## Lisensi
+
+TinyASR berada di bawah Apache License 2.0. Daftar kata di `src/pipeline` berasal dari
+[wordfreq](https://github.com/rspeer/wordfreq) dan berada di bawah CC BY-SA 4.0
+([rincian](src/pipeline/words.LICENSE.md)). Semua karya lain yang dimuat aplikasi ini tercantum di
+[`src/app/works.ts`](src/app/works.ts) dan ditampilkan di [halaman lisensi](https://srt.syameela.id/licenses).

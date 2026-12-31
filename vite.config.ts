@@ -30,6 +30,7 @@ const contentSecurityPolicy: Plugin = {
 };
 
 export default defineConfig({
+  input: ["index.html", "changelog.html", "licenses.html"],
   plugins: [react(), tailwindcss(), contentSecurityPolicy],
   worker: { format: "es" },
   build: { chunkSizeWarningLimit: 1200 },

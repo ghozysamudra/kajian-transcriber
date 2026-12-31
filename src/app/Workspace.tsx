@@ -1,5 +1,5 @@
 import { Button, Dialog, Tabs } from "@cloudflare/kumo";
-import { useEffect, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { currentTime, seek, togglePlay } from "../state/playback.ts";
 import { closeProject, redo, stopTranscription, undo, useSession } from "../state/session.ts";
 import { Header } from "./Header.tsx";
@@ -8,6 +8,8 @@ import { LinesPanel } from "./LinesPanel.tsx";
 import { LookPanel } from "./LookPanel.tsx";
 import { useMedia } from "./parts.tsx";
 import { Stage, Transport } from "./Player.tsx";
+import { loadPaneSizes, type PaneSizes, resolveCompactStage, resolveDesktopPanes, savePaneSizes } from "./resize.ts";
+import { SplitHandle } from "./SplitHandle.tsx";
 import { Status } from "./Status.tsx";
 import { TextPanel, type TextView } from "./TextPanel.tsx";
 import { Timeline } from "./Timeline.tsx";
@@ -20,9 +22,72 @@ export function Workspace() {
   const [panel, setPanel] = useState<Panel>("lines");
   /** On small screens, one of the four is open below the player. */
   const [open, setOpen] = useState<TextView | Panel>("transcript");
+  const [panes, setPanes] = useState<PaneSizes>(loadPaneSizes);
+  const panesRef = useRef(panes);
+  panesRef.current = panes;
+  const mainRef = useRef<HTMLElement>(null);
+  const compactPreviewRef = useRef<HTMLElement>(null);
+  const [mainSize, setMainSize] = useState(() => ({
+    width: typeof window !== "undefined" ? window.innerWidth : 1280,
+    height: typeof window !== "undefined" ? Math.max(400, window.innerHeight - 56) : 800,
+  }));
+  const [measuredCompactStage, setMeasuredCompactStage] = useState<number | null>(null);
+  const textPaneId = useId();
+  const settingsPaneId = useId();
+  const previewPaneId = useId();
   const [leave, dialog] = useLeave();
   const m = useT();
   useKeys();
+
+  useLayoutEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    const sync = () => {
+      const rect = el.getBoundingClientRect();
+      setMainSize((prev) =>
+        Math.round(prev.width) === Math.round(rect.width) && Math.round(prev.height) === Math.round(rect.height)
+          ? prev
+          : { width: rect.width, height: rect.height },
+      );
+      if (!wide) {
+        const stage = compactPreviewRef.current?.querySelector(".stage");
+        if (stage) setMeasuredCompactStage(Math.round(stage.getBoundingClientRect().height));
+      }
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [wide]);
+
+  const commitPanes = useCallback((patch: Partial<PaneSizes>) => {
+    const next = { ...panesRef.current, ...patch };
+    panesRef.current = next;
+    setPanes(next);
+    savePaneSizes(next);
+  }, []);
+
+  const desktop = resolveDesktopPanes(mainSize.width, panes);
+  const compact = resolveCompactStage(mainSize.height, panes.compactStage);
+  const compactStageValue = compact.height ?? Math.min(compact.max, Math.max(compact.min, measuredCompactStage ?? Math.round(mainSize.height * 0.36)));
+
+  const updateLeft = (left: number, commit = false) => {
+    const patch: Partial<PaneSizes> = {
+      left,
+      ...(panesRef.current.right !== null && panesRef.current.right > desktop.right ? { right: desktop.right } : {}),
+    };
+    if (commit) commitPanes(patch);
+    else setPanes((p) => ({ ...p, ...patch }));
+  };
+
+  const updateRight = (right: number, commit = false) => {
+    const patch: Partial<PaneSizes> = {
+      right,
+      ...(panesRef.current.left !== null && panesRef.current.left > desktop.left ? { left: desktop.left } : {}),
+    };
+    if (commit) commitPanes(patch);
+    else setPanes((p) => ({ ...p, ...patch }));
+  };
 
   const panels = [
     { value: "lines", label: m.tabLength },
@@ -34,14 +99,44 @@ export function Workspace() {
       <Header onLeave={leave} />
       <Status />
       {wide ? (
-        <main className="grid min-h-0 flex-1 grid-cols-[minmax(20rem,1fr)_minmax(0,1.5fr)_20rem]">
-          <TextPanel view={view} onView={setView} className="border-e border-kumo-hairline" />
-          <section aria-label={m.previewRegion} className="preview flex min-h-0 flex-col justify-center gap-4 p-5">
+        <main
+          ref={mainRef}
+          className="grid min-h-0 flex-1"
+          style={{ gridTemplateColumns: `${desktop.left}px 1px minmax(0, 1fr) 1px ${desktop.right}px` }}
+        >
+          <TextPanel id={textPaneId} view={view} onView={setView} className="min-w-0" />
+          <SplitHandle
+            orientation="vertical"
+            label={m.resizeTextPanel}
+            hint={m.resizeResetHint}
+            controls={textPaneId}
+            value={desktop.left}
+            min={desktop.leftMin}
+            max={desktop.leftMax}
+            sign={1}
+            onChange={(left) => updateLeft(left, false)}
+            onCommit={(left) => updateLeft(left, true)}
+            onReset={() => commitPanes({ left: null })}
+          />
+          <section aria-label={m.previewRegion} className="preview flex min-h-0 min-w-0 flex-col justify-center gap-4 p-5">
             <Stage />
             <Transport />
             <Timeline />
           </section>
-          <section aria-label={m.subtitlesRegion} className="flex min-h-0 flex-col border-s border-kumo-hairline bg-kumo-base">
+          <SplitHandle
+            orientation="vertical"
+            label={m.resizeSettingsPanel}
+            hint={m.resizeResetHint}
+            controls={settingsPaneId}
+            value={desktop.right}
+            min={desktop.rightMin}
+            max={desktop.rightMax}
+            sign={-1}
+            onChange={(right) => updateRight(right, false)}
+            onCommit={(right) => updateRight(right, true)}
+            onReset={() => commitPanes({ right: null })}
+          />
+          <section id={settingsPaneId} aria-label={m.subtitlesRegion} className="flex min-h-0 min-w-0 flex-col bg-kumo-base">
             <div className="flex h-13 shrink-0 items-center px-4">
               <Tabs size="sm" aria-label={m.subtitleSettingsLabel} tabs={panels} value={panel} onValueChange={(value) => setPanel(value as Panel)} />
             </div>
@@ -51,13 +146,32 @@ export function Workspace() {
           </section>
         </main>
       ) : (
-        <main className="flex min-h-0 flex-1 flex-col">
-          <section aria-label={m.previewRegion} className="compact flex shrink-0 flex-col gap-2 p-3">
+        <main ref={mainRef} className="flex min-h-0 flex-1 flex-col">
+          <section
+            id={previewPaneId}
+            ref={compactPreviewRef}
+            aria-label={m.previewRegion}
+            className="compact flex shrink-0 flex-col gap-2 p-3"
+            style={compact.height !== null ? ({ "--compact-stage-h": `${compact.height}px` } as CSSProperties) : undefined}
+          >
             <Stage />
             <Transport />
             <Timeline compact />
           </section>
-          <div className="border-y border-kumo-hairline bg-kumo-base px-3 py-2">
+          <SplitHandle
+            orientation="horizontal"
+            label={m.resizePreviewPanel}
+            hint={m.resizeResetHint}
+            controls={previewPaneId}
+            value={compactStageValue}
+            min={compact.min}
+            max={compact.max}
+            sign={1}
+            onChange={(compactStage) => setPanes((p) => ({ ...p, compactStage }))}
+            onCommit={(compactStage) => commitPanes({ compactStage })}
+            onReset={() => commitPanes({ compactStage: null })}
+          />
+          <div className="border-b border-kumo-hairline bg-kumo-base px-3 py-2">
             <Tabs
               size="sm"
               aria-label={m.textAndSettingsLabel}
@@ -131,7 +245,7 @@ function useKeys() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as Element;
-      if (e.defaultPrevented || target.closest("input, textarea, select, [role=slider], [role=menu], [role=listbox], [role=dialog]")) return;
+      if (e.defaultPrevented || target.closest("input, textarea, select, [role=slider], [role=separator], [role=menu], [role=listbox], [role=dialog]")) return;
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
         const key = e.key.toLowerCase();
         if (key !== "z" && key !== "y") return;

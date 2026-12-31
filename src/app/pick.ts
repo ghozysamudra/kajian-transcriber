@@ -1,3 +1,4 @@
+import { type FileLink, rememberLink } from "../state/link.ts";
 import { t } from "./i18n.ts";
 
 /** What the file dialog offers. Phones only offer the photo library for "video/*", so the extensions are named too. */
@@ -28,8 +29,35 @@ export async function problemWith(file: File): Promise<string | null> {
   }
 }
 
-/** Asks for a recording with the file dialog. */
+type OpenPicker = (options: { types: { description?: string; accept: Record<string, string[]> }[] }) => Promise<FileLink[]>;
+
+/** Asks for a recording with the file dialog; one that gives a link to the file, where the browser has it. */
 export function chooseFile(onFile: (file: File) => void) {
+  const picker = (window as unknown as { showOpenFilePicker?: OpenPicker }).showOpenFilePicker;
+  if (!picker) return chooseWithInput(onFile);
+  const extensions = ACCEPT.split(",").filter((type) => type.startsWith("."));
+  picker({ types: [{ accept: { "audio/*": extensions, "video/*": extensions } }] })
+    .then(async ([link]) => {
+      const file = await link.getFile();
+      rememberLink(file, link);
+      return file;
+    })
+    .then(onFile, (error: unknown) => {
+      // AbortError: the user closed the dialog.
+      if (!(error instanceof DOMException && error.name === "AbortError")) chooseWithInput(onFile);
+    });
+}
+
+/** The dropped file. Has to be called while the drop event is handled. */
+export async function droppedFile(data: DataTransfer): Promise<File | undefined> {
+  const file = data.files[0];
+  const item = [...data.items].find((i) => i.kind === "file") as (DataTransferItem & { getAsFileSystemHandle?(): Promise<FileSystemHandle | null> }) | undefined;
+  const link = await item?.getAsFileSystemHandle?.().catch(() => null);
+  if (file && link?.kind === "file") rememberLink(file, link as FileLink);
+  return file;
+}
+
+function chooseWithInput(onFile: (file: File) => void) {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = ACCEPT;

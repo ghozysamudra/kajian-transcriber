@@ -7,13 +7,14 @@ import { withPunctuationOf } from "../pipeline/text.ts";
 import type { Lang, Word } from "../pipeline/types.ts";
 import type { SubtitleStyle } from "../style/style.ts";
 import { type FrameShape, loadSettings, openProject, type Project, saveProject, saveSettings } from "./library.ts";
+import { linkOf, openLink } from "./link.ts";
 import { clearFailed, mediaDuration, preservePlayback, resetPlayback } from "./playback.ts";
 import { createStore, useStore } from "./store.ts";
 
 /** The transcript that is open, and what is being done to it. */
 export interface Session {
   project: Project | null;
-  /** The file, for the player; null until the one of a saved transcript is chosen again. */
+  /** The file, for the player; null until the one of a saved transcript is opened again. */
   source: string | null;
   /** Its sound as the app decoded it, for when the browser cannot play it. */
   sound: string | null;
@@ -149,6 +150,7 @@ export async function startTranscription(chosen: File, langs: Lang[], fast = loa
     id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
     name: chosen.name.replace(/\.[^.]+$/, ""),
     size: chosen.size,
+    link: linkOf(chosen),
     duration: 0,
     shape: settings.shape,
     created: Date.now(),
@@ -285,8 +287,11 @@ export function stopTranscription() {
 export async function openSaved(id: string) {
   const project = await openProject(id);
   if (!project) return;
+  // Moved, deleted or not permitted any more: the player then offers to open or choose it.
+  const linked = project.link && (await openLink(project.link, false).catch(() => null));
   closeProject();
   session.set({ project });
+  if (linked && linked.size === project.size) attachFile(linked);
 }
 
 /** Gives a saved transcript its recording back. */
@@ -299,7 +304,25 @@ export function attachFile(chosen: File) {
   resetPlayback();
   setSource(chosen);
   void preparePlayback(chosen);
+  // Another file is played when the user wants that, but the link stays with the one that was transcribed.
+  const link = linkOf(chosen);
+  if (link && chosen.size === session.get().project?.size) change({ link });
 }
+
+/** Opens the recording through its link, after a click. False when the user did not permit it; throws when it is gone. */
+export async function reopenFile(): Promise<boolean> {
+  const { project } = session.get();
+  if (!project?.link) return false;
+  const linked = await openLink(project.link, true);
+  if (session.get().project?.id !== project.id) return false;
+  if (!linked) return false;
+  if (linked.size !== project.size) throw new Error("The file was changed.");
+  attachFile(linked);
+  return true;
+}
+
+/** Drops a link that leads nowhere. */
+export const forgetLink = () => change({ link: undefined });
 
 /** Gets the sound the app decoded itself, for files the browser cannot play. */
 export async function decodeSound() {

@@ -1,5 +1,5 @@
 import { Banner, Button, Dialog, Input, Meter, Tabs } from "@cloudflare/kumo";
-import { FileVideoIcon, WarningIcon } from "@phosphor-icons/react";
+import { WarningIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { type ExportResolution, outputDimensions, parseClock } from "../export/draw.ts";
 import { clock } from "../export/plain.ts";
@@ -7,7 +7,7 @@ import type { SaveFileHandleLike, VideoExportProgress, VideoExportQuality } from
 import { subtitlesOf } from "../state/cues.ts";
 import { currentTime } from "../state/playback.ts";
 import { currentFile, session, useSession } from "../state/session.ts";
-import { chooseAgain } from "./actions.ts";
+import { Relink } from "./Relink.tsx";
 import { t, useT } from "./i18n.ts";
 import { minutes, Row, showError, toasts } from "./parts.tsx";
 
@@ -195,10 +195,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
           </div>
         ) : !hasSource ? (
           <div className="mt-4 flex flex-col items-start gap-3 rounded-lg bg-kumo-tint p-4 text-sm text-kumo-subtle">
-            <p className="text-pretty">{m.videoChooseAgainNote}</p>
-            <Button size="sm" icon={FileVideoIcon} onClick={chooseAgain}>
-              {m.chooseRecording}
-            </Button>
+            <Relink note={m.videoChooseAgainNote} className="text-pretty" />
           </div>
         ) : busy ? (
           <div className="mt-5 flex flex-col gap-3">

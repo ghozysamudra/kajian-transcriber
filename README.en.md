@@ -1,0 +1,116 @@
+# Kajian Transcriber
+
+[Bahasa Indonesia](README.md) · **English**
+
+[![Kajian Transcriber turns kajian into text and subtitles. Indonesian, Arabic and English; nothing is uploaded; correct, find and replace text; subtitle styles; export to video, SRT, VTT, ASS and TXT.](public/og.png)](https://srt.syameela.id/)
+
+**[Open the app](https://srt.syameela.id/)** · Version 1.0 ([changelog](https://srt.syameela.id/changelog))
+
+Turns a long recording that mixes Indonesian, Arabic and English into a transcript and subtitles. Everything runs in the
+browser with WebAssembly: the recording never leaves the device.
+
+Speech recognition is by [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR), the interface is
+[Kumo UI](https://kumo-ui.com).
+
+## Run it on your computer
+
+```sh
+npm install
+npm run dev
+```
+
+Then open <http://localhost:5173>. This needs Node 22.12 or newer.
+
+The first start downloads the three TinyASR models and a speech detector (98 MB) to `public/models/` and checks them
+against their checksums. From then on nothing needs the internet.
+
+## What it does
+
+- **Opens audio and video.** MP3, M4A, WAV, FLAC, OGG, Opus, MP4, MOV, MKV, WebM, MTS. The sound of a video is read
+  directly, without converting it. AVI, WMV and FLV cannot be read in a browser.
+- **Transcribes all three languages.** Text appears while it works. A transcription can be stopped and continued later.
+- **Lets you correct the text.** Click a word to hear it. Select words to edit them, or to have them heard again as
+  another language. Words the models were unsure of are underlined with dots. Find and replace covers the whole
+  transcript, and everything can be undone.
+- **Makes subtitles of the length you want.** Set the most words or the most characters shown at a time, one or two
+  lines, and where a new subtitle starts. Single subtitles can be split, joined and edited.
+- **Previews and styles them** on the video itself: fonts for Latin and Arabic letters, size, colors, outline, shadow,
+  box, and a mark on the word being spoken. Drag the subtitle to place it.
+- **Exports** MP4 video with the styled subtitles burned in (full recording or a clip, for both video and audio-only
+  files), plus SRT, VTT, ASS (with fonts, colors and position) and plain text, with or without times.
+
+Transcripts are kept in the browser. The recording is not copied. Chrome and Edge keep a link to the file,
+so it opens again after a reload, sometimes after asking for permission. In Safari and Firefox, choose the file again.
+
+## How the languages are combined
+
+A TinyASR model only knows its own language, and writes *something* for any speech it hears. So all three hear the whole
+recording, and [`src/pipeline`](src/pipeline) decides what to believe:
+
+1. **Listen.** A speech detector cuts the recording into blocks of about a minute, at pauses. Every model transcribes
+   every block, and reports how certain it is of each word.
+2. **Choose** ([`fuse.ts`](src/pipeline/fuse.ts)). Certain words that are in the dictionary of a language speak for it,
+   unknown ones against it. The Indonesian and the Arabic text are also compared by sound
+   ([`sound.ts`](src/pipeline/sound.ts)): "illa zilluhu" and إلا ظله have the same consonants and are no Indonesian words,
+   so they are a quote. Changing language has a price, so the choice does not flicker.
+3. **Listen again** ([`second-look.ts`](src/pipeline/second-look.ts)). Short Arabic or English phrases tend to vanish
+   inside an Indonesian sentence. Where somebody speaks but the text is missing or doubtful, every model hears just that
+   stretch once more. What comes back fills gaps, but does not replace real words, which were heard within their sentence.
+   Phrases that speech models make up of noise, such as "Terima kasih", are dropped.
+4. **Put together** ([`pick.ts`](src/pipeline/pick.ts), [`polish.ts`](src/pipeline/polish.ts)). Where the models take
+   turns, words that both wrote are kept once, and words that fall in between are not lost. Capitals and full stops in
+   the middle of a sentence are removed, and the text is split into paragraphs.
+
+## What to expect
+
+- **Speed.** An hour of kajian takes about 12 minutes on a 4-core server. A faster computer needs less.
+- **Memory.** Up to about 2 GB while transcribing, less with fewer languages.
+- **Languages.** In 23 minutes of two real kajian, 4 of 202 Arabic words were missed, and 2 of 1,995 Indonesian words came
+  out in another language. The rules were adjusted with these recordings. In a kajian and an English talk with Arabic
+  quotes that they had not met before, 5 minutes each, about 7 of 1,130 words were in the wrong script or lost where the
+  language changed (counted by reading the text). Religious terms that keep turning up in the wrong script can be added to
+  [`kajian-words.ts`](src/pipeline/kajian-words.ts).
+- **Words.** In read sentences of all three languages, cut together, 7 % of the Indonesian and English and 10 % of the
+  Arabic words were wrong. Kajian are harder than read sentences, and there was no written transcript of one to compare
+  with. Names, titles of books and quoted hadith need the most correcting. Check Quran and hadith against the source
+  before publishing.
+- **Browsers.** Tested in Chromium, Firefox and WebKit, the engine of Safari, on Linux. Not tested in Safari itself.
+- **Harakat.** Arabic is written without vowel signs.
+
+## Put it on a server
+
+The [site](https://srt.syameela.id/) is on Cloudflare Pages, which builds and publishes every push to
+`main`. To do the same with a copy of this repository, set the build command to `npm run build` and the output directory
+to `dist`.
+
+`npm run build` writes a static site to `dist/` (100 MB, nearly all of it the models) that any other web server can host
+too, at the root of a domain. No file is larger than 17 MB. Serve it over https: without it, browsers do not keep the
+models and only decode some formats.
+
+The built page has a Content Security Policy that only lets it talk to its own server.
+
+## Work on it
+
+| Folder                                                       | Contents                                                              |
+| ------------------------------------------------------------ | --------------------------------------------------------------------- |
+| `src/app`                                                    | The interface                                                         |
+| `src/state`                                                  | The open transcript, undo, playback, saved transcripts                |
+| `src/pipeline`                                               | Combining languages, subtitles, search                                |
+| `src/asr`, `src/media`, `src/models`                         | Speech workers, reading files, downloading models                     |
+| `src/style`, `src/export`                                    | Subtitle styles and fonts, file formats                               |
+| `engine`                                                     | The WebAssembly engine: TinyASR's Rust code with a patch and a wrapper |
+
+`npm test` runs the tests, `npm run typecheck` the type check.
+
+For a new version, change it in `package.json` (`npm version --no-git-tag-version 1.1.0`) and describe it at the top of
+[`src/app/releases.ts`](src/app/releases.ts), in both languages. The site shows both; a test checks that they match.
+
+The built engine is part of the project (`public/engine`). To build it again, install [Rust](https://rustup.rs), run
+`rustup target add wasm32-unknown-unknown`, then `engine/build.sh`.
+
+## Licenses
+
+TinyASR is under the Apache License 2.0. The word lists in `src/pipeline` come from
+[wordfreq](https://github.com/rspeer/wordfreq) and are under CC BY-SA 4.0
+([details](src/pipeline/words.LICENSE.md)). Everything else the app contains is listed in
+[`src/app/works.ts`](src/app/works.ts) and shown on the [licenses page](https://srt.syameela.id/licenses).

@@ -1,5 +1,5 @@
 import type { Lang } from "../pipeline/types.ts";
-import { attachFile, changeLanguage, continueTranscription, session, undo } from "../state/session.ts";
+import { attachFile, changeLanguage, continueTranscription, forgetLink, reopenFile, session, undo } from "../state/session.ts";
 import { t } from "./i18n.ts";
 import { showError, toasts } from "./parts.tsx";
 import { chooseFile } from "./pick.ts";
@@ -29,10 +29,30 @@ export function chooseAgain() {
   });
 }
 
+/** Opens the recording of a saved transcript where it was. Returns whether it is open. */
+export async function reopen(): Promise<boolean> {
+  const id = session.get().project?.id;
+  try {
+    return await reopenFile();
+  } catch {
+    if (session.get().project?.id !== id) return false;
+    forgetLink();
+    const m = t();
+    showError(m.linkBrokenTitle, m.linkBrokenDesc);
+    return false;
+  }
+}
+
 /** Goes on with a transcription that was stopped. */
 export function goOn() {
   const { project, source } = session.get();
   if (source) return void continueTranscription();
+  if (project?.link) {
+    void reopen().then((opened) => {
+      if (opened) void continueTranscription();
+    });
+    return;
+  }
   chooseFile((file) => {
     if (file.size !== project?.size) {
       const m = t();

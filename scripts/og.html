@@ -1,0 +1,43 @@
+<!doctype html>
+<!--
+  Source of public/og.png, the picture shown with links to the site and in the README. Same look as the launch video.
+  After changing it, take a screenshot of this file at 1200 × 630 and twice the pixel density:
+
+    chromium --headless --allow-file-access-from-files --hide-scrollbars --force-device-scale-factor=2 \
+      --window-size=1200,630 --screenshot="$PWD/public/og.png" "file://$PWD/scripts/og.html"
+-->
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face { font-family: Jakarta; font-weight: 200 800; src: url(../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2); }
+      :root { --ink: #1b1b1b; --paper: #f4f4f4; --orange: #f6821f; --blue: #6ba6f7; }
+      * { box-sizing: border-box; margin: 0; }
+      body { position: relative; width: 1200px; height: 630px; overflow: hidden; background: var(--ink); font: 800 39px/1 Jakarta; white-space: nowrap; }
+      li, footer div { letter-spacing: -.035em; word-spacing: .06em; }
+      ul { position: absolute; left: 60px; top: 36px; width: 1080px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; padding: 0; list-style: none; }
+      li { height: 186px; padding: 20px 24px 0; border-radius: 22px; color: var(--ink); font-size: 39px; line-height: 1.06; }
+      li svg { display: block; width: 56px; height: 56px; margin: 0 0 9px -3px; fill: currentColor; }
+      footer { position: absolute; left: 0; right: 0; bottom: 0; height: 168px; padding: 0 60px; display: flex; align-items: center; gap: 24px; background: var(--orange); color: var(--ink); }
+      footer svg { width: 100px; height: 100px; flex: none; }
+      footer div { flex: 1; font-size: 52px; letter-spacing: -.035em; }
+      footer small { display: block; margin-top: 13px; font-size: 27px; font-weight: 600; letter-spacing: -.015em; word-spacing: 0; }
+      footer b { padding: 13px 24px 18px; border-radius: 15px; background: var(--ink); color: var(--paper); font-size: 40px; letter-spacing: -.03em; }
+    </style>
+  </head>
+  <body>
+    <ul>
+      <li style="background: var(--orange)"><svg viewBox="0 0 256 256"><path d="M250.73,210.63l-56-112a12,12,0,0,0-21.46,0l-20.52,41A84.2,84.2,0,0,1,114,126.22,107.48,107.48,0,0,0,139.33,68H160a12,12,0,0,0,0-24H108V32a12,12,0,0,0-24,0V44H32a12,12,0,0,0,0,24h83.13A83.69,83.69,0,0,1,96,110.35,84,84,0,0,1,83.6,91a12,12,0,1,0-21.81,10A107.55,107.55,0,0,0,78,126.24,83.54,83.54,0,0,1,32,140a12,12,0,0,0,0,24,107.47,107.47,0,0,0,64-21.07,108.4,108.4,0,0,0,45.39,19.44l-24.13,48.26a12,12,0,1,0,21.46,10.73L151.41,196h65.17l12.68,25.36a12,12,0,1,0,21.47-10.73ZM163.41,172,184,130.83,204.58,172Z" /></svg>Indonesia,<br />Arab, Inggris</li>
+      <li style="background: var(--paper)"><svg viewBox="0 0 256 256"><path d="M208,76H180V56A52,52,0,0,0,76,56V76H48A20,20,0,0,0,28,96V208a20,20,0,0,0,20,20H208a20,20,0,0,0,20-20V96A20,20,0,0,0,208,76ZM100,56a28,28,0,0,1,56,0V76H100ZM204,204H52V100H204Z" /></svg>Tidak ada<br />yang diunggah</li>
+      <li style="background: var(--blue)"><svg viewBox="0 0 256 256"><path d="M230.14,70.54,185.46,25.85a20,20,0,0,0-28.29,0L33.86,149.17A19.85,19.85,0,0,0,28,163.31V208a20,20,0,0,0,20,20H92.69a19.86,19.86,0,0,0,14.14-5.86L230.14,98.82a20,20,0,0,0,0-28.28ZM91,204H52V165l84-84,39,39ZM192,103,153,64l18.34-18.34,39,39Z" /></svg>Koreksi, cari,<br />ganti teks</li>
+      <li style="background: var(--blue)"><svg viewBox="0 0 256 256"><path d="M203.57,51A107.9,107.9,0,0,0,20,128c0,44.72,27.6,82.25,72,97.94A36,36,0,0,0,140,192a12,12,0,0,1,12-12h46.21a35.79,35.79,0,0,0,35.1-28A108.6,108.6,0,0,0,236,127.09,107.23,107.23,0,0,0,203.57,51Zm6.34,95.67a11.91,11.91,0,0,1-11.7,9.3H152a36,36,0,0,0-36,36,12,12,0,0,1-16,11.3c-16.65-5.88-30.65-15.76-40.48-28.56A76,76,0,0,1,44,128a84,84,0,0,1,83.13-84H128a84.35,84.35,0,0,1,84,83.29A84.72,84.72,0,0,1,209.91,146.71ZM144,76a16,16,0,1,1-16-16A16,16,0,0,1,144,76Zm-44,24A16,16,0,1,1,84,84,16,16,0,0,1,100,100Zm0,56a16,16,0,1,1-16-16A16,16,0,0,1,100,156Zm88-56a16,16,0,1,1-16-16A16,16,0,0,1,188,100Z" /></svg>Atur gaya<br />subtitle</li>
+      <li style="background: var(--orange)"><svg viewBox="0 0 256 256"><path d="M216.49,79.51l-56-56A12,12,0,0,0,152,20H56A20,20,0,0,0,36,40v68a12,12,0,0,0,24,0V44h76V92a12,12,0,0,0,12,12h48V212a12,12,0,0,0,0,24h4a20,20,0,0,0,20-20V88A12,12,0,0,0,216.49,79.51ZM160,57l23,23H160Zm-1.91,84.69a12,12,0,0,0-11.92-.15L126.5,152.44A20,20,0,0,0,108,140H48a20,20,0,0,0-20,20v48a20,20,0,0,0,20,20h60a20,20,0,0,0,18.5-12.44l19.67,10.93A12,12,0,0,0,164,216V152A12,12,0,0,0,158.09,141.66ZM104,204H52V164h52Zm36-8.39-12-6.67v-9.88l12-6.67Z" /></svg>Ekspor video<br />bersubtitle</li>
+      <li style="background: var(--paper)"><svg viewBox="0 0 256 256"><path d="M224,44H32A20,20,0,0,0,12,64V192a20,20,0,0,0,20,20H224a20,20,0,0,0,20-20V64A20,20,0,0,0,224,44Zm-4,144H36V68H220ZM52,128a44,44,0,0,1,66-38.11,12,12,0,0,1-12,20.78,20,20,0,1,0,0,34.66,12,12,0,1,1,12,20.77A44,44,0,0,1,52,128Zm80,0a44,44,0,0,1,66-38.11,12,12,0,0,1-12,20.78,20,20,0,1,0,0,34.66,12,12,0,1,1,12,20.77A44,44,0,0,1,132,128Z" /></svg>SRT, VTT,<br />ASS, dan TXT</li>
+    </ul>
+    <footer>
+      <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#1b1b1b" /><rect x="6" y="8" width="20" height="4" rx="2" fill="#f6821f" /><rect x="6" y="14" width="13" height="4" rx="2" fill="#f4f4f4" /><rect x="21" y="14" width="5" height="4" rx="2" fill="#6ba6f7" /><rect x="9" y="20" width="14" height="4" rx="2" fill="#f4f4f4" /></svg>
+      <div>Kajian Transcriber<small>Kajian jadi teks dan subtitle.</small></div>
+      <b>srt.syameela.id</b>
+    </footer>
+  </body>
+</html>

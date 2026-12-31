@@ -83,7 +83,14 @@ const id = {
   deletedToast: (name: string) => `“${name}” dihapus`,
   openFailedTitle: "Transkrip tidak dapat dibuka",
   deleteFailedTitle: "Transkrip tidak dapat dihapus",
+
+  // Site pages
+  sourceCode: "Kode sumber di GitHub",
   licenses: "Lisensi",
+  licensesLead: "Kajian Transcriber memuat karya-karya berikut. Teks lisensinya ditampilkan dalam bahasa aslinya.",
+  licenseText: "Teks lisensi",
+  changelog: "Riwayat versi",
+  changelogLead: "Yang baru di setiap versi Kajian Transcriber.",
 
   // File picker validation
   fileNotMedia: (name: string) => `“${name}” bukan file audio maupun video.`,
@@ -97,6 +104,10 @@ const id = {
   subtitlesRegion: "Subtitle",
   subtitleSettingsLabel: "Pengaturan subtitle",
   textAndSettingsLabel: "Teks dan pengaturan",
+  resizeTextPanel: "Ubah lebar panel teks",
+  resizeSettingsPanel: "Ubah lebar panel pengaturan subtitle",
+  resizePreviewPanel: "Ubah tinggi panel pratinjau",
+  resizeResetHint: "Geser atau gunakan tombol panah untuk mengubah ukuran; klik ganda atau tekan Enter untuk mereset.",
   tabTranscript: "Transkrip",
   tabSubtitles: "Subtitle",
   tabLength: "Panjang",
@@ -129,6 +140,10 @@ const id = {
   mute: "Bisukan",
   soundOn: "Aktifkan suara",
   chooseAgainNote: "Rekaman tidak disalin ke browser. Pilih kembali filenya untuk memutar.",
+  reopenNote: "Browser meminta izin untuk membuka kembali rekaman ini. Jika diizinkan untuk setiap kunjungan, rekaman akan terbuka otomatis.",
+  reopenRecording: "Buka rekaman",
+  linkBrokenTitle: "Rekaman tidak ditemukan",
+  linkBrokenDesc: "Filenya dipindahkan, dihapus, atau diubah. Pilih kembali rekamannya.",
   ownSoundNoAudioCodec: "Browser ini tidak mengenali format audio video ini.",
   ownSoundNoVideo: "Browser ini tidak dapat menampilkan jenis video ini.",
   ownSoundNoFile: "Browser ini tidak dapat memutar file ini.",
@@ -369,7 +384,14 @@ const en: Messages = {
   deletedToast: (name: string) => `Deleted “${name}”`,
   openFailedTitle: "The transcript could not be opened",
   deleteFailedTitle: "The transcript could not be deleted",
+
+  // Site pages
+  sourceCode: "Source code on GitHub",
   licenses: "Licenses",
+  licensesLead: "Kajian Transcriber contains these works of others.",
+  licenseText: "License text",
+  changelog: "Changelog",
+  changelogLead: "What is new in each version of Kajian Transcriber.",
 
   // File picker validation
   fileNotMedia: (name: string) => `“${name}” is neither sound nor video.`,
@@ -383,6 +405,10 @@ const en: Messages = {
   subtitlesRegion: "Subtitles",
   subtitleSettingsLabel: "Subtitle settings",
   textAndSettingsLabel: "Text and settings",
+  resizeTextPanel: "Resize text panel",
+  resizeSettingsPanel: "Resize subtitle settings panel",
+  resizePreviewPanel: "Resize preview panel",
+  resizeResetHint: "Drag or use arrow keys to resize; double-click or press Enter to reset.",
   tabTranscript: "Transcript",
   tabSubtitles: "Subtitles",
   tabLength: "Length",
@@ -415,6 +441,10 @@ const en: Messages = {
   mute: "Mute",
   soundOn: "Sound on",
   chooseAgainNote: "Recordings are not copied into the browser. Choose the file again to play it.",
+  reopenNote: "The browser needs your permission to open this recording again. Allow it on every visit and it will open by itself.",
+  reopenRecording: "Open recording",
+  linkBrokenTitle: "Recording not found",
+  linkBrokenDesc: "The file was moved, deleted or changed. Choose the recording again.",
   ownSoundNoAudioCodec: "This browser does not know the sound format of this video.",
   ownSoundNoVideo: "This browser cannot show this kind of video.",
   ownSoundNoFile: "This browser cannot play this file.",

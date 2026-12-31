@@ -1,9 +1,10 @@
 import { CUE_DEFAULTS, type CueOptions } from "../pipeline/cues.ts";
 import type { Lang, Word } from "../pipeline/types.ts";
 import { STYLE_DEFAULTS, type SubtitleStyle } from "../style/style.ts";
+import type { FileLink } from "./link.ts";
 
 // Transcripts are kept in the browser's database, so nothing is lost when the page is closed. The recording itself is
-// not copied; it has to be chosen again to be played.
+// not copied; where the browser allows it, a link to the file is kept, otherwise it has to be chosen again to be played.
 
 export type FrameShape = "16:9" | "9:16" | "1:1";
 
@@ -12,6 +13,8 @@ export interface Project {
   name: string;
   /** Size of the file in bytes, to recognise it when it is chosen again. */
   size: number;
+  /** Where the file is, in browsers that can keep that. */
+  link?: FileLink;
   /** Seconds. */
   duration: number;
   /** Size of the picture; none: only sound, shown in a frame of this shape. */

@@ -1,4 +1,4 @@
-import { Button, Checkbox, cn, LayerCard, Link, Loader, Tabs } from "@cloudflare/kumo";
+import { Button, Checkbox, cn, LayerCard, Loader, Tabs } from "@cloudflare/kumo";
 import { FileAudioIcon, FileVideoIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { type DragEvent, useEffect, useState } from "react";
 import { clock } from "../export/plain.ts";
@@ -7,23 +7,15 @@ import { LANGS, type Lang } from "../pipeline/types.ts";
 import { deleteProject, listProjects, loadSettings, openProject, saveProject, type Summary } from "../state/library.ts";
 import { isUnfinished, openSaved, startTranscription } from "../state/session.ts";
 import { useT } from "./i18n.ts";
-import { IconButton, LocaleButton, megabytes, ModeButton, Row, showError, toasts } from "./parts.tsx";
-import { chooseFile, problemWith } from "./pick.ts";
+import { IconButton, megabytes, Row, showError, toasts } from "./parts.tsx";
+import { chooseFile, droppedFile, problemWith } from "./pick.ts";
+import { SiteFooter, SiteHeader } from "./site.tsx";
 
 export function Start() {
   const m = useT();
   return (
     <div className="min-h-dvh">
-      <header className="flex h-14 items-center justify-between px-4 sm:px-6">
-        <span className="flex items-center gap-2.5 font-medium">
-          <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="size-6" />
-          Kajian Transcriber
-        </span>
-        <div className="flex items-center gap-1">
-          <LocaleButton />
-          <ModeButton />
-        </div>
-      </header>
+      <SiteHeader />
       <main className="mx-auto flex max-w-152 flex-col gap-10 px-4 pt-[clamp(1.5rem,8vh,5rem)] pb-16">
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
@@ -33,11 +25,7 @@ export function Start() {
           <NewTranscript />
         </div>
         <Saved />
-        <footer className="text-xs text-kumo-subtle">
-          <Link variant="current" href={`${import.meta.env.BASE_URL}licenses.txt`} target="_blank">
-            {m.licenses}
-          </Link>
-        </footer>
+        <SiteFooter />
       </main>
     </div>
   );
@@ -70,7 +58,7 @@ function NewTranscript() {
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setOver(false);
-    void choose(e.dataTransfer.files[0]);
+    void droppedFile(e.dataTransfer).then(choose);
   };
   const FileIcon = file?.type.startsWith("video/") ? FileVideoIcon : FileAudioIcon;
 

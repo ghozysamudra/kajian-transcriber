@@ -2,7 +2,6 @@ import { Button, Loader, Select } from "@cloudflare/kumo";
 import {
   ArrowClockwiseIcon,
   ArrowCounterClockwiseIcon,
-  FileVideoIcon,
   PauseIcon,
   PlayIcon,
   SkipBackIcon,
@@ -19,7 +18,7 @@ import { attach, attachSound, currentTime, seek, setMuted, setRate, togglePlay, 
 import { decodeSound, useSession } from "../state/session.ts";
 import { STYLE_DEFAULTS } from "../style/style.ts";
 import { Overlay } from "./Overlay.tsx";
-import { chooseAgain } from "./actions.ts";
+import { Relink } from "./Relink.tsx";
 import { useT } from "./i18n.ts";
 import { IconButton } from "./parts.tsx";
 
@@ -78,10 +77,7 @@ function ChooseAgain() {
   const m = useT();
   return (
     <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 p-6 text-center text-sm text-white/80">
-      <p className="max-w-72 text-pretty">{m.chooseAgainNote}</p>
-      <Button size="sm" icon={FileVideoIcon} onClick={chooseAgain}>
-        {m.chooseRecording}
-      </Button>
+      <Relink note={m.chooseAgainNote} className="max-w-72 text-pretty" />
     </div>
   );
 }
