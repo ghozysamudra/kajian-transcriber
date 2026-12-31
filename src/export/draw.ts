@@ -123,8 +123,10 @@ export function audioFrameTimes(
 interface DrawMetrics {
   em: number;
   arabicEm: number;
+  belowEm: number;
   latinCss: string;
   arabicCss: string;
+  belowCss: string;
   useOutline: boolean;
   useShadow: boolean;
   spokenBoxText: string;
@@ -135,14 +137,17 @@ function drawMetrics(style: SubtitleStyle, frame: Frame): DrawMetrics {
   const em = (style.size / 100) * Math.min(frame.width, frame.height);
   const latin = latinFont(style.font);
   const arabic = arabicFont(style.arabicFont);
-  const latinCss = `${nearestWeight(latin, style.weight)} ${em}px "${latin.css}", "${latin.name}", sans-serif`;
+  const latinAt = (size: number) => `${nearestWeight(latin, style.weight)} ${size}px "${latin.css}", "${latin.name}", sans-serif`;
+  const belowEm = em * style.belowScale;
   const arabicEm = em * style.arabicScale;
   const arabicCss = `${nearestWeight(arabic, style.weight)} ${arabicEm}px "${arabic.css}", "${arabic.name}", serif`;
   return {
     em,
     arabicEm,
-    latinCss,
+    belowEm,
+    latinCss: latinAt(em),
     arabicCss,
+    belowCss: latinAt(belowEm),
     useOutline: !style.box && style.outline > 0,
     useShadow: !style.box && style.shadow > 0,
     spokenBoxText: readableOn(style.highlightColor),
@@ -202,14 +207,13 @@ function unionRect(a: Rect | null, b: Rect | null): Rect | null {
 /** Draws one laid-out subtitle onto a 2D canvas, matching `Subtitle.tsx` and `index.css`. */
 export function drawSubtitle(
   ctx: Canvas2D,
-  words: Word[],
   placed: Placed,
   style: SubtitleStyle,
   frame: Frame,
   spokenIndex: number,
   metrics: DrawMetrics = drawMetrics(style, frame),
 ): void {
-  const { em, arabicEm, latinCss, arabicCss, useOutline, useShadow, spokenBoxText, shadowColor } = metrics;
+  const { em, arabicEm, belowEm, latinCss, arabicCss, belowCss, useOutline, useShadow, spokenBoxText, shadowColor } = metrics;
 
   ctx.save();
   ctx.textBaseline = "alphabetic";
@@ -265,20 +269,21 @@ export function drawSubtitle(
 
   for (const line of placed.lines) {
     for (const word of line.words) {
-      const wordEm = word.arabic ? arabicEm : em;
-      const isSpoken = word.index === spokenIndex && style.highlight !== "none";
-      const raw = words[word.index].text;
-      const text = !word.arabic && style.uppercase ? raw.toLocaleUpperCase() : raw;
+      const wordEm = word.below ? belowEm : word.arabic ? arabicEm : em;
+      const isSpoken = spokenIndex >= 0 && word.index === spokenIndex && style.highlight !== "none";
+      const text = !word.arabic && style.uppercase ? word.text.toLocaleUpperCase() : word.text;
       const fill = isSpoken
         ? style.highlight === "box"
           ? spokenBoxText
           : style.highlightColor
         : word.arabic
           ? (style.arabicColor ?? style.color)
-          : style.color;
+          : word.below
+            ? (style.belowColor ?? style.color)
+            : style.color;
 
       const rtl = word.arabic || line.rtl;
-      ctx.font = word.arabic ? arabicCss : latinCss;
+      ctx.font = word.below ? belowCss : word.arabic ? arabicCss : latinCss;
       // Otherwise that of the page, for which Scheherazade New puts the vowel signs of a lam-alif in the wrong place.
       ctx.lang = word.arabic ? "ar" : "inherit";
       ctx.direction = rtl ? "rtl" : "ltr";
@@ -377,7 +382,7 @@ export class SubtitlePainter {
           this.ctx.clearRect(prevDirty.x, prevDirty.y, prevDirty.width, prevDirty.height);
         }
         if (cueIndex >= 0) {
-          drawSubtitle(this.ctx, this.words, this.placed[cueIndex], this.style, this.frame, spokenIndex, this.metrics);
+          drawSubtitle(this.ctx, this.placed[cueIndex], this.style, this.frame, spokenIndex, this.metrics);
         }
       }
     }
@@ -418,7 +423,7 @@ export class SubtitlePainter {
     }
 
     if (cueIndex >= 0) {
-      drawSubtitle(target, this.words, this.placed[cueIndex], this.style, this.frame, spokenIndex, this.metrics);
+      drawSubtitle(target, this.placed[cueIndex], this.style, this.frame, spokenIndex, this.metrics);
     }
     return true;
   }

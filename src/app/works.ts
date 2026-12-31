@@ -3,6 +3,7 @@ import fonts from "../licenses/fonts.txt?raw";
 import kumo from "../licenses/kumo.txt?raw";
 import mediabunny from "../licenses/mediabunny.txt?raw";
 import phosphor from "../licenses/phosphor-icons.txt?raw";
+import quranenc from "../licenses/quranenc.txt?raw";
 import react from "../licenses/react.txt?raw";
 import silero from "../licenses/silero-vad.txt?raw";
 import tailwind from "../licenses/tailwindcss.txt?raw";
@@ -49,6 +50,16 @@ export const WORKS: Work[] = [
     },
     links: ["https://tanzil.net", "https://creativecommons.org/licenses/by/3.0/"],
     text: tanzil,
+  },
+  {
+    name: "QuranEnc.com",
+    license: "QuranEnc Terms",
+    about: {
+      id: "Terjemahan ayat: bahasa Indonesia oleh Kementerian Agama RI (versi 1.0.1) dan bahasa Inggris oleh Saheeh International, Noor International Center (versi 1.1.2). Filenya dipakai tanpa perubahan; tanda catatan kaki tidak ditampilkan di subtitle.",
+      en: "Translations of the verses: Indonesian by the Indonesian Ministry of Religious Affairs (version 1.0.1), English by Saheeh International, Noor International Center (version 1.1.2). The files are used unchanged; subtitles leave out the signs of the footnotes.",
+    },
+    links: ["https://quranenc.com/en/browse/indonesian_affairs", "https://quranenc.com/en/browse/english_saheeh"],
+    text: quranenc,
   },
   {
     name: "wordfreq",

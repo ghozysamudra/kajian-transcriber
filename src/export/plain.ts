@@ -1,4 +1,4 @@
-import { type Cue, cueWords } from "../pipeline/cues.ts";
+import { type Cue, cueLines } from "../pipeline/cues.ts";
 import { lineText } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 
@@ -18,14 +18,14 @@ export function clock(seconds: number): string {
 
 export function toSrt(words: Word[], cues: Cue[]): string {
   return cues
-    .map((c, i) => `${i + 1}\r\n${timecode(c.start, ",")} --> ${timecode(c.end, ",")}\r\n${cueWords(words, c).map(lineText).join("\r\n")}\r\n`)
+    .map((c, i) => `${i + 1}\r\n${timecode(c.start, ",")} --> ${timecode(c.end, ",")}\r\n${cueLines(words, c).map(lineText).join("\r\n")}\r\n`)
     .join("\r\n");
 }
 
 export function toVtt(words: Word[], cues: Cue[], settings = ""): string {
   const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const body = cues.map((c) => {
-    const text = cueWords(words, c)
+    const text = cueLines(words, c)
       .map((line) => escape(lineText(line)))
       .join("\n");
     return `${timecode(c.start, ".")} --> ${timecode(c.end, ".")}${settings && ` ${settings}`}\n${text}\n`;

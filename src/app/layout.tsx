@@ -1,7 +1,7 @@
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import type { Frame, Placed, PlacedLine } from "../export/ass.ts";
-import { type Cue, cueWords } from "../pipeline/cues.ts";
+import { type Cue, cueLines, type Shown } from "../pipeline/cues.ts";
 import { isArabic, isReference } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { arabicFont, latinFont, nearestWeight } from "../style/fonts.ts";
@@ -36,7 +36,7 @@ export function tighten(subtitles: Iterable<HTMLElement>): void {
 }
 
 /** Loads the parts of the style's fonts that these words need. */
-async function loadFonts(words: Word[], style: SubtitleStyle): Promise<void> {
+async function loadFonts(words: Shown[], style: SubtitleStyle): Promise<void> {
   const [latin, arabic] = [latinFont(style.font), arabicFont(style.arabicFont)];
   const letters = (wanted: boolean) => [...new Set(words.filter((w) => isArabic(w.text) === wanted).flatMap((w) => [...w.text]))].join("");
   await Promise.all([
@@ -71,7 +71,8 @@ export async function layOut(
   options: LayOutOptions = {},
 ): Promise<Placed[]> {
   if (cues.length === 0) return [];
-  await loadFonts(words, style);
+  const shown = cues.map((cue) => cueLines(words, cue));
+  await loadFonts(shown.flat(2), style);
   options.signal?.throwIfAborted();
 
   const host = document.createElement("div");
@@ -114,6 +115,7 @@ export async function layOut(
       mark.remove();
       return ascent;
     });
+    const [latinAscent, arabicAscent] = ascents;
 
     const em = (style.size / 100) * Math.min(frame.width, frame.height);
     const origin = host.getBoundingClientRect();
@@ -126,9 +128,9 @@ export async function layOut(
       const batch = cues.slice(start, end);
       flushSync(() =>
         root.render(
-          batch.map((cue) => (
+          batch.map((cue, b) => (
             <div key={cue.from} style={placeOf(style)}>
-              <Subtitle lines={cueWords(words, cue)} style={style} />
+              <Subtitle lines={shown[start + b]} style={style} />
             </div>
           )),
         ),
@@ -138,24 +140,25 @@ export async function layOut(
 
       for (let b = 0; b < subtitles.length; b++) {
         const subtitle = subtitles[b];
-        const cue = batch[b];
+        const inOrder = shown[start + b].flat();
         const lines: PlacedLine[] = [];
-        let index = cue.from;
+        let next = 0;
         for (const part of subtitle.children) {
           for (const word of wordsIn(part)) {
             const arabic = word.parentElement?.lang === "ar";
             const rects = rectsOf(word);
-            const at = index++;
+            const at = next++;
             if (rects.length === 0) continue;
+            const { index, text, numbered, below } = inOrder[at];
             // Punctuation can stand apart from its word where the direction of the text changes. The brackets around the
-            // reference of a verse do so too, but are drawn together with it.
-            const main = isReference(words[at]) ? around(rects) : rects.reduce((a, r) => (r.width > a.width ? r : a));
-            const baseline = main.top - origin.top + ascents[arabic ? 1 : 0];
+            // reference of a verse and around its number do so too, but are drawn together with the rest.
+            const main = numbered || isReference(inOrder[at]) ? around(rects) : rects.reduce((a, r) => (r.width > a.width ? r : a));
+            const baseline = main.top - origin.top + (arabic ? arabicAscent : below ? latinAscent * style.belowScale : latinAscent);
             let line = lines.find((l) => Math.abs(l.baseline - baseline) < em / 2);
             if (!line) lines.push((line = { left: Infinity, right: -Infinity, baseline, rtl: (part as HTMLElement).dir === "rtl", words: [] }));
             line.left = Math.min(line.left, ...rects.map((r) => r.left - origin.left));
             line.right = Math.max(line.right, ...rects.map((r) => r.right - origin.left));
-            line.words.push({ index: at, arabic, rect: { x: main.left - origin.left, y: main.top - origin.top, width: main.width, height: main.height } });
+            line.words.push({ index, at, text, arabic, ...(below && { below }), rect: { x: main.left - origin.left, y: main.top - origin.top, width: main.width, height: main.height } });
           }
         }
         for (const line of lines) line.words.sort((a, bWord) => a.rect.x - bWord.rect.x);

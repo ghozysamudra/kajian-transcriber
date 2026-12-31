@@ -1,6 +1,6 @@
 import { cn } from "@cloudflare/kumo";
 import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { cueAt, cueWords } from "../pipeline/cues.ts";
+import { cueAt, cueLines } from "../pipeline/cues.ts";
 import { useSubtitles } from "../state/cues.ts";
 import { usePlayback, useTime } from "../state/playback.ts";
 import { setStyle } from "../state/session.ts";
@@ -50,7 +50,7 @@ export function Overlay({ style }: { style: SubtitleStyle }) {
   }, [words, cue, style, fonts]);
 
   if (words.length > 0 && !cue) return null;
-  const lines = cue ? cueWords(words, cue) : SAMPLE;
+  const lines = cue ? cueLines(words, cue) : SAMPLE;
 
   const place = (left: number, top: number) => {
     const [own, frame] = [box.current, box.current?.parentElement];
@@ -110,7 +110,7 @@ export function Overlay({ style }: { style: SubtitleStyle }) {
         onPointerCancel={drop}
         onKeyDown={onKeyDown}
       >
-        <Subtitle lines={lines} style={style} spoken={cue ? words[spoken] : undefined} />
+        <Subtitle lines={lines} style={style} spoken={spoken < 0 ? undefined : spoken} />
       </button>
     </>
   );

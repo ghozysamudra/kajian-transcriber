@@ -1,6 +1,6 @@
 import { cn, Select, Slider, Tabs } from "@cloudflare/kumo";
-import type { ReactNode } from "react";
-import { useActiveTrack } from "../state/cues.ts";
+import { type ReactNode, useMemo } from "react";
+import { useActiveTrack, useSubtitles } from "../state/cues.ts";
 import type { FrameShape } from "../state/library.ts";
 import { setShape, setStyle, useSession } from "../state/session.ts";
 import { ARABIC_FONTS, arabicFont, type Font, LATIN_FONTS, latinFont, nearestWeight } from "../style/fonts.ts";
@@ -11,7 +11,7 @@ import { SHAPES } from "./Player.tsx";
 import { Subtitle } from "./Subtitle.tsx";
 
 const percent = { style: "percent", maximumFractionDigits: 0 } as const;
-const SAMPLE = [[{ text: "الحمد لله" }, { text: "segala" }, { text: "puji" }]];
+const SAMPLE = [["الحمد لله", "segala", "puji"].map((text, index) => ({ text, index }))];
 
 /** How the subtitles look and where they are. */
 export function LookPanel() {
@@ -19,6 +19,8 @@ export function LookPanel() {
   const picture = useSession((s) => Boolean(s.project?.picture));
   const shape = useSession((s) => s.project?.shape ?? "16:9");
   const track = useActiveTrack();
+  const { cues } = useSubtitles();
+  const verses = useMemo(() => cues.some((cue) => cue.verse?.below), [cues]);
   const m = useT();
   return (
     <>
@@ -38,7 +40,7 @@ export function LookPanel() {
                 onClick={() => setStyle(look)}
               >
                 <span className="frame grid h-14 place-items-center">
-                  <Subtitle lines={SAMPLE} style={{ ...STYLE_DEFAULTS, ...look, size: look.size * 4.6 }} spoken={SAMPLE[0][1]} />
+                  <Subtitle lines={SAMPLE} style={{ ...STYLE_DEFAULTS, ...look, size: look.size * 4.6 }} spoken={1} />
                 </span>
                 <span className="block bg-kumo-base px-2 py-1 text-xs">{m.presets[name] ?? name}</span>
               </button>
@@ -70,6 +72,14 @@ export function LookPanel() {
         <Toggle label={m.ownColorLabel} checked={style.arabicColor !== null} onChange={(own) => setStyle({ arabicColor: own ? "#f0cf7a" : null })} />
         {style.arabicColor !== null && <ColorRow label={m.colorLabel} value={style.arabicColor} onChange={(arabicColor) => setStyle({ arabicColor })} />}
       </Section>
+
+      {verses && (
+        <Section title={m.belowSection}>
+          <Range label={m.arabicScaleLabel} min={0.55} max={1.3} step={0.05} value={style.belowScale} onChange={(belowScale) => setStyle({ belowScale })} format={percent} />
+          <Toggle label={m.ownColorLabel} checked={style.belowColor !== null} onChange={(own) => setStyle({ belowColor: own ? "#f3ead2" : null })} />
+          {style.belowColor !== null && <ColorRow label={m.colorLabel} value={style.belowColor} onChange={(belowColor) => setStyle({ belowColor })} />}
+        </Section>
+      )}
 
       <Section title={m.spokenWordSection}>
         <Tabs

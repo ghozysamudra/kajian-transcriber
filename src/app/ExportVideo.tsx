@@ -5,6 +5,7 @@ import { type ExportResolution, outputDimensions, parseClock } from "../export/d
 import { clock } from "../export/plain.ts";
 import type { SaveFileHandleLike, VideoExportProgress, VideoExportQuality } from "../export/video.ts";
 import { activeTrackOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
+import { subtitlesReady } from "../state/quran.ts";
 import { currentTime } from "../state/playback.ts";
 import { currentFile, session, useSession } from "../state/session.ts";
 import { Relink } from "./Relink.tsx";
@@ -122,6 +123,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
     controller.current = abort;
     setProgress({ phase: "layout", done: 0 });
     try {
+      await subtitlesReady();
       const { words, cues } = subtitlesOf(latest);
       const { exportVideo } = await import("../export/video.ts");
       const blob = await exportVideo({

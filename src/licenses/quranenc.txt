@@ -1,0 +1,22 @@
+The translations of the Qur'an in this app come from the Encyclopedia of the Noble Quran (https://quranenc.com):
+
+- Indonesian: Ministry of Religious Affairs of the Republic of Indonesia (Kementerian Agama RI), version 1.0.1,
+  "developed under the supervision of Rowwad Translation Center".
+  https://quranenc.com/en/browse/indonesian_affairs
+- English: Saheeh International, published by Noor International Center, version 1.1.2.
+  https://quranenc.com/en/browse/english_saheeh
+
+The files are included as they were published. In subtitles the signs of the footnotes are left out, as the footnotes
+themselves are not shown, and the translation of a long verse is divided over the subtitles of that verse. Any note on a
+translation should be sent to QuranEnc.com.
+
+QuranEnc.com's terms:
+
+Contents of the translations can be downloaded and re-published, with the following terms and conditions:
+
+1. No modification, addition, or deletion of the content.
+2. Clearly referring to the publisher and the source (QuranEnc.com).
+3. Mentioning the version number when re-publishing the translation.
+4. Notifying the source (QuranEnc.com) of any note on the translation.
+5. Updating the translation according to the latest version issued from the source (QuranEnc.com).
+6. Inappropriate advertisements must not be included when displaying translations of the meanings of the Noble Quran.

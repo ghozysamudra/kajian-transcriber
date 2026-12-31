@@ -162,6 +162,20 @@
   line-height: 1.2;
   text-transform: none;
 }
+/* The vowel signs of a verse need room, */
+.subtitle > .verse [lang="ar"] {
+  line-height: 1.45;
+}
+/* and so does the box around the word being recited, which the translation would hide. */
+.subtitle > .verse:has(+ .below) {
+  margin-bottom: calc(var(--arabic-scale) * var(--verse-gap));
+}
+/* The translation below a verse; its outline is as thin as its letters are small. */
+.subtitle > .below {
+  font-size: var(--below-scale);
+  color: var(--below-color);
+  -webkit-text-stroke: var(--outline, 0) var(--outline-color, #000);
+}
 .subtitle mark {
   color: var(--mark-color, inherit);
   background: none;

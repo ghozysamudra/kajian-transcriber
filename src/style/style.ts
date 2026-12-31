@@ -13,6 +13,11 @@ export interface SubtitleStyle {
   /** null: like the other text. */
   arabicColor: string | null;
 
+  /** Size of the translation below a verse of the Qur'an, next to that of other Latin text. */
+  belowScale: number;
+  /** null: like the other text. */
+  belowColor: string | null;
+
   /** What marks the word being spoken. */
   highlight: "none" | "color" | "box";
   highlightColor: string;
@@ -44,6 +49,8 @@ export const STYLE_DEFAULTS: SubtitleStyle = {
   arabicFont: "Noto Naskh Arabic",
   arabicScale: 1.25,
   arabicColor: null,
+  belowScale: 0.75,
+  belowColor: null,
   highlight: "none",
   highlightColor: "#ffd23f",
   outline: 7,
@@ -77,6 +84,10 @@ export const PRESETS: readonly { name: string; look: Look }[] = [
   {
     name: "Mushaf",
     look: { ...LOOK, font: "Lora", weight: 500, size: 5.2, color: "#fbf6ea", arabicFont: "Amiri", arabicScale: 1.5, arabicColor: "#f0cf7a", outline: 3, shadow: 70 },
+  },
+  {
+    name: "Recitation",
+    look: { ...LOOK, font: "Poppins", weight: 500, size: 5.6, arabicFont: "Amiri", arabicScale: 1.7, belowColor: "#f3ead2", outline: 0, shadow: 70 },
   },
   { name: "Quiet", look: { ...LOOK, font: "Inter", weight: 500, size: 4.2, color: "#f2f2f2", arabicFont: "Noto Naskh Arabic", outline: 0, shadow: 70 } },
 ];

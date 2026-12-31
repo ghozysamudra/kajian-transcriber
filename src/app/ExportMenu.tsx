@@ -5,6 +5,7 @@ import { toAss } from "../export/ass.ts";
 import { SHAPE_SIZES } from "../export/draw.ts";
 import { clock, toSrt, toText, toVtt } from "../export/plain.ts";
 import { activeTrackOf, activeWordsOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
+import { subtitlesReady } from "../state/quran.ts";
 import { session, useSession } from "../state/session.ts";
 import { ExportVideoDialog } from "./ExportVideo.tsx";
 import { t, useT } from "./i18n.ts";
@@ -19,6 +20,7 @@ async function save(kind: Kind) {
   const m = t();
   const track = activeTrackOf(project);
   const { name, style } = project;
+  if (kind !== "txt" && kind !== "times") await subtitlesReady();
   const { words, cues } = subtitlesOf(project);
   const write = {
     srt: () => toSrt(words, cues),

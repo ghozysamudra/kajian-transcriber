@@ -1,4 +1,4 @@
-import { isArabic, plain, tokensOf } from "./text.ts";
+import { isArabic, isReference, plain, tokensOf } from "./text.ts";
 import type { Lang, Word } from "./types.ts";
 
 /**
@@ -56,12 +56,15 @@ function spread(old: Word[], from: number, to: number, tokens: string[]): Word[]
   }
   const near = old[from] ?? old[from - 1];
   const latin = (near.lang !== "ar" ? near : [...old.slice(0, from).reverse(), ...old.slice(from)].find((w) => w.lang !== "ar"))?.lang ?? "id";
+  // A word that is corrected in a verse of the Qur'an still belongs to it, as does one that was missing.
+  const [first, last] = from < to ? [old[from], old[to - 1]] : [old[from - 1], old[from]];
+  const quran = first?.quran === last?.quran && first && !isReference(first) ? first.quran : undefined;
   const total = tokens.reduce((sum, t) => sum + t.length + 1, 0);
   let at = start;
   return tokens.map((text) => {
     const length = ((end - start) * (text.length + 1)) / total;
     const lang: Lang = isArabic(text) ? "ar" : /\p{L}/u.test(text) ? latin : near.lang;
-    const word: Word = { text, start: at, end: at + length, lang, conf: 0 };
+    const word: Word = { text, start: at, end: at + length, lang, conf: 0, ...(quran && lang === "ar" && { quran }) };
     at += length;
     return word;
   });

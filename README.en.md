@@ -36,8 +36,10 @@ against their checksums. From then on nothing needs the internet.
   the words are replaced with the Tanzil text with all its vowel signs, and a reference if you want one. You can also look
   up the verse for words you select. The search runs in the browser.
 - **Makes subtitles of the length you want.** Set the most words or the most characters shown at a time, one or two
-  lines, and where a new subtitle starts. Single subtitles can be split, joined and edited. Subtitles of verses follow
-  the recitation: a breath does not cut them up, and they stay until the reciter's voice ends.
+  lines, and where a new subtitle starts. Single subtitles can be split, joined and edited.
+- **Shows verses as a mushaf does.** Every verse has one subtitle with its number, an Indonesian or English translation
+  and its reference; each can be turned off. The subtitle appears as soon as the reciter's voice is heard, is not cut up
+  by breaths, and stays until the voice ends.
 - **Previews and styles them** on the video itself: fonts for Latin and Arabic letters, size, colors, outline, shadow,
   box, and a mark on the word being spoken. Drag the subtitle to place it.
 - **Translates with your own Gemini API key (BYOK).** Translate Arabic, Indonesian or English transcripts into any of
@@ -109,7 +111,7 @@ with your own API key, Google's Gemini API (`generativelanguage.googleapis.com`)
 | `src/state`                                                  | The open transcript, undo, playback, saved transcripts                |
 | `src/pipeline`                                               | Combining languages, subtitles, search                                |
 | `src/asr`, `src/media`, `src/models`                         | Speech workers, reading files, downloading models                     |
-| `src/quran`                                                  | The text of the Quran, and finding quotations of it in a transcript   |
+| `src/quran`                                                  | The Quran, its translations, and finding quotations in a transcript   |
 | `src/translate`                                              | Sentence segmentation, Gemini BYOK REST client, translation config    |
 | `src/style`, `src/export`                                    | Subtitle styles and fonts, file formats                               |
 | `engine`                                                     | The WebAssembly engine: TinyASR's Rust code with a patch and a wrapper |
@@ -127,5 +129,8 @@ The built engine is part of the project (`public/engine`). To build it again, in
 TinyASR is under the Apache License 2.0. The word lists in `src/pipeline` come from
 [wordfreq](https://github.com/rspeer/wordfreq) and are under CC BY-SA 4.0
 ([details](src/pipeline/words.LICENSE.md)). The text of the Quran in `src/quran/quran-simple.txt` comes from the
-[Tanzil Project](https://tanzil.net), is under CC BY 3.0 and must not be changed. Everything else the app
+[Tanzil Project](https://tanzil.net), is under CC BY 3.0 and must not be changed. Its two translations, by the
+Indonesian Ministry of Religious Affairs and Saheeh International, come from [QuranEnc.com](https://quranenc.com). They
+must not be changed either, and have to follow the latest version: replace the CSV file, then the version in
+`src/quran/meaning.ts`, `src/app/works.ts` and `src/licenses/quranenc.txt`. Everything else the app
 contains is listed in [`src/app/works.ts`](src/app/works.ts) and shown on the [licenses page](https://srt.syameela.id/licenses).

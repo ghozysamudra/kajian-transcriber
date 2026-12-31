@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef } from "react";
 import { clock } from "../export/plain.ts";
-import { type Cue, cueAt } from "../pipeline/cues.ts";
+import { type Cue, cueAt, cueLines } from "../pipeline/cues.ts";
 import { PEAKS_PER_SECOND } from "../pipeline/recitation.ts";
 import { lineText, readsRightToLeft } from "../pipeline/text.ts";
 import { LANGS, type Word } from "../pipeline/types.ts";
@@ -146,7 +146,7 @@ function drawCloseup(canvas: HTMLCanvasElement, { spokenWords, words, cues, leve
     g.rect(a + 7, top, b - a - 13, height);
     g.clip();
     g.fillStyle = tone.text;
-    const line = words.slice(cue.from, cue.to);
+    const [line] = cueLines(words, { ...cue, line2: undefined });
     const rtl = readsRightToLeft(line);
     [g.direction, g.textAlign] = rtl ? ["rtl", "right"] : ["ltr", "left"];
     g.fillText(lineText(line), rtl ? b - 8 : a + 8, top + height / 2 + 0.5);

@@ -3,6 +3,7 @@ import { ArrowsMergeIcon, GaugeIcon, PencilSimpleIcon } from "@phosphor-icons/re
 import { memo, useDeferredValue, useState } from "react";
 import { clock } from "../export/plain.ts";
 import { type Cue, FAST, readingSpeed } from "../pipeline/cues.ts";
+import { isReference } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { useSubtitles } from "../state/cues.ts";
 import { seek } from "../state/playback.ts";
@@ -31,6 +32,9 @@ export function SubtitleList({ found, editing, onEdit }: { found: Found | null; 
   ));
 }
 
+/** Whether two subtitles say the same about a verse. */
+const sameVerse = ({ verse: a }: Cue, { verse: b }: Cue) => a?.below === b?.below && a?.numbers.map((n) => n.text).join() === b?.numbers.map((n) => n.text).join();
+
 interface RowProps {
   number: number;
   cue: Cue;
@@ -46,6 +50,8 @@ interface RowProps {
 const Row = memo(
   function Row({ number, cue, next, speed, words, found, editing, onEdit }: RowProps) {
     const line2 = cue.line2 === undefined ? undefined : cue.line2 - cue.from;
+    // The subtitle of a verse has a reference of its own, not that of the transcript.
+    const shown = cue.verse && isReference(words[words.length - 1]) ? words.slice(0, -1) : words;
     // The buttons only come with the pointer or the focus: thousands of them would take a second to make.
     const [near, setNear] = useState(false);
     const m = useT();
@@ -86,17 +92,20 @@ const Row = memo(
               <p className="mt-1.5 text-xs text-kumo-subtle">{m.splitHint}</p>
             </>
           ) : (
-            <p dir={directionOf(words)} className="text-left leading-6">
-              {line2 === undefined ? (
-                <Words words={words} from={cue.from} found={found} />
-              ) : (
-                <>
-                  <Words words={words.slice(0, line2)} from={cue.from} found={found} />
-                  <br />
-                  <Words words={words.slice(line2)} from={cue.from + line2} found={found} />
-                </>
-              )}
-            </p>
+            <>
+              <p dir={directionOf(words)} className="text-left leading-6">
+                {line2 === undefined ? (
+                  <Words words={shown} from={cue.from} found={found} numbers={cue.verse?.numbers} />
+                ) : (
+                  <>
+                    <Words words={words.slice(0, line2)} from={cue.from} found={found} />
+                    <br />
+                    <Words words={words.slice(line2)} from={cue.from + line2} found={found} />
+                  </>
+                )}
+              </p>
+              {cue.verse?.below && <p className="text-xs text-pretty text-kumo-subtle">{cue.verse.below}</p>}
+            </>
           )}
         </div>
         {!editing && (
@@ -147,6 +156,7 @@ const Row = memo(
     a.cue.line2 === b.cue.line2 &&
     a.cue.start === b.cue.start &&
     a.cue.end === b.cue.end &&
+    sameVerse(a.cue, b.cue) &&
     a.next?.to === b.next?.to &&
     a.editing === b.editing &&
     a.onEdit === b.onEdit &&

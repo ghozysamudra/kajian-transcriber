@@ -1,15 +1,27 @@
 import type { CSSProperties } from "react";
-import { isReference, readsRightToLeft, scriptRuns } from "../pipeline/text.ts";
+import { isArabic, readsRightToLeft, scriptRuns } from "../pipeline/text.ts";
 import { arabicFont, latinFont, nearestWeight } from "../style/fonts.ts";
 import { readableOn, type SubtitleStyle } from "../style/style.ts";
 
 interface Shown {
   text: string;
   quran?: string;
+  /** Its place in the transcript. */
+  index?: number;
+  /** It stands below a verse. */
+  below?: boolean;
 }
 
+/**
+ * Words with a no-break space in them, such as a reference, are not torn apart by the end of a line. Neither are words of
+ * a translation such as "izin-Nya", unless they are so long that they may not fit.
+ */
+const isWhole = (w: Shown) => w.text.includes("\u00A0") || (w.below && w.text.length <= 16);
+
+const kindOf = (line: Shown[]) => (line[0]?.below ? "below" : line.some((w) => w.quran && isArabic(w.text)) ? "verse" : undefined);
+
 /** The lines of one subtitle in its style, without a position. Has to be inside a `.frame`, which it takes its size from. */
-export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: SubtitleStyle; spoken?: Shown }) {
+export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: SubtitleStyle; /** The place of the word being spoken. */ spoken?: number }) {
   const latin = latinFont(style.font);
   const arabic = arabicFont(style.arabicFont);
   const css = {
@@ -20,6 +32,9 @@ export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: Su
     "--arabic-scale": `${style.arabicScale}em`,
     "--arabic-weight": nearestWeight(arabic, style.weight),
     "--arabic-color": style.arabicColor ?? style.color,
+    "--below-scale": `${style.belowScale}em`,
+    "--below-color": style.belowColor ?? style.color,
+    "--verse-gap": style.highlight === "box" ? 0.3 : 0.12,
     "--mark-color": style.highlight === "box" ? readableOn(style.highlightColor) : style.highlightColor,
     "--mark-box": style.highlightColor,
     color: style.color,
@@ -36,16 +51,20 @@ export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: Su
   } as CSSProperties;
 
   return (
-    <span className="subtitle" style={css} data-highlight={spoken ? style.highlight : undefined}>
+    <span className="subtitle" style={css} data-highlight={spoken === undefined ? undefined : style.highlight}>
       {lines.map((line, l) => (
-        <span key={l} dir={readsRightToLeft(line) ? "rtl" : "ltr"}>
-          {scriptRuns(line).map((run, r) => {
-            const words = run.words.map((w, i) => (
-              <span key={i} data-word style={isReference(w) ? { whiteSpace: "nowrap" } : undefined}>
-                {i > 0 && " "}
-                {w === spoken && style.highlight !== "none" ? <mark>{w.text}</mark> : w.text}
-              </span>
-            ));
+        <span key={l} dir={readsRightToLeft(line) ? "rtl" : "ltr"} className={kindOf(line)}>
+          {(line[0]?.below ? [{ arabic: false, words: line }] : scriptRuns(line)).map((run, r) => {
+            const words = run.words.map((w, i) => {
+              const Mark = spoken !== undefined && w.index === spoken && style.highlight !== "none" ? "mark" : isWhole(w) ? "span" : undefined;
+              return (
+                <span key={i} data-word>
+                  {i > 0 && " "}
+                  {/* The space before it is not part of this, or the line could not end there. */}
+                  {Mark ? <Mark className={isWhole(w) ? "whitespace-nowrap" : undefined}>{w.text}</Mark> : w.text}
+                </span>
+              );
+            });
             return (
               <span key={r}>
                 {r > 0 && " "}

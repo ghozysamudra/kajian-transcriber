@@ -20,9 +20,14 @@ export interface Rect {
 }
 
 export interface PlacedWord {
-  /** Its place in the transcript. */
+  /** Its place in the transcript; −1: it is not in there. */
   index: number;
+  /** Its place in the subtitle, in the order in which it is read. */
+  at: number;
+  text: string;
   arabic: boolean;
+  /** It stands below a verse of the Qur'an. */
+  below?: boolean;
   rect: Rect;
 }
 
@@ -41,7 +46,7 @@ export interface Placed {
   lines: PlacedLine[];
 }
 
-type Script = "Latin" | "Arabic";
+type Script = "Latin" | "Arabic" | "Below";
 
 const RIGHT_TO_LEFT = ["\u202B", "\u202C"] as const;
 const TRAILING = /[^\p{L}\p{M}\p{N}]+$/u;
@@ -86,8 +91,9 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
   const look: Record<Script, { font: Font; size: number; color: string }> = {
     Latin: { font: latinFont(style.font), size: px, color: style.color },
     Arabic: { font: arabicFont(style.arabicFont), size: px * style.arabicScale, color: style.arabicColor ?? style.color },
+    Below: { font: latinFont(style.font), size: px * style.belowScale, color: style.belowColor ?? style.color },
   };
-  const scriptOf = (word: PlacedWord): Script => (word.arabic ? "Arabic" : "Latin");
+  const scriptOf = (word: PlacedWord): Script => (word.below ? "Below" : word.arabic ? "Arabic" : "Latin");
   const outline = style.box ? 0 : (px * style.outline) / 200;
   const shadow = style.box ? 0 : style.shadow / 100;
   const soft = `\\xshad${num(px * 0.03)}\\yshad${num(px * 0.05)}\\blur${num(px * 0.053)}`;
@@ -102,9 +108,11 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
   const alignment = { left: 1, center: 2, right: 3 }[style.align];
   const hidden = assColor("#000000", 0);
   for (const [name, { font, size, color }] of Object.entries(look)) {
-    define(name, font, size, [assColor(color), assColor(style.outlineColor), hidden], outline, alignment);
+    if (name === "Below" && !cues.some((cue) => cue.verse?.below)) continue;
+    const edge = name === "Below" ? outline * style.belowScale : outline;
+    define(name, font, size, [assColor(color), assColor(style.outlineColor), hidden], edge, alignment);
     // The shadow is a text of its own, as blurring it would otherwise blur the letters too.
-    if (shadow > 0) define(`${name} shadow`, font, size, [hidden, hidden, assColor("#000000", shadow)], Math.max(0.1, outline), alignment);
+    if (shadow > 0) define(`${name} shadow`, font, size, [hidden, hidden, assColor("#000000", shadow)], Math.max(0.1, edge), alignment);
   }
   if (style.box) define("Box", look.Latin.font, px, [assColor(style.boxColor, style.boxOpacity), hidden, hidden], 0, 7);
   if (style.highlight === "box") define("Spoken", look.Latin.font, px, [assColor(style.highlightColor), hidden, hidden], 0, 7);
@@ -113,10 +121,7 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
   const event = (layer: number, start: number, end: number, name: string, text: string) =>
     events.push(`Dialogue: ${layer},${assTime(start)},${assTime(end)},${name},,0,0,0,,${text}`);
 
-  const shown = (word: PlacedWord) => {
-    const { text } = words[word.index];
-    return clean(style.uppercase && !word.arabic ? text.toLocaleUpperCase() : text);
-  };
+  const shown = ({ text, arabic }: PlacedWord) => clean(style.uppercase && !arabic ? text.toLocaleUpperCase() : text);
   const rightToLeft = (text: string) => `${RIGHT_TO_LEFT[0]}${text}${RIGHT_TO_LEFT[1]}`;
 
   /**
@@ -134,7 +139,7 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
     const start = runs[0][0].arabic ? "{\\fs1}\\h" : "";
     const pieces = runs
       .map((run) => {
-        const read = [...run].sort((a, b) => a.index - b.index);
+        const read = [...run].sort((a, b) => a.at - b.at);
         const texts = new Map(read.map((word) => [word, shown(word)]));
         if (line.rtl && !run[0].arabic) {
           // In a line that reads from right to left, what ends a Latin phrase stands on its left.
@@ -146,7 +151,13 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
           texts.set(read[0], [...end].reverse().join("") + texts.get(read[0]));
         }
         const reset = `\\r${scriptOf(run[0])}${suffix}${tags}`;
-        if (tagsOf) return run.map((word) => `{${reset}${tagsOf(word)}}${word.arabic ? rightToLeft(texts.get(word) as string) : texts.get(word)}`).join(" ");
+        if (tagsOf) {
+          // libass puts neighbours that look the same in their own order again, which would turn Arabic words around that are
+          // in the order of the picture already. So every other word has another shadow color; no shadow is drawn here.
+          return run
+            .map((word, i) => `{${reset}${i % 2 ? "\\4c&H000001&" : ""}${tagsOf(word)}}${word.arabic ? rightToLeft(texts.get(word) as string) : texts.get(word)}`)
+            .join(" ");
+        }
         const text = read.map((word) => texts.get(word)).join(" ");
         return `{${reset}}${run[0].arabic ? rightToLeft(text) : text}`;
       })
@@ -176,8 +187,10 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
       const place = `{\\pos(${num(x)},${num(line.baseline + below)})}`;
       const first = scriptOf(line.words[0]);
       if (shadow > 0) event(0, cue.start, cue.end, `${first} shadow`, place + lineText(line, " shadow", soft));
-      event(2, cue.start, cue.end, first, place + lineText(line, "", "", style.highlight === "none" ? undefined : lit));
-      if (style.highlight !== "box") continue;
+      // Nobody says what stands below a verse.
+      const isSaid = !line.words[0].below;
+      event(2, cue.start, cue.end, first, place + lineText(line, "", "", style.highlight === "none" || !isSaid ? undefined : lit));
+      if (style.highlight !== "box" || !isSaid) continue;
       for (const word of line.words) {
         const [from, to] = spoken(word);
         const em = look[scriptOf(word)].size;

@@ -1,10 +1,11 @@
-import { Button, Slider, Tabs } from "@cloudflare/kumo";
+import { Button, Select, Slider, Tabs } from "@cloudflare/kumo";
 import { GaugeIcon } from "@phosphor-icons/react";
 import { useDeferredValue, useMemo } from "react";
-import { cueStats, FAST, readingSpeed } from "../pipeline/cues.ts";
-import { useCueOptions, useSubtitles, useWords } from "../state/cues.ts";
+import { type CueOptions, cueStats, FAST, readingSpeed } from "../pipeline/cues.ts";
+import { EDITIONS } from "../quran/meaning.ts";
+import { commentaryOf, useCueOptions, useSubtitles, useWords } from "../state/cues.ts";
 import { currentTime, seek } from "../state/playback.ts";
-import { resetBreaks, setCueOptions } from "../state/session.ts";
+import { resetBreaks, setCueOptions, useSession } from "../state/session.ts";
 import { useT } from "./i18n.ts";
 import { Row, Section, Toggle } from "./parts.tsx";
 
@@ -51,13 +52,44 @@ export function LinesPanel() {
         <Toggle label={m.afterEverySentence} checked={options.sentences} onChange={(sentences) => setCueOptions({ sentences })} />
         <Toggle label={m.forArabicPhrases} checked={options.arabic} onChange={(arabic) => setCueOptions({ arabic })} />
         <Slider label={m.afterPauseOf} min={0.2} max={3} step={0.1} value={options.pause} format={seconds} getAriaLabel={() => m.afterPauseAria} onValueChange={(pause) => setCueOptions({ pause })} />
-        {verses && <p className="text-sm text-pretty text-kumo-subtle">{m.pauseInVerse}</p>}
+        {verses && !options.ayahs && <p className="text-sm text-pretty text-kumo-subtle">{m.pauseInVerse}</p>}
       </Section>
+      {verses && <AyahSection options={options} />}
       <Section title={m.timeOnScreen}>
         <Slider label={m.atLeast} min={0.3} max={3} step={0.1} value={options.minDuration} format={seconds} getAriaLabel={() => m.atLeastAria} onValueChange={(minDuration) => setCueOptions({ minDuration })} />
       </Section>
       <Result />
     </>
+  );
+}
+
+/** What subtitles of verses hold. */
+function AyahSection({ options }: { options: CueOptions }) {
+  const lang = useSession((s) => (s.project ? commentaryOf(s.project).lang : "id"));
+  const meaning = options.meaning === "none" ? "none" : lang;
+  const m = useT();
+  return (
+    <Section title={m.ayahSection}>
+      <Toggle label={m.onePerAyah} checked={options.ayahs} onChange={(ayahs) => setCueOptions({ ayahs })} />
+      {options.ayahs && (
+        <>
+          <p className="text-sm text-pretty text-kumo-subtle">{m.ayahLimits}</p>
+          <Toggle label={m.ayahNumbers} checked={options.numbers} onChange={(numbers) => setCueOptions({ numbers })} />
+          <Toggle label={m.ayahReferences} checked={options.references} onChange={(references) => setCueOptions({ references })} />
+          <Row label={m.ayahMeaning}>
+            <Select
+              aria-label={m.ayahMeaning}
+              size="sm"
+              className="w-40"
+              items={m.ayahMeanings}
+              value={meaning}
+              onValueChange={(value) => value && setCueOptions({ meaning: value as CueOptions["meaning"] })}
+            />
+          </Row>
+          {meaning !== "none" && <p className="text-sm text-pretty text-kumo-subtle">{m.meaningSource(EDITIONS[meaning].name, EDITIONS[meaning].version)}</p>}
+        </>
+      )}
+    </Section>
   );
 }
 

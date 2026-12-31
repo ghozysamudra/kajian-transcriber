@@ -1,9 +1,12 @@
 import { useMemo } from "react";
+import { onLocale, t } from "../app/i18n.ts";
 import { isArabic, isReference } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import type { Verse } from "../quran/find.ts";
-import type { QuranReply, QuranRequest } from "../quran/quran.worker.ts";
+import type { FactsRequest, FindRequest, QuranReply, QuranRequest } from "../quran/quran.worker.ts";
+import { commentaryOf } from "./cues.ts";
 import type { Project } from "./library.ts";
+import { facts } from "./facts.ts";
 import { session, useSession } from "./session.ts";
 import { createStore, useStore } from "./store.ts";
 
@@ -31,7 +34,7 @@ const quotation = (words: Word[], { from, to, ...rest }: Verse): Quotation => ({
 
 let worker: Worker | null = null;
 let count = 0;
-const waiting = new Map<number, { resolve: (verses: Verse[]) => void; reject: (error: Error) => void }>();
+const waiting = new Map<number, { resolve: (reply: QuranReply) => void; reject: (error: Error) => void }>();
 
 function stopWorker(error: Error) {
   worker?.terminate();
@@ -40,22 +43,29 @@ function stopWorker(error: Error) {
   waiting.clear();
 }
 
-function ask(words: Word[], within?: [from: number, to: number]): Promise<Verse[]> {
+function ask(request: FindRequest | FactsRequest): Promise<QuranReply> {
   if (!worker) {
     worker = new Worker(new URL("../quran/quran.worker.ts", import.meta.url), { type: "module", name: "quran" });
     worker.onmessage = ({ data }: MessageEvent<QuranReply>) => {
       const asked = waiting.get(data.id);
       waiting.delete(data.id);
-      if ("error" in data) asked?.reject(new Error(data.error));
-      else asked?.resolve(data.verses);
+      if (!("error" in data)) return asked?.resolve(data);
+      asked?.reject(new Error(data.error));
+      // Some browsers don't try again to load a module that failed, such as a translation while offline. A new worker does.
+      if (waiting.size === 0) stopWorker(new Error(data.error));
     };
     worker.onerror = (event) => stopWorker(new Error(event.message || "The text of the Qur’an could not be loaded."));
   }
-  const request: QuranRequest = { id: ++count, words, within };
+  const id = ++count;
   return new Promise((resolve, reject) => {
-    waiting.set(request.id, { resolve, reject });
-    (worker as Worker).postMessage(request);
+    waiting.set(id, { resolve, reject });
+    (worker as Worker).postMessage({ id, ...request } satisfies QuranRequest);
   });
+}
+
+async function find(words: Word[], within?: [from: number, to: number]): Promise<Verse[]> {
+  const reply = await ask({ words, within });
+  return "verses" in reply ? reply.verses : [];
 }
 
 // Looking through the transcript
@@ -84,7 +94,7 @@ async function look() {
   looking = true;
   const begin = performance.now();
   try {
-    const verses = mayQuote(words) ? await ask(words) : [];
+    const verses = mayQuote(words) ? await find(words) : [];
     if (open === id) quotations.set({ found: verses.map((verse) => quotation(words, verse)) });
   } catch {
     // Suggestions are an extra: the next change to the text tries again.
@@ -110,12 +120,58 @@ function onChange() {
 session.subscribe(onChange);
 onChange();
 
+// What the verses mean
+
+let looked: { words?: Word[]; cues?: Project["cues"]; lang?: string; loading: Promise<void> } = { loading: Promise.resolve() };
+
+/** Looks up the verses in the transcript, and what they mean if that is wanted, unless it is known. */
+function lookUp(project: Project): Promise<void> {
+  const { words, cues } = project;
+  const { lang, translated, facts: known } = commentaryOf(project);
+  if (looked.words === words && looked.cues === cues && looked.lang === lang) return looked.loading;
+  const isKnown = (ref: string) => (translated ? known.get(ref)?.meaning[lang] !== undefined : known.has(ref));
+  const refs = cues.ayahs ? [...new Set(words.flatMap((w) => (w.quran && !isKnown(w.quran) ? [w.quran] : [])))] : [];
+  const load = async () => {
+    const reply = await ask({ refs, lang: translated ? lang : undefined });
+    if (!("facts" in reply)) return;
+    const next = new Map(facts.get().ayahs);
+    for (const [ref, found] of reply.facts) next.set(ref, { ...found, meaning: { ...next.get(ref)?.meaning, ...found.meaning } });
+    facts.set({ ayahs: next });
+  };
+  const loading = refs.length ? load() : Promise.resolve();
+  looked = { words, cues, lang, loading };
+  // The next change to the text tries again, and so does an export.
+  loading.catch(() => {
+    if (looked.loading === loading) looked = { loading: Promise.resolve() };
+  });
+  return loading;
+}
+
+/** Waits until the subtitles are complete; fails when the translation of the verses in them cannot be loaded. */
+export async function subtitlesReady(): Promise<void> {
+  const { project } = session.get();
+  if (!project) return;
+  try {
+    await lookUp(project);
+  } catch {
+    throw new Error(t().meaningFailed);
+  }
+}
+
+function onProject() {
+  const { project } = session.get();
+  if (project) lookUp(project).catch(() => {});
+}
+session.subscribe(onProject);
+onLocale(onProject);
+onProject();
+
 /** Looks for quotations in words[from..to) of the original, and says how many there are. */
 export async function pickVerses(from: number, to: number): Promise<number> {
   const { project } = session.get();
   if (!project) return 0;
   const { words } = project;
-  const verses = await ask(words, [from, to]);
+  const verses = await find(words, [from, to]);
   if (session.get().project?.id !== project.id) return 0;
   quotations.set({
     // The reference after a verse is replaced together with it.

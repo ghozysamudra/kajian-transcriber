@@ -22,7 +22,7 @@ const place = (words: Word[], order: number[], rtl: boolean): Placed[] => [
         right: order.length * 50,
         baseline: 700,
         rtl,
-        words: order.map((index, i) => ({ index, arabic: isArabic(words[index].text), rect: { x: i * 50, y: 660, width: 45, height: 50 } })),
+        words: order.map((index, i) => ({ index, at: index, text: words[index].text, arabic: isArabic(words[index].text), rect: { x: i * 50, y: 660, width: 45, height: 50 } })),
       },
     ],
   },

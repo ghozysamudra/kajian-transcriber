@@ -13,7 +13,7 @@ export interface Found {
 }
 
 /** A piece of the transcript. Every word knows its index, so that clicks and selections can find it. */
-export function Words({ words, from, found }: { words: Word[]; from: number; found?: Found }) {
+export function Words({ words, from, found, numbers }: { words: Word[]; from: number; found?: Found; /** Of verses, each after the word at its place. */ numbers?: { word: number; text: string }[] }) {
   const m = useT();
   const mark = (i: number) => {
     const at = found?.ranges.findIndex((r) => i >= r.from && i < r.to) ?? -1;
@@ -23,6 +23,7 @@ export function Words({ words, from, found }: { words: Word[]; from: number; fou
   return scriptRuns(words).map((run, r) => {
     const spans = run.words.map((w, k) => {
       const i = index++;
+      const number = numbers?.find(({ word }) => word === i);
       return (
         <Fragment key={i}>
           {k > 0 && " "}
@@ -37,6 +38,7 @@ export function Words({ words, from, found }: { words: Word[]; from: number; fou
           >
             {w.text}
           </span>
+          {number && ` ${number.text}`}
         </Fragment>
       );
     });

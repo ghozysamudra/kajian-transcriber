@@ -37,8 +37,10 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
   setujui, kata-katanya diganti dengan teks Tanzil lengkap dengan harakat, beserta rujukannya jika diinginkan. Ayat juga
   bisa dicari dari kata-kata yang Anda pilih. Pencariannya berjalan di browser.
 - **Membuat subtitle sepanjang yang Anda mau.** Atur jumlah kata atau karakter maksimal yang ditampilkan sekaligus, satu
-  atau dua baris, dan di mana subtitle baru dimulai. Setiap subtitle bisa dipisah, digabung, dan diedit. Subtitle ayat
-  mengikuti bacaan: jeda napas tidak memotongnya, dan subtitle tampil sampai suara qari berhenti.
+  atau dua baris, dan di mana subtitle baru dimulai. Setiap subtitle bisa dipisah, digabung, dan diedit.
+- **Menampilkan ayat seperti dalam mushaf.** Setiap ayat mendapat satu subtitle dengan nomornya, terjemahan Indonesia atau
+  Inggris, dan rujukannya; masing-masing bisa dimatikan. Subtitle muncul begitu suara qari terdengar, tidak terpotong jeda
+  napas, dan tampil sampai suaranya berhenti.
 - **Melihat pratinjau dan mengatur gayanya** langsung di atas video: font untuk huruf Latin dan Arab, ukuran, warna, garis
   tepi, bayangan, kotak, dan penanda pada kata yang sedang diucapkan. Seret subtitle untuk memindahkannya.
 - **Menerjemahkan dengan kunci API Gemini sendiri (BYOK).** Terjemahkan transkrip Arab, Indonesia, atau Inggris ke bahasa
@@ -114,7 +116,7 @@ tidak pernah dikirim ke mana pun.
 | `src/state`                          | Transkrip yang terbuka, urungkan, pemutaran, transkrip tersimpan          |
 | `src/pipeline`                       | Penggabungan bahasa, subtitle, pencarian                                  |
 | `src/asr`, `src/media`, `src/models` | Worker pengenal suara, pembacaan file, pengunduhan model                  |
-| `src/quran`                          | Teks Al-Qur'an dan pencarian kutipannya dalam transkrip                   |
+| `src/quran`                          | Teks Al-Qur'an, terjemahannya, dan pencarian kutipannya dalam transkrip   |
 | `src/translate`                      | Segmentasi kalimat, klien REST Gemini (BYOK), dan konfigurasi terjemahan  |
 | `src/style`, `src/export`            | Gaya dan font subtitle, format file                                       |
 | `engine`                             | Mesin WebAssembly: kode Rust TinyASR dengan sebuah patch dan pembungkus   |
@@ -133,5 +135,8 @@ Mesin yang sudah dibangun termasuk dalam proyek ini (`public/engine`). Untuk mem
 TinyASR berada di bawah Apache License 2.0. Daftar kata di `src/pipeline` berasal dari
 [wordfreq](https://github.com/rspeer/wordfreq) dan berada di bawah CC BY-SA 4.0
 ([rincian](src/pipeline/words.LICENSE.md)). Teks Al-Qur'an di `src/quran/quran-simple.txt` berasal dari
-[Tanzil Project](https://tanzil.net), berada di bawah CC BY 3.0, dan tidak boleh diubah. Semua karya lain
+[Tanzil Project](https://tanzil.net), berada di bawah CC BY 3.0, dan tidak boleh diubah. Kedua terjemahannya, dari
+Kementerian Agama RI dan Saheeh International, berasal dari [QuranEnc.com](https://quranenc.com). Isinya juga tidak boleh
+diubah, dan versinya perlu mengikuti versi terbaru: ganti file CSV-nya, lalu sesuaikan nomor versi di
+`src/quran/meaning.ts`, `src/app/works.ts`, dan `src/licenses/quranenc.txt`. Semua karya lain
 yang dimuat aplikasi ini tercantum di [`src/app/works.ts`](src/app/works.ts) dan ditampilkan di [halaman lisensi](https://srt.syameela.id/licenses).

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { toSrt, toText, toVtt, timecode } from "../export/plain.ts";
 import { combine } from "./combine.ts";
-import { buildCues, CUE_DEFAULTS, type CueOptions, cueAt, cueWords } from "./cues.ts";
+import { buildCues, CUE_DEFAULTS, type CueOptions, cueAt, cueLines } from "./cues.ts";
 import { languageTrack } from "./fuse.ts";
 import { Lexicon } from "./lexicon.ts";
 import { pickWords } from "./pick.ts";
@@ -424,7 +424,7 @@ describe("subtitles", () => {
   const options = (o: Partial<CueOptions> = {}): CueOptions => ({ ...CUE_DEFAULTS, ...o });
   const lines = (words: Word[], o: Partial<CueOptions>) =>
     buildCues(words, options(o)).map((c) =>
-      cueWords(words, c)
+      cueLines(words, c)
         .map((l) => texts(l))
         .join(" / "),
     );

@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { STYLE_DEFAULTS } from "../style/style.ts";
 import { type Placed, toAss } from "../export/ass.ts";
-import { buildCues, CUE_DEFAULTS, cueWords, readingSpeed } from "../pipeline/cues.ts";
+import { toSrt } from "../export/plain.ts";
+import { ayahsIn, type Commentary, divideMeaning } from "../pipeline/ayahs.ts";
+import { buildCues, CUE_DEFAULTS, cueLines, readingSpeed } from "../pipeline/cues.ts";
 import { retime } from "../pipeline/retime.ts";
 import { search } from "../pipeline/search.ts";
 import { findRecitation, PEAKS_PER_SECOND } from "../pipeline/recitation.ts";
@@ -11,6 +13,7 @@ import { isArabic, isReference, readsRightToLeft } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { readCorpus } from "./corpus.ts";
 import { findVerses, findVersesIn, type Verse } from "./find.ts";
+import { EDITIONS, factsOf, readTranslation } from "./meaning.ts";
 import { citationLang, quote } from "./quote.ts";
 import { citation, nameOf, SURAH_NAMES } from "./surahs.ts";
 
@@ -172,7 +175,7 @@ describe("verses in what is made from the transcript", () => {
   const placed = [...words.slice(0, 2), ...quote(words, found, undefined, "id"), ...words.slice(7)];
 
   test("a verse is a subtitle of its own, that reads from right to left and holds the reference", () => {
-    const linesOf = (maxWords: number) => buildCues(placed, { ...CUE_DEFAULTS, maxWords }).map((c) => cueWords(placed, c)[0]);
+    const linesOf = (maxWords: number) => buildCues(placed, { ...CUE_DEFAULTS, ayahs: false, maxWords }).map((c) => cueLines(placed, c)[0]);
     const lines = linesOf(7);
     expect(lines.map((line) => bare(texts(line)))).toEqual(["Allah berfirman", "ولكن أكثر الناس لا يشكرون (QS\u00a0Al-Baqarah:\u00a0243).", "Dan akan tetapi"]);
     expect(lines.map(readsRightToLeft)).toEqual([false, true, false]);
@@ -202,7 +205,7 @@ describe("verses in what is made from the transcript", () => {
     const line = placed.slice(2, 8);
     const at: Placed = {
       box: { x: 0, y: 0, width: 300, height: 40 },
-      lines: [{ left: 0, right: 300, baseline: 30, rtl: true, words: line.map((w, i) => ({ index: i, arabic: isArabic(w.text), rect: { x: 250 - i * 50, y: 0, width: 45, height: 40 } })).reverse() }],
+      lines: [{ left: 0, right: 300, baseline: 30, rtl: true, words: line.map((w, i) => ({ index: i, at: i, text: w.text, arabic: isArabic(w.text), rect: { x: 250 - i * 50, y: 0, width: 45, height: 40 } })).reverse() }],
     };
     const ass = toAss(line, [{ from: 0, to: 6, start: 0, end: 3 }], [at], STYLE_DEFAULTS, { width: 1280, height: 720 }, "t");
     expect(ass).toContain("}.(QS\u00a0Al-Baqarah:\u00a0243) {");
@@ -210,13 +213,17 @@ describe("verses in what is made from the transcript", () => {
 });
 
 describe("subtitles of a recitation", () => {
-  /** Every word takes half a second, and its last note goes on for `hold`; then the reciter breathes for `breath`. */
-  function recite(text: string, { hold = 1, breath = 1.5, every = 4 } = {}) {
+  /**
+   * Every word takes half a second, and its last note goes on for `hold`; then the reciter breathes for `breath`. The
+   * voice is heard for `late` seconds before the first word after that is timed to start.
+   */
+  function recite(text: string, { hold = 1, breath = 1.5, every = 4, late = 0 } = {}) {
     const words: Word[] = [];
     const peaks: number[] = [];
     const sound = (seconds: number, level: number) => peaks.push(...new Array<number>(Math.round(seconds * PEAKS_PER_SECOND)).fill(level));
     sound(2, 40);
     text.split(" ").forEach((t, i) => {
+      if (i % every === 0) sound(late, 190);
       const start = peaks.length / PEAKS_PER_SECOND;
       words.push({ text: t, start, end: start + 0.5, lang: "ar", conf: -0.05 });
       sound(0.5, 220);
@@ -231,12 +238,12 @@ describe("subtitles of a recitation", () => {
   const { words, peaks } = recite(bare(`${first} ${second}`));
   const placed = quote(words, findVerses(corpus, words)[0]);
   const recitation = findRecitation(placed, peaks);
-  const cuesOf = (o: Partial<typeof CUE_DEFAULTS> = {}) => buildCues(placed, { ...CUE_DEFAULTS, limit: "characters", maxCharacters: 100, ...o }, recitation);
+  const cuesOf = (o: Partial<typeof CUE_DEFAULTS> = {}) => buildCues(placed, { ...CUE_DEFAULTS, ayahs: false, limit: "characters", maxCharacters: 100, ...o }, recitation);
 
   test("hold as much as is set, however slow the reciter is", () => {
     expect(cuesOf().map((c) => texts(placed.slice(c.from, c.to)))).toEqual([first, second]);
     // Without the recording, every held note looks like a pause.
-    expect(buildCues(placed, CUE_DEFAULTS).length).toBeGreaterThan(5);
+    expect(buildCues(placed, { ...CUE_DEFAULTS, ayahs: false }).length).toBeGreaterThan(5);
     for (const maxWords of [1, 2, 3, 5]) {
       const sizes = cuesOf({ limit: "words", maxWords }).map((c) => c.to - c.from);
       expect(Math.max(...sizes)).toBeLessThanOrEqual(maxWords);
@@ -256,6 +263,22 @@ describe("subtitles of a recitation", () => {
       const next = cues[i + 1];
       if (next && placed[cue.to - 1].quran === placed[next.from].quran) expect(next.start - cue.end).toBeLessThan(0.05);
     });
+  });
+
+  test("start when the voice sets in, not when the first word is recognized", () => {
+    // "innnna": the word is only heard at its end.
+    const slow = recite(bare(`${first} ${second}`), { late: 1.2, every: 8 });
+    const next = quote(slow.words, findVerses(corpus, slow.words)[0]);
+    for (const ayahs of [true, false]) {
+      const cues = buildCues(next, { ...CUE_DEFAULTS, ayahs, maxWords: 16 }, findRecitation(next, slow.peaks));
+      expect(cues).toHaveLength(2);
+      for (const cue of cues) expect(cue.start).toBeCloseTo(next[cue.from].start - 1.2);
+      // The one before is gone by then.
+      expect(cues[1].start - cues[0].end).toBeGreaterThan(1);
+    }
+    // Where somebody spoke for longer before it, that was something else.
+    const spoken = recite(bare(first), { late: 5, every: 8 });
+    expect(findRecitation(spoken.words, spoken.peaks).early).toEqual([]);
   });
 
   test("also hold together what is recited before a verse, but not after a silence", () => {
@@ -279,6 +302,160 @@ describe("subtitles of a recitation", () => {
 
   test("breaks set by hand still win", () => {
     const marked = placed.map((w, i) => (i === 3 ? { ...w, cue: "new" as const } : w));
-    expect(buildCues(marked, { ...CUE_DEFAULTS, maxWords: 16 }, recitation)[1].from).toBe(3);
+    for (const ayahs of [true, false]) expect(buildCues(marked, { ...CUE_DEFAULTS, ayahs, maxWords: 16 }, recitation)[1].from).toBe(3);
+  });
+});
+
+describe("the translations", () => {
+  const read = (name: string) => readFileSync(new URL(`./${name}`, import.meta.url));
+
+  test.each([
+    ["id", `indonesian_affairs_v${EDITIONS.id.version}.csv`, "2128f33fe41e683af4abe78090f0e35b5283514260896c7f1ba9eefe0b31a80d"],
+    ["en", `english_saheeh_v${EDITIONS.en.version}.csv`, "6029cb17db0365e93856f2fec15561db64f3609dba90e28c72358ce71cacbc5e"],
+  ])("%s: as they were published, and complete", (_, name, hash) => {
+    const file = read(name);
+    expect(createHash("sha256").update(file).digest("hex")).toBe(hash);
+    const texts = readTranslation(file.toString("utf8"));
+    expect([...texts.keys()].sort()).toEqual([...factsOf(corpus).keys()].sort());
+    // The signs of the footnotes are left out, words in brackets are not.
+    expect([...texts.values()].filter((text) => text === "" || /\[\d|["“]{2}|\n/.test(text))).toEqual([]);
+  });
+
+  test("say what the verse says", () => {
+    const id = readTranslation(read("indonesian_affairs_v1.0.1.csv").toString("utf8"));
+    expect(id.get("20:2")).toBe("Kami tidak menurunkan Al-Qur`an ini kepadamu (Muhammad) agar engkau menjadi susah;");
+    expect(id.get("1:4")).toBe("Pemilik hari pembalasan.");
+    expect(readTranslation('id,sura,aya,translation,footnotes\r\n1,1,1,"A ""b"", c[2] d","x\ny"\r\n2,1,2,plain,\r\n')).toEqual(
+      new Map([
+        ["1:1", 'A "b", c d'],
+        ["1:2", "plain"],
+      ]),
+    );
+  });
+
+  test("are divided where a sentence or clause ends, near the place where the verse is", () => {
+    expect(divideMeaning("Satu dua tiga. Empat lima enam, tujuh delapan sembilan.", [0.4])).toEqual(["Satu dua tiga.", "Empat lima enam, tujuh delapan sembilan."]);
+    expect(divideMeaning("Satu dua tiga. Empat lima enam, tujuh delapan sembilan.", [0.3, 0.6])).toEqual(["Satu dua tiga.", "Empat lima enam,", "tujuh delapan sembilan."]);
+    expect(divideMeaning("Satu dua tiga", [0.9, 0.95])).toEqual(["Satu", "dua", "tiga"]);
+    expect(divideMeaning("Satu dua", [])).toEqual(["Satu dua"]);
+  });
+});
+
+describe("one subtitle for every verse", () => {
+  const meanings = readTranslation(readFileSync(new URL("./indonesian_affairs_v1.0.1.csv", import.meta.url), "utf8"));
+  const facts = factsOf(corpus);
+  for (const [ref, known] of facts) known.meaning = { id: meanings.get(ref) };
+  const known: Commentary = { lang: "id", translated: true, facts };
+  const recited = (...refs: [number, number][]) => {
+    const words = say(refs.map(([s, a]) => bare(verse(s, a))).join(" "));
+    return quote(words, findVerses(corpus, words)[0], undefined, "id");
+  };
+  const linesOf = (words: Word[], o: Partial<typeof CUE_DEFAULTS> = {}, commentary = known) =>
+    buildCues(words, { ...CUE_DEFAULTS, ...o }, undefined, commentary).map((cue) => cueLines(words, cue).map(texts));
+  const [first, second] = [verse(20, 125), verse(20, 126)];
+  const words = recited([20, 125], [20, 126]);
+
+  test("with its number, what it means and where it is from, whatever the limits say", () => {
+    const expected = [
+      [`${first}\u00A0﴿١٢٥﴾`, `${meanings.get("20:125")} (QS\u00A0Taha:\u00A0125)`],
+      [`${second}\u00A0﴿١٢٦﴾`, `${meanings.get("20:126")} (QS\u00A0Taha:\u00A0126)`],
+    ];
+    expect(linesOf(words)).toEqual(expected);
+    expect(linesOf(words, { maxWords: 1, lines: 2, pause: 0.2 })).toEqual(expected);
+  });
+
+  test("each of these can be left out", () => {
+    expect(linesOf(words, { numbers: false, references: false })[0]).toEqual([first, meanings.get("20:125")]);
+    expect(linesOf(words, {}, { ...known, translated: false })[0]).toEqual([`${first}\u00A0﴿١٢٥﴾`, "(QS\u00A0Taha:\u00A0125)"]);
+    expect(linesOf(words, { numbers: false, references: false }, { ...known, translated: false })[0]).toEqual([first]);
+    // Until the translation is loaded, everything else is there.
+    expect(linesOf(words, {}, { ...known, facts: new Map() })[0]).toEqual([`${first}\u00A0﴿١٢٥﴾`, "(QS\u00A0Taha:\u00A0125)"]);
+  });
+
+  test("a part of a verse has no translation, and its number only where the verse ends", () => {
+    const [start, end] = [words.slice(0, 4), words.slice(4, 8)];
+    expect(linesOf(start)).toEqual([[texts(start), "(QS\u00A0Taha:\u00A0125)"]]);
+    expect(linesOf(end)).toEqual([[`${texts(end)}\u00A0﴿١٢٥﴾`, "(QS\u00A0Taha:\u00A0125)"]]);
+  });
+
+  test("a very long verse is divided, together with its translation", () => {
+    const throne = recited([2, 255]);
+    const lines = linesOf(throne);
+    expect(lines).toHaveLength(3);
+    expect(lines.map(([arabic]) => arabic).join(" ")).toBe(`${verse(2, 255)}\u00A0﴿٢٥٥﴾`);
+    expect(lines.map(([, below]) => below).join(" ")).toBe(`${meanings.get("2:255")} (QS\u00A0Al-Baqarah:\u00A0255)`);
+    for (const [arabic, below] of lines) {
+      expect(bare(arabic).length).toBeLessThan(110);
+      expect(below).toMatch(/[.,]( \(QS.*)?$/);
+    }
+  });
+
+  test("so is one with a long translation, though it is not long itself", () => {
+    const lines = linesOf(recited([2, 13]));
+    expect(lines).toHaveLength(2);
+    for (const [, below] of lines) expect(below.length).toBeLessThan(260);
+    expect(linesOf(recited([2, 13]), {}, { ...known, translated: false })).toHaveLength(1);
+  });
+
+  test("verses that are joined by hand share a reference", () => {
+    const joined = words.map((w, i) => (i > 0 ? { ...w, cue: "same" as const } : w));
+    expect(linesOf(joined)).toEqual([[`${first}\u00A0﴿١٢٥﴾ ${second}\u00A0﴿١٢٦﴾`, `${meanings.get("20:125")} ${meanings.get("20:126")} (QS\u00A0Taha:\u00A0125–126)`]]);
+  });
+
+  test("a verse that is recited again has another one", () => {
+    const once = words.filter((w) => w.quran === "20:125" && isArabic(w.text));
+    const later = once.map((w) => ({ ...w, start: w.start + 9, end: w.end + 9 }));
+    expect(ayahsIn([...once, ...later]).map(({ from, to }) => [from, to])).toEqual([[0, 8], [8, 16]]);
+    // In these, two or more words occur twice.
+    for (const [surah, ayah] of [[4, 58], [2, 230], [31, 34]]) {
+      const all: Word[] = verse(surah, ayah).split(" ").map((text, i) => ({ text, start: i, end: i + 1, lang: "ar", conf: 0, quran: `${surah}:${ayah}` }));
+      expect(ayahsIn(all)).toHaveLength(1);
+    }
+  });
+
+  test("a word that is corrected by hand stays in its verse", () => {
+    const verseOnly = words.filter((w) => w.quran === "20:125" && isArabic(w.text));
+    const corrected = `${verseOnly[1].text}ي`;
+    const edited = retime(verseOnly, texts(verseOnly).replace(verseOnly[1].text, corrected));
+    expect(edited[1].text).toBe(corrected);
+    expect(linesOf(edited)).toHaveLength(1);
+    expect(linesOf(edited)[0][1]).toContain("Dia berkata");
+    // What is typed next to a verse does not get into it.
+    const talk = say("Allah berfirman");
+    expect(retime([...talk, ...verseOnly], `Allah berfirman قال ${texts(verseOnly)}`)[2].quran).toBeUndefined();
+  });
+
+  test("what is said around it has its own subtitles", () => {
+    const talk = [...say("Allah berfirman"), ...words.map((w) => ({ ...w, start: w.start + 2, end: w.end + 2 })), ...say("Maka ingatlah").map((w) => ({ ...w, start: w.start + 20, end: w.end + 20 }))];
+    expect(linesOf(talk, { arabic: false }).map(([line]) => line.split(" ")[0])).toEqual(["Allah", first.split(" ")[0], second.split(" ")[0], "Maka"]);
+  });
+
+  test("files say the same as the preview", () => {
+    const cues = buildCues(words, CUE_DEFAULTS, undefined, known);
+    expect(toSrt(words, cues).split("\r\n").slice(2, 4)).toEqual([`${first}\u00A0﴿١٢٥﴾\u200F`, `${meanings.get("20:125")} (QS\u00A0Taha:\u00A0125)`]);
+    // It is read for as long as the longer of the two takes.
+    expect(readingSpeed(words, cues[0])).toBeCloseTo(cueLines(words, cues[0])[1].map((w) => w.text).join(" ").length / (cues[0].end - cues[0].start));
+  });
+
+  test("in a styled subtitle, what stands below is smaller and never marked as spoken", () => {
+    const cue = buildCues(words, CUE_DEFAULTS, undefined, known)[0];
+    const [arabic, below] = cueLines(words, cue);
+    const rect = { x: 0, y: 0, width: 45, height: 40 };
+    const placed: Placed = {
+      box: { x: 0, y: 0, width: 300, height: 90 },
+      lines: [
+        { left: 0, right: 300, baseline: 30, rtl: true, words: arabic.map((w, at) => ({ index: w.index, at, text: w.text, arabic: true, rect })).reverse() },
+        { left: 0, right: 300, baseline: 80, rtl: false, words: below.map((w, i) => ({ index: -1, at: arabic.length + i, text: w.text, arabic: false, below: true, rect })) },
+      ],
+    };
+    const style = { ...STYLE_DEFAULTS, belowScale: 0.5, belowColor: "#102030", highlight: "box" as const };
+    const ass = toAss(words, [cue], [placed], style, { width: 1280, height: 720 }, "t");
+    expect(ass).toMatch(/Style: Below,Plus Jakarta Sans,[\d.]+,&H00302010/);
+    expect(ass.match(/^Dialogue: 1,.*,Spoken,/gm)).toHaveLength(8);
+    // Arabic words stand in the order of the picture. Two that look the same would be taken for one text, and turned around.
+    const styles = [...(/^Dialogue: 2,.*,Arabic,.*$/m.exec(ass) as RegExpExecArray)[0].matchAll(/\{\\rArabic(\\4c[^\\}]*)?/g)].map((m) => m[1]);
+    expect(styles).toHaveLength(8);
+    styles.forEach((style, i) => i > 0 && expect(style).not.toBe(styles[i - 1]));
+    expect(ass).toContain(`{\\rBelow}${meanings.get("20:125")} (QS\u00A0Taha:\u00A0125)`);
   });
 });
