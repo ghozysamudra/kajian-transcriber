@@ -32,7 +32,8 @@ against their checksums. From then on nothing needs the internet.
   lines, and where a new subtitle starts. Single subtitles can be split, joined and edited.
 - **Previews and styles them** on the video itself: fonts for Latin and Arabic letters, size, colors, outline, shadow,
   box, and a mark on the word being spoken. Drag the subtitle to place it.
-- **Exports** SRT, VTT, ASS (with fonts, colors and position) and plain text, with or without times.
+- **Exports** MP4 video with the styled subtitles burned in (full recording or a clip, for both video and audio-only
+  files), plus SRT, VTT, ASS (with fonts, colors and position) and plain text, with or without times.
 
 Transcripts are kept in the browser. The recording is not copied, so choose the file again to play an old transcript.
 

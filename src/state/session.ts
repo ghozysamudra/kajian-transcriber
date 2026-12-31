@@ -39,6 +39,8 @@ let running: AbortController | null = null;
 let indexing: AbortController | null = null;
 let wantWav = false;
 
+export const currentFile = () => file;
+
 export const PEAKS_PER_SECOND = 20;
 const UNDO_STEPS = 100;
 

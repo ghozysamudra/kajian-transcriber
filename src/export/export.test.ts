@@ -4,6 +4,7 @@ import { isArabic } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { STYLE_DEFAULTS } from "../style/style.ts";
 import { type Placed, toAss } from "./ass.ts";
+import { audioFrameTimes, outputDimensions, parseClock, spokenWordAt } from "./draw.ts";
 import { toSrt, toText, toVtt } from "./plain.ts";
 
 /** One word a second. */
@@ -84,5 +85,44 @@ describe("plain files", () => {
   });
   test("transcript with times", () => {
     expect(toText(words, { times: true })).toMatch(/^\[59:59\] Baca/);
+  });
+});
+
+describe("video export helpers", () => {
+  test("outputDimensions keeps even H.264 sizes and scales down cleanly", () => {
+    expect(outputDimensions({ width: 1920, height: 1080 }, "16:9", "original")).toEqual({ width: 1920, height: 1080 });
+    expect(outputDimensions({ width: 1920, height: 1080 }, "16:9", "720p")).toEqual({ width: 1280, height: 720 });
+    expect(outputDimensions({ width: 1080, height: 1920 }, "9:16", "720p")).toEqual({ width: 720, height: 1280 });
+    expect(outputDimensions({ width: 853, height: 481 }, "16:9", "original")).toEqual({ width: 854, height: 482 });
+    expect(outputDimensions(undefined, "9:16", "1080p")).toEqual({ width: 1080, height: 1920 });
+    expect(outputDimensions(undefined, "1:1", "720p")).toEqual({ width: 720, height: 720 });
+  });
+
+  test("parseClock reads mm:ss, h:mm:ss and seconds, rejecting invalid inputs", () => {
+    expect(parseClock("0:00")).toBe(0);
+    expect(parseClock("24:11")).toBe(1451);
+    expect(parseClock("1:02:03")).toBe(3723);
+    expect(parseClock("90")).toBe(90);
+    expect(parseClock("1:65")).toBeNull();
+    expect(parseClock("")).toBeNull();
+    expect(parseClock("abc")).toBeNull();
+  });
+
+  test("audioFrameTimes covers every subtitle and word transition with bounded gaps", () => {
+    const words = say("satu dua tiga");
+    const cues: Cue[] = [{ from: 0, to: 3, start: 0.2, end: 2.8 }];
+    const plain = audioFrameTimes(words, cues, "none", 0, 4, 0.5);
+    expect(plain[0]).toBe(0);
+    expect(plain).toContain(0.2);
+    expect(plain).toContain(2.8);
+    for (let i = 1; i < plain.length; i++) {
+      expect(plain[i] - plain[i - 1]).toBeLessThanOrEqual(0.501);
+      expect(plain[i] - plain[i - 1]).toBeGreaterThanOrEqual(1 / 60 - 1e-9);
+    }
+    const marked = audioFrameTimes(words, cues, "color", 0, 4, 0.5);
+    expect(marked).toContain(1);
+    expect(marked).toContain(2);
+    expect(spokenWordAt(words, cues[0], 1.2, "color")).toBe(1);
+    expect(spokenWordAt(words, cues[0], 1.2, "none")).toBe(-1);
   });
 });
