@@ -8,6 +8,17 @@ import type { FileLink } from "./link.ts";
 
 export type FrameShape = "16:9" | "9:16" | "1:1";
 
+export type TrackId = "original" | Lang;
+
+export interface TranslationTrack {
+  lang: Lang;
+  words: Word[];
+  /** Source segment hash -> translated text, used to skip unchanged segments on re-translate. */
+  cache: Record<string, string>;
+  model: string;
+  updated: number;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -25,6 +36,10 @@ export interface Project {
   /** Seconds of the recording that are transcribed. */
   heard: number;
   words: Word[];
+  /** Translated tracks keyed by target language. */
+  translations?: Partial<Record<Lang, TranslationTrack>>;
+  /** Which track is shown in text, subtitles, preview, and export. */
+  activeTrack?: TrackId;
   /** Loudness, twenty values a second. */
   peaks: Uint8Array<ArrayBuffer>;
   cues: CueOptions;

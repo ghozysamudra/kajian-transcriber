@@ -1,11 +1,14 @@
-import { ArrowLeftIcon, ArrowUUpLeftIcon, ArrowUUpRightIcon } from "@phosphor-icons/react";
+import { Button } from "@cloudflare/kumo";
+import { ArrowLeftIcon, ArrowUUpLeftIcon, ArrowUUpRightIcon, TranslateIcon } from "@phosphor-icons/react";
 import { redo, rename, undo, useSession } from "../state/session.ts";
 import { ExportMenu } from "./ExportMenu.tsx";
 import { useT } from "./i18n.ts";
 import { IconButton, LocaleButton, ModeButton } from "./parts.tsx";
 
-export function Header({ onLeave }: { onLeave: () => void }) {
+export function Header({ onLeave, onOpenTranslate }: { onLeave: () => void; onOpenTranslate: () => void }) {
   const name = useSession((s) => s.project?.name ?? "");
+  const empty = useSession((s) => !s.project?.words.length);
+  const translating = useSession((s) => s.translation !== null);
   const canUndo = useSession((s) => s.past.length > 0);
   const canRedo = useSession((s) => s.future.length > 0);
   const m = useT();
@@ -30,6 +33,9 @@ export function Header({ onLeave }: { onLeave: () => void }) {
           <ModeButton />
         </span>
       </div>
+      <Button variant="secondary" icon={TranslateIcon} disabled={empty || translating} onClick={onOpenTranslate}>
+        <span className="max-md:sr-only">{m.translateBtn}</span>
+      </Button>
       <ExportMenu />
     </header>
   );

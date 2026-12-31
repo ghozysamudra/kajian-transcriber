@@ -2,6 +2,7 @@ import { Button } from "@cloudflare/kumo";
 import { EarIcon, PencilSimpleIcon, PlayIcon } from "@phosphor-icons/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LANGS } from "../pipeline/types.ts";
+import { activeWordsOf, useActiveTrack } from "../state/cues.ts";
 import { seek } from "../state/playback.ts";
 import { session, useSession } from "../state/session.ts";
 import { hearAgain } from "./actions.ts";
@@ -68,6 +69,7 @@ function useSelectedWords(list: RefObject<HTMLElement | null>): [Selected | null
 export function SelectionBar({ list, onEdit }: { list: RefObject<HTMLElement | null>; onEdit: (from: number, to: number) => void }) {
   const [selected, clear] = useSelectedWords(list);
   const playable = useSession((s) => s.source !== null);
+  const track = useActiveTrack();
   const m = useT();
   const bar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -97,7 +99,7 @@ export function SelectionBar({ list, onEdit }: { list: RefObject<HTMLElement | n
         icon={PlayIcon}
         aria-label={m.playFromHere}
         disabled={!playable}
-        onClick={() => seek(session.get().project?.words[from]?.start ?? 0, true)}
+        onClick={() => seek(activeWordsOf(session.get().project)[from]?.start ?? 0, true)}
       />
       <Button
         size="sm"
@@ -110,24 +112,28 @@ export function SelectionBar({ list, onEdit }: { list: RefObject<HTMLElement | n
           onEdit(from, to);
         }}
       />
-      <span className="ms-1 flex items-center gap-1.5 border-s border-kumo-hairline ps-2 text-xs text-kumo-subtle">
-        <EarIcon size={14} aria-hidden />
-        <span className="max-sm:sr-only">{m.listenAgainAs}</span>
-      </span>
-      {LANGS.map((lang) => (
-        <Button
-          key={lang}
-          size="sm"
-          variant="ghost"
-          disabled={!playable}
-          onClick={() => {
-            clear();
-            hearAgain(from, to, lang);
-          }}
-        >
-          {m.langs[lang]}
-        </Button>
-      ))}
+      {track === "original" && (
+        <>
+          <span className="ms-1 flex items-center gap-1.5 border-s border-kumo-hairline ps-2 text-xs text-kumo-subtle">
+            <EarIcon size={14} aria-hidden />
+            <span className="max-sm:sr-only">{m.listenAgainAs}</span>
+          </span>
+          {LANGS.map((lang) => (
+            <Button
+              key={lang}
+              size="sm"
+              variant="ghost"
+              disabled={!playable}
+              onClick={() => {
+                clear();
+                hearAgain(from, to, lang);
+              }}
+            >
+              {m.langs[lang]}
+            </Button>
+          ))}
+        </>
+      )}
     </div>
   );
 }

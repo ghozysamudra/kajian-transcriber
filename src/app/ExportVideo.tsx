@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { type ExportResolution, outputDimensions, parseClock } from "../export/draw.ts";
 import { clock } from "../export/plain.ts";
 import type { SaveFileHandleLike, VideoExportProgress, VideoExportQuality } from "../export/video.ts";
-import { subtitlesOf } from "../state/cues.ts";
+import { activeTrackOf, activeWordsOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
 import { currentTime } from "../state/playback.ts";
 import { currentFile, session, useSession } from "../state/session.ts";
 import { Relink } from "./Relink.tsx";
@@ -18,11 +18,12 @@ interface SavePickerWindow {
   }) => Promise<SaveFileHandleLike>;
 }
 
-const safeName = (name: string) => `${name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "video"}.mp4`;
+const safeName = (name: string, suffix = "") => `${name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "video"}${suffix}.mp4`;
 
 /** Dialog for burning the styled subtitles into an MP4 video locally in the browser. */
 export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const project = useSession((s) => s.project);
+  const track = useActiveTrack();
   const hasSource = useSession((s) => s.source !== null);
   const transcribing = useSession((s) => s.progress !== null);
   const m = useT();
@@ -101,7 +102,9 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
     if (!file || !latest || rangeError) return;
     setError(null);
 
-    const filename = safeName(latest.name);
+    const activeTrack = activeTrackOf(latest);
+    const words = activeWordsOf(latest);
+    const filename = safeName(latest.name, activeTrack === "original" ? "" : `.${activeTrack}`);
     let fileHandle: SaveFileHandleLike | undefined;
     const picker = (window as unknown as SavePickerWindow).showSaveFilePicker;
     if (picker) {
@@ -120,10 +123,10 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
     controller.current = abort;
     setProgress({ phase: "layout", done: 0 });
     try {
-      const [{ exportVideo }, { cues }] = await Promise.all([import("../export/video.ts"), Promise.resolve(subtitlesOf(latest.words, latest.cues))]);
+      const [{ exportVideo }, { cues }] = await Promise.all([import("../export/video.ts"), Promise.resolve(subtitlesOf(words, latest.cues))]);
       const blob = await exportVideo({
         file,
-        words: latest.words,
+        words,
         cues,
         style: latest.style,
         picture: latest.picture,
@@ -204,6 +207,11 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
           </div>
         ) : (
           <div className="mt-4 flex flex-col gap-4">
+            {track !== "original" && (
+              <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-strong">
+                {m.exportingTrackNote(m.translatedTrackBadge(m.langs[track]))}
+              </p>
+            )}
             {transcribing && (
               <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-subtle">{m.videoTranscribingNote(clock(project.heard))}</p>
             )}

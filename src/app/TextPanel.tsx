@@ -1,10 +1,12 @@
 import { Button, cn, Loader, Tabs } from "@cloudflare/kumo";
-import { ArrowDownIcon, MagnifyingGlassIcon, WaveformSlashIcon } from "@phosphor-icons/react";
+import { ArrowDownIcon, MagnifyingGlassIcon, TranslateIcon, WaveformSlashIcon } from "@phosphor-icons/react";
 import { type MouseEvent, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { search } from "../pipeline/search.ts";
-import { useWords } from "../state/cues.ts";
+import { LANGS } from "../pipeline/types.ts";
+import { useActiveTrack, useWords } from "../state/cues.ts";
+import type { TrackId } from "../state/library.ts";
 import { seek } from "../state/playback.ts";
-import { isUnfinished, useSession } from "../state/session.ts";
+import { isUnfinished, setActiveTrack, useSession } from "../state/session.ts";
 import { FindBar } from "./FindBar.tsx";
 import { useT } from "./i18n.ts";
 import { IconButton } from "./parts.tsx";
@@ -15,8 +17,23 @@ import { follow, type Found, reveal, useLeftBehind, useSpokenWord } from "./Word
 
 export type TextView = "transcript" | "subtitles";
 
-export function TextPanel({ id, view, onView, className }: { id?: string; view: TextView; onView?: (view: TextView) => void; className?: string }) {
+export function TextPanel({
+  id,
+  view,
+  onView,
+  onOpenTranslate,
+  className,
+}: {
+  id?: string;
+  view: TextView;
+  onView?: (view: TextView) => void;
+  onOpenTranslate?: () => void;
+  className?: string;
+}) {
   const words = useWords();
+  const activeTrack = useActiveTrack();
+  const translations = useSession((s) => s.project?.translations);
+  const translatedLangs = useMemo(() => LANGS.filter((lang) => Boolean(translations?.[lang])), [translations]);
   const list = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const leftBehind = useLeftBehind();
@@ -70,6 +87,26 @@ export function TextPanel({ id, view, onView, className }: { id?: string; view: 
           onClick={() => setQuery(query === null ? "" : null)}
         />
       </div>
+      {translatedLangs.length > 0 && (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-y border-kumo-hairline bg-kumo-tint/60 px-4 py-1.5">
+          <Tabs
+            size="sm"
+            aria-label={m.trackAria}
+            tabs={[
+              { value: "original", label: m.trackOriginal },
+              ...translatedLangs.map((lang) => ({ value: lang, label: m.langs[lang] })),
+            ]}
+            value={activeTrack}
+            onValueChange={(value) => {
+              setEditing(null);
+              setActiveTrack(value as TrackId);
+            }}
+          />
+          {onOpenTranslate && (
+            <IconButton size="xs" label={m.translateBtn} icon={TranslateIcon} onClick={onOpenTranslate} />
+          )}
+        </div>
+      )}
       {query !== null && (
         <FindBar
           query={query}

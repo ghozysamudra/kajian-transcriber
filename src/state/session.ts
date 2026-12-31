@@ -6,10 +6,24 @@ import { retime } from "../pipeline/retime.ts";
 import { withPunctuationOf } from "../pipeline/text.ts";
 import type { Lang, Word } from "../pipeline/types.ts";
 import type { SubtitleStyle } from "../style/style.ts";
-import { type FrameShape, loadSettings, openProject, type Project, saveProject, saveSettings } from "./library.ts";
+import { GeminiError, type GeminiErrorCode } from "../translate/gemini.ts";
+import { type TranslationProgress, type TranslationResult, translateWords } from "../translate/translate.ts";
+import { activeTrackOf, activeWordsOf } from "./cues.ts";
+import { type FrameShape, loadSettings, openProject, type Project, saveProject, saveSettings, type TrackId, type TranslationTrack } from "./library.ts";
 import { linkOf, openLink } from "./link.ts";
 import { clearFailed, mediaDuration, preservePlayback, resetPlayback } from "./playback.ts";
 import { createStore, useStore } from "./store.ts";
+
+export interface UndoEntry {
+  track: TrackId;
+  words: Word[];
+}
+
+export interface TranslationErrorState {
+  code: GeminiErrorCode;
+  message: string;
+  targetLang: Lang;
+}
 
 /** The transcript that is open, and what is being done to it. */
 export interface Session {
@@ -22,14 +36,29 @@ export interface Session {
   progress: Progress | null;
   /** Why the last one stopped; `final`: it would stop there again. */
   error: { message: string; final: boolean } | null;
+  /** The Gemini translation that is running. */
+  translation: TranslationProgress | null;
+  /** Why the last translation stopped. */
+  translationError: TranslationErrorState | null;
   /** The browser refused to keep the transcript: it will be gone with the page. */
   unsaved: boolean;
-  /** Earlier and undone versions of the words. */
-  past: Word[][];
-  future: Word[][];
+  /** Earlier and undone versions of the words, scoped to their track. */
+  past: UndoEntry[];
+  future: UndoEntry[];
 }
 
-const EMPTY: Session = { project: null, source: null, sound: null, progress: null, error: null, unsaved: false, past: [], future: [] };
+const EMPTY: Session = {
+  project: null,
+  source: null,
+  sound: null,
+  progress: null,
+  error: null,
+  translation: null,
+  translationError: null,
+  unsaved: false,
+  past: [],
+  future: [],
+};
 
 export const session = createStore<Session>(EMPTY);
 export const useSession = <S>(select: (state: Session) => S) => useStore(session, select);
@@ -37,6 +66,7 @@ export const useSession = <S>(select: (state: Session) => S) => useStore(session
 let file: File | null = null;
 let recording: Recording | null = null;
 let running: AbortController | null = null;
+let translating: AbortController | null = null;
 let indexing: AbortController | null = null;
 let wantWav = false;
 
@@ -129,6 +159,8 @@ async function preparePlayback(chosen: File) {
 export function closeProject() {
   running?.abort();
   running = null;
+  translating?.abort();
+  translating = null;
   indexing?.abort();
   indexing = null;
   wantWav = false;
@@ -339,45 +371,69 @@ export async function decodeSound() {
 
 // Editing
 
-function setWords(words: Word[]) {
+function writeTrackWords(project: Project, track: TrackId, words: Word[]): Partial<Project> {
+  if (track === "original") return { words };
+  const existing = project.translations?.[track];
+  if (!existing) return { words };
+  return {
+    translations: {
+      ...project.translations,
+      [track]: { ...existing, words, updated: Date.now() },
+    },
+  };
+}
+
+function setTrackWords(track: TrackId, words: Word[]) {
   const { project, past } = session.get();
-  if (!project || words === project.words) return;
-  session.set({ past: [...past.slice(1 - UNDO_STEPS), project.words], future: [] });
-  change({ words });
+  if (!project) return;
+  const current = track === "original" ? project.words : (project.translations?.[track]?.words ?? project.words);
+  if (words === current) return;
+  session.set({ past: [...past.slice(1 - UNDO_STEPS), { track, words: current }], future: [] });
+  change(writeTrackWords(project, track, words));
+}
+
+function setActiveWords(words: Word[]) {
+  const { project } = session.get();
+  if (!project) return;
+  setTrackWords(activeTrackOf(project), words);
 }
 
 export function undo() {
   const { project, past, future } = session.get();
-  const words = past.at(-1);
-  if (!project || !words) return;
-  session.set({ past: past.slice(0, -1), future: [project.words, ...future] });
-  change({ words });
+  const entry = past.at(-1);
+  if (!project || !entry) return;
+  const current = entry.track === "original" ? project.words : (project.translations?.[entry.track]?.words ?? project.words);
+  session.set({ past: past.slice(0, -1), future: [{ track: entry.track, words: current }, ...future] });
+  change({ ...writeTrackWords(project, entry.track, entry.words), activeTrack: entry.track });
 }
 
 export function redo() {
   const { project, past, future } = session.get();
-  const [words, ...rest] = future;
-  if (!project || !words) return;
-  session.set({ past: [...past, project.words], future: rest });
-  change({ words });
+  const [entry, ...rest] = future;
+  if (!project || !entry) return;
+  const current = entry.track === "original" ? project.words : (project.translations?.[entry.track]?.words ?? project.words);
+  session.set({ past: [...past, { track: entry.track, words: current }], future: rest });
+  change({ ...writeTrackWords(project, entry.track, entry.words), activeTrack: entry.track });
 }
 
-/** Replaces words[from..to), keeping the paragraph start where it was. */
-function replaceWords(from: number, to: number, next: Word[]) {
+/** Replaces activeWords[from..to), keeping the paragraph start where it was. */
+function replaceWords(from: number, to: number, next: Word[], track?: TrackId) {
   const { project } = session.get();
   if (!project) return;
-  const { words } = project;
+  const target = track ?? activeTrackOf(project);
+  const words = target === "original" ? project.words : (project.translations?.[target]?.words ?? project.words);
   const after = words.slice(to);
   // A paragraph that is emptied hands its start to what follows.
   if (next.length === 0 && words[from]?.para && after[0] && !after[0].para) after[0] = { ...after[0], para: true };
-  setWords([...words.slice(0, from), ...next, ...after]);
+  setTrackWords(target, [...words.slice(0, from), ...next, ...after]);
 }
 
-/** Puts new text in the place of words[from..to). Every line of it is a paragraph; `breakAt` starts a new subtitle there. */
+/** Puts new text in the place of activeWords[from..to). Every line of it is a paragraph; `breakAt` starts a new subtitle there. */
 export function editText(from: number, to: number, text: string, breakAt?: number) {
   const { project } = session.get();
   if (!project) return;
-  const old = project.words.slice(from, to);
+  const words = activeWordsOf(project);
+  const old = words.slice(from, to);
   const next = retime(old, text);
   let at = 0;
   for (const line of text.split("\n")) {
@@ -389,34 +445,40 @@ export function editText(from: number, to: number, text: string, breakAt?: numbe
   replaceWords(from, to, next);
 }
 
-/** Starts or removes a paragraph at a word. */
+/** Starts or removes a paragraph at a word in the active track. */
 export function setParagraph(index: number, para: boolean) {
   const { project } = session.get();
-  if (project?.words[index]) setWords(project.words.map((w, i) => (i === index ? { ...w, para: para || undefined } : w)));
+  if (!project) return;
+  const words = activeWordsOf(project);
+  if (words[index]) setActiveWords(words.map((w, i) => (i === index ? { ...w, para: para || undefined } : w)));
 }
 
-/** Makes one subtitle of words[from..to), whatever the limits say. */
+/** Makes one subtitle of activeWords[from..to), whatever the limits say. */
 export function joinSubtitles(from: number, to: number) {
   const { project } = session.get();
   if (!project) return;
-  setWords(
-    project.words.map((w, i) => {
+  const words = activeWordsOf(project);
+  setActiveWords(
+    words.map((w, i) => {
       if (i < from || i > to) return w;
       return { ...w, cue: i === from || i === to ? "new" : "same" };
     }),
   );
 }
 
-/** Forgets the subtitle breaks that were set by hand. */
+/** Forgets the subtitle breaks that were set by hand in the active track. */
 export function resetBreaks() {
   const { project } = session.get();
-  if (project) setWords(project.words.map((w) => (w.cue ? { ...w, cue: undefined } : w)));
+  if (!project) return;
+  const words = activeWordsOf(project);
+  setActiveWords(words.map((w) => (w.cue ? { ...w, cue: undefined } : w)));
 }
 
-/** Hears words[from..to) again as another language. */
+/** Hears original words[from..to) again as another language. */
 export async function changeLanguage(from: number, to: number, lang: Lang) {
   const { project } = session.get();
   if (!project || !file) throw new Error("Choose the recording first.");
+  if (activeTrackOf(project) !== "original") return;
   const old = project.words.slice(from, to);
   const [start, end] = [Math.max(old[0].start - 0.15, project.words[from - 1]?.end ?? 0), old[old.length - 1].end + 0.1];
   let sound: Int16Array<ArrayBuffer>;
@@ -435,20 +497,127 @@ export async function changeLanguage(from: number, to: number, lang: Lang) {
   heard[0] = { ...heard[0], para: old[0].para, cue: old[0].cue };
   const last = heard[heard.length - 1];
   heard[heard.length - 1] = { ...last, text: withPunctuationOf(last.text, old[old.length - 1].text) };
-  replaceWords(at, at + old.length, heard);
+  replaceWords(at, at + old.length, heard, "original");
 }
 
-/** Replaces every occurrence, also of several words in a row. Returns how many there were. */
+/** Replaces every occurrence in the active track, also of several words in a row. */
 export function replaceAll(ranges: { from: number; to: number; text: string }[]) {
   const { project } = session.get();
   if (!project || ranges.length === 0) return;
+  const source = activeWordsOf(project);
   const words: Word[] = [];
   let at = 0;
   for (const { from, to, text } of ranges) {
-    words.push(...project.words.slice(at, from), ...retime(project.words.slice(from, to), text));
+    words.push(...source.slice(at, from), ...retime(source.slice(from, to), text));
     at = to;
   }
-  setWords([...words, ...project.words.slice(at)]);
+  setActiveWords([...words, ...source.slice(at)]);
+}
+
+// Translation tracks
+
+export function setActiveTrack(track: TrackId) {
+  const { project } = session.get();
+  if (!project) return;
+  if (track !== "original" && !project.translations?.[track]) return;
+  change({ activeTrack: track });
+}
+
+export function deleteTranslation(lang: Lang) {
+  const { project } = session.get();
+  if (!project?.translations?.[lang]) return;
+  const next = { ...project.translations };
+  delete next[lang];
+  const activeTrack = project.activeTrack === lang ? "original" : project.activeTrack;
+  change({ translations: Object.keys(next).length ? next : undefined, activeTrack });
+}
+
+export function clearTranslationError() {
+  if (session.get().translationError) session.set({ translationError: null });
+}
+
+export function stopTranslation() {
+  translating?.abort();
+  translating = null;
+  session.set({ translation: null });
+  saveNow();
+}
+
+export interface StartTranslationOptions {
+  targetLang: Lang;
+  apiKey: string;
+  model: string;
+  glossary?: string;
+  force?: boolean;
+}
+
+/** Translates the project's original transcript into `targetLang` using Gemini, streaming results per batch. */
+export async function startTranslation(options: StartTranslationOptions): Promise<TranslationResult | null> {
+  const { project } = session.get();
+  if (!project?.words.length) return null;
+
+  translating?.abort();
+  const controller = new AbortController();
+  translating = controller;
+  const id = project.id;
+  const current = () => translating === controller && session.get().project?.id === id;
+
+  const existing = project.translations?.[options.targetLang];
+  session.set({
+    translation: { targetLang: options.targetLang, done: 0, batch: 1, totalBatches: 1 },
+    translationError: null,
+  });
+
+  const applyTrack = (result: TranslationResult) => {
+    const latest = session.get().project;
+    if (!latest || !current()) return;
+    const track: TranslationTrack = {
+      lang: options.targetLang,
+      words: result.words,
+      cache: result.cache,
+      model: options.model,
+      updated: Date.now(),
+    };
+    session.set({
+      project: {
+        ...latest,
+        translations: { ...latest.translations, [options.targetLang]: track },
+        activeTrack: options.targetLang,
+      },
+    });
+    save();
+  };
+
+  try {
+    const result = await translateWords(project.words, {
+      targetLang: options.targetLang,
+      apiKey: options.apiKey,
+      model: options.model,
+      glossary: options.glossary,
+      cache: existing?.cache,
+      force: options.force,
+      signal: controller.signal,
+      onProgress: (translation) => {
+        if (current()) session.set({ translation });
+      },
+      onUpdate: applyTrack,
+    });
+    applyTrack(result);
+    return result;
+  } catch (error) {
+    if (current() && !controller.signal.aborted) {
+      const code = error instanceof GeminiError ? error.code : "unknown";
+      const message = error instanceof Error ? error.message : String(error);
+      session.set({ translationError: { code, message, targetLang: options.targetLang } });
+    }
+    return null;
+  } finally {
+    if (current()) {
+      translating = null;
+      session.set({ translation: null });
+      saveNow();
+    }
+  }
 }
 
 // Settings

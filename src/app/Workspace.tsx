@@ -13,6 +13,7 @@ import { SplitHandle } from "./SplitHandle.tsx";
 import { Status } from "./Status.tsx";
 import { TextPanel, type TextView } from "./TextPanel.tsx";
 import { Timeline } from "./Timeline.tsx";
+import { TranslateDialog } from "./TranslateDialog.tsx";
 
 type Panel = "lines" | "look";
 
@@ -22,6 +23,7 @@ export function Workspace() {
   const [panel, setPanel] = useState<Panel>("lines");
   /** On small screens, one of the four is open below the player. */
   const [open, setOpen] = useState<TextView | Panel>("transcript");
+  const [translateOpen, setTranslateOpen] = useState(false);
   const [panes, setPanes] = useState<PaneSizes>(loadPaneSizes);
   const panesRef = useRef(panes);
   panesRef.current = panes;
@@ -96,15 +98,15 @@ export function Workspace() {
 
   return (
     <div className="flex h-dvh flex-col">
-      <Header onLeave={leave} />
-      <Status />
+      <Header onLeave={leave} onOpenTranslate={() => setTranslateOpen(true)} />
+      <Status onOpenTranslate={() => setTranslateOpen(true)} />
       {wide ? (
         <main
           ref={mainRef}
           className="grid min-h-0 flex-1"
           style={{ gridTemplateColumns: `${desktop.left}px 1px minmax(0, 1fr) 1px ${desktop.right}px` }}
         >
-          <TextPanel id={textPaneId} view={view} onView={setView} className="min-w-0" />
+          <TextPanel id={textPaneId} view={view} onView={setView} onOpenTranslate={() => setTranslateOpen(true)} className="min-w-0" />
           <SplitHandle
             orientation="vertical"
             label={m.resizeTextPanel}
@@ -181,7 +183,7 @@ export function Workspace() {
             />
           </div>
           {open === "transcript" || open === "subtitles" ? (
-            <TextPanel view={open} className="flex-1" />
+            <TextPanel view={open} onOpenTranslate={() => setTranslateOpen(true)} className="flex-1" />
           ) : (
             <div key={open} className="scroll-area min-h-0 flex-1 bg-kumo-base">
               {open === "lines" ? <LinesPanel /> : <LookPanel />}
@@ -189,14 +191,15 @@ export function Workspace() {
           )}
         </main>
       )}
+      <TranslateDialog open={translateOpen} onOpenChange={setTranslateOpen} />
       {dialog}
     </div>
   );
 }
 
-/** Leaving stops a transcription, so it asks first; also for the browser's own back button. */
+/** Leaving stops a running transcription or translation, so it asks first; also for the browser's own back button. */
 function useLeave() {
-  const busy = useSession((s) => s.progress !== null);
+  const busy = useSession((s) => s.progress !== null || s.translation !== null);
   const [asking, setAsking] = useState(false);
   const m = useT();
 

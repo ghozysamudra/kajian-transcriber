@@ -36,6 +36,9 @@ against their checksums. From then on nothing needs the internet.
   lines, and where a new subtitle starts. Single subtitles can be split, joined and edited.
 - **Previews and styles them** on the video itself: fonts for Latin and Arabic letters, size, colors, outline, shadow,
   box, and a mark on the word being spoken. Drag the subtitle to place it.
+- **Translates with your own Gemini API key (BYOK).** Translate Arabic, Indonesian or English transcripts into any of
+  the three languages using a free Google AI Studio key, with an in-app step-by-step guide to create one. Translations
+  live as separate editable tracks alongside the original transcript and work with preview and every export format.
 - **Exports** MP4 video with the styled subtitles burned in (full recording or a clip, for both video and audio-only
   files), plus SRT, VTT, ASS (with fonts, colors and position) and plain text, with or without times.
 
@@ -87,7 +90,8 @@ to `dist`.
 too, at the root of a domain. No file is larger than 17 MB. Serve it over https: without it, browsers do not keep the
 models and only decode some formats.
 
-The built page has a Content Security Policy that only lets it talk to its own server.
+The built page has a Content Security Policy that only lets it talk to its own server and, when you opt in to translate
+with your own API key, Google's Gemini API (`generativelanguage.googleapis.com`). Recordings never leave the device.
 
 ## Work on it
 
@@ -97,6 +101,7 @@ The built page has a Content Security Policy that only lets it talk to its own s
 | `src/state`                                                  | The open transcript, undo, playback, saved transcripts                |
 | `src/pipeline`                                               | Combining languages, subtitles, search                                |
 | `src/asr`, `src/media`, `src/models`                         | Speech workers, reading files, downloading models                     |
+| `src/translate`                                              | Sentence segmentation, Gemini BYOK REST client, translation config    |
 | `src/style`, `src/export`                                    | Subtitle styles and fonts, file formats                               |
 | `engine`                                                     | The WebAssembly engine: TinyASR's Rust code with a patch and a wrapper |
 

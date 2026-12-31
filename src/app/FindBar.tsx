@@ -2,6 +2,7 @@ import { Button, Input } from "@cloudflare/kumo";
 import { CaretDownIcon, CaretUpIcon, XIcon } from "@phosphor-icons/react";
 import { type KeyboardEvent, useState } from "react";
 import { replaced } from "../pipeline/search.ts";
+import { activeWordsOf } from "../state/cues.ts";
 import { replaceAll, session } from "../state/session.ts";
 import { useT } from "./i18n.ts";
 import { IconButton, toasts } from "./parts.tsx";
@@ -21,7 +22,7 @@ export function FindBar({ query, onQuery, found, onStep, onClose }: Props) {
   const m = useT();
 
   const replace = (ranges: Found["ranges"]) => {
-    const words = session.get().project?.words ?? [];
+    const words = activeWordsOf(session.get().project);
     replaceAll(ranges.map(({ from, to }) => ({ from, to, text: replaced(words.slice(from, to), query, by) })));
   };
   const onKeyDown = (e: KeyboardEvent) => {

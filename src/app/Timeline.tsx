@@ -3,7 +3,7 @@ import { clock } from "../export/plain.ts";
 import { type Cue, cueAt } from "../pipeline/cues.ts";
 import { lineText, readsRightToLeft } from "../pipeline/text.ts";
 import { LANGS, type Word } from "../pipeline/types.ts";
-import { useSubtitles } from "../state/cues.ts";
+import { useOriginalWords, useSubtitles } from "../state/cues.ts";
 import { currentTime, onTick, seek, useTime } from "../state/playback.ts";
 import { PEAKS_PER_SECOND, useSession } from "../state/session.ts";
 import { useT } from "./i18n.ts";
@@ -30,6 +30,9 @@ const TONES = {
 type Tone = keyof typeof TONES;
 
 interface Scene {
+  /** Spoken audio words (always original transcript, for language-colored waveform). */
+  spokenWords: Word[];
+  /** Active track words (original or translated, for subtitle cue blocks). */
   words: Word[];
   cues: Cue[];
   /** Twenty a second. */
@@ -77,7 +80,7 @@ function prepare(canvas: HTMLCanvasElement, height: number) {
   return { g, width };
 }
 
-function drawOverview(canvas: HTMLCanvasElement, { words, level, duration, heard }: Scene, tone: Record<Tone, string>) {
+function drawOverview(canvas: HTMLCanvasElement, { spokenWords: words, level, duration, heard }: Scene, tone: Record<Tone, string>) {
   const { g, width } = prepare(canvas, OVERVIEW);
   if (!duration) return;
   const bar = 3;
@@ -104,7 +107,7 @@ function drawOverview(canvas: HTMLCanvasElement, { words, level, duration, heard
   g.globalAlpha = 1;
 }
 
-function drawCloseup(canvas: HTMLCanvasElement, { words, cues, level, duration }: Scene, tone: Record<Tone, string>, now: number) {
+function drawCloseup(canvas: HTMLCanvasElement, { spokenWords, words, cues, level, duration }: Scene, tone: Record<Tone, string>, now: number) {
   const { g, width } = prepare(canvas, CLOSEUP);
   const seconds = (width / 100) * ZOOM;
   const from = now - seconds / 2;
@@ -112,10 +115,10 @@ function drawCloseup(canvas: HTMLCanvasElement, { words, cues, level, duration }
 
   const wave = 30;
   const step = 1 / PEAKS_PER_SECOND;
-  let w = wordAfter(words, from);
+  let w = wordAfter(spokenWords, from);
   for (let t = Math.max(0, Math.floor(from / step) * step); t < Math.min(duration, from + seconds); t += step) {
-    while (w < words.length && words[w].end < t) w++;
-    const word = words[w];
+    while (w < spokenWords.length && spokenWords[w].end < t) w++;
+    const word = spokenWords[w];
     g.fillStyle = word && word.start <= t + step ? tone[word.lang] : tone.quiet;
     const h = Math.max(1.5, (level[Math.round(t * PEAKS_PER_SECOND)] ?? 0) * wave);
     g.fillRect(x(t), (wave - h) / 2, Math.max(1, (step / seconds) * width - 1), h);
@@ -154,6 +157,7 @@ function drawCloseup(canvas: HTMLCanvasElement, { words, cues, level, duration }
 }
 
 export function Timeline({ compact = false }: { compact?: boolean }) {
+  const spokenWords = useOriginalWords();
   const { words, cues } = useSubtitles();
   const peaks = useSession((s) => s.project?.peaks);
   const duration = useSession((s) => s.project?.duration ?? 0);
@@ -170,7 +174,7 @@ export function Timeline({ compact = false }: { compact?: boolean }) {
   useEffect(() => {
     const [root, all, near] = [box.current, overview.current, closeup.current];
     if (!root || !all) return;
-    const scene: Scene = { words, cues, level: levels(peaks ?? new Uint8Array(0)), duration, heard };
+    const scene: Scene = { spokenWords, words, cues, level: levels(peaks ?? new Uint8Array(0)), duration, heard };
     const tone = Object.fromEntries(
       [...root.querySelectorAll<HTMLElement>("[data-tone]")].map((e) => [e.dataset.tone, getComputedStyle(e).color]),
     ) as Record<Tone, string>;
@@ -190,7 +194,7 @@ export function Timeline({ compact = false }: { compact?: boolean }) {
       size.disconnect();
       stop();
     };
-  }, [words, cues, peaks, duration, heard, mode]);
+  }, [spokenWords, words, cues, peaks, duration, heard, mode]);
 
   const toPointer = (e: PointerEvent<HTMLElement>) => {
     const { left, width } = e.currentTarget.getBoundingClientRect();

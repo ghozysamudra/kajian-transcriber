@@ -2,43 +2,116 @@ import { Banner, Button, Meter } from "@cloudflare/kumo";
 import { WarningIcon } from "@phosphor-icons/react";
 import type { Progress } from "../asr/transcribe.ts";
 import { clock } from "../export/plain.ts";
-import { closeProject, isUnfinished, stopTranscription, useSession } from "../state/session.ts";
+import {
+  clearTranslationError,
+  closeProject,
+  isUnfinished,
+  stopTranscription,
+  stopTranslation,
+  useSession,
+} from "../state/session.ts";
+import { loadTranslateConfig } from "../translate/config.ts";
 import { goOn } from "./actions.ts";
 import { type Messages, useT } from "./i18n.ts";
 import { megabytes, minutes } from "./parts.tsx";
+import { formatGeminiError, runTranslationWithToast } from "./TranslateDialog.tsx";
 
-/** How far the transcription is, or why it stopped. */
-export function Status() {
+/** How far transcription or translation is, or why either stopped. */
+export function Status({ onOpenTranslate }: { onOpenTranslate: () => void }) {
   const progress = useSession((s) => s.progress);
   const error = useSession((s) => s.error);
+  const translation = useSession((s) => s.translation);
+  const translationError = useSession((s) => s.translationError);
   const duration = useSession((s) => s.project?.duration ?? 0);
   const heard = useSession((s) => s.project?.heard ?? 0);
   const empty = useSession((s) => !s.project?.words.length);
   const m = useT();
 
-  if (error) {
-    return (
-      <div className="shrink-0 border-b border-kumo-hairline p-3">
-        <Banner
-          variant="error"
-          icon={<WarningIcon weight="fill" />}
-          title={empty ? m.errorEmptyTitle : m.errorStoppedTitle}
-          description={error.message}
-          action={!error.final ? <Banner.Action onClick={goOn}>{m.tryAgain}</Banner.Action> : empty ? <Banner.Action onClick={closeProject}>{m.chooseAnotherFile}</Banner.Action> : undefined}
-        />
-      </div>
-    );
-  }
-  if (!progress && !isUnfinished({ heard, duration })) return null;
+  const retryTranslation = () => {
+    if (!translationError) return;
+    const saved = loadTranslateConfig();
+    if (!saved.apiKey) return onOpenTranslate();
+    void runTranslationWithToast({
+      targetLang: translationError.targetLang,
+      apiKey: saved.apiKey,
+      model: saved.model,
+      glossary: saved.glossary,
+    });
+  };
 
-  const { label, detail, value } = progress ? describe(progress, duration, m) : { label: m.statusNotFinished, detail: m.statusOfTotal(clock(heard), clock(duration)), value: heard / duration };
   return (
-    <div className="flex shrink-0 items-center gap-4 border-b border-kumo-hairline bg-kumo-base px-4 py-2.5">
-      <Meter className="flex-1" label={label} value={value * 100} max={100} customValue={detail} />
-      <Button size="sm" onClick={progress ? stopTranscription : goOn}>
-        {progress ? m.stop : m.continueBtn}
-      </Button>
-    </div>
+    <>
+      {error && (
+        <div className="shrink-0 border-b border-kumo-hairline p-3">
+          <Banner
+            variant="error"
+            icon={<WarningIcon weight="fill" />}
+            title={empty ? m.errorEmptyTitle : m.errorStoppedTitle}
+            description={error.message}
+            action={
+              !error.final ? (
+                <Banner.Action onClick={goOn}>{m.tryAgain}</Banner.Action>
+              ) : empty ? (
+                <Banner.Action onClick={closeProject}>{m.chooseAnotherFile}</Banner.Action>
+              ) : undefined
+            }
+          />
+        </div>
+      )}
+
+      {!error && (progress || isUnfinished({ heard, duration })) && (() => {
+        const { label, detail, value } = progress
+          ? describe(progress, duration, m)
+          : { label: m.statusNotFinished, detail: m.statusOfTotal(clock(heard), clock(duration)), value: heard / duration };
+        return (
+          <div className="flex shrink-0 items-center gap-4 border-b border-kumo-hairline bg-kumo-base px-4 py-2.5">
+            <Meter className="flex-1" label={label} value={value * 100} max={100} customValue={detail} />
+            <Button size="sm" onClick={progress ? stopTranscription : goOn}>
+              {progress ? m.stop : m.continueBtn}
+            </Button>
+          </div>
+        );
+      })()}
+
+      {translationError && (
+        <div className="shrink-0 border-b border-kumo-hairline p-3">
+          <Banner
+            variant="error"
+            icon={<WarningIcon weight="fill" />}
+            title={m.errorTranslationTitle}
+            description={formatGeminiError(translationError.code, translationError.message, m)}
+            action={
+              <div className="flex items-center gap-1.5">
+                <Banner.Action onClick={onOpenTranslate}>{m.translationSettingsBtn}</Banner.Action>
+                {translationError.code !== "invalid_key" && (
+                  <Banner.Action onClick={retryTranslation}>{m.tryAgain}</Banner.Action>
+                )}
+                <Banner.Action onClick={clearTranslationError}>{m.close}</Banner.Action>
+              </div>
+            }
+          />
+        </div>
+      )}
+
+      {translation && (
+        <div className="flex shrink-0 items-center gap-4 border-b border-kumo-hairline bg-kumo-base px-4 py-2.5">
+          <Meter
+            className="flex-1"
+            label={m.statusTranslating(m.langs[translation.targetLang], Math.floor(translation.done * 100))}
+            value={translation.done * 100}
+            max={100}
+            customValue={
+              translation.waitingSeconds
+                ? m.statusTranslatingWaiting(translation.waitingSeconds)
+                : m.statusTranslatingBatch(translation.batch, translation.totalBatches)
+            }
+          />
+          <Button size="sm" onClick={stopTranslation}>
+            {m.stop}
+          </Button>
+        </div>
+      )}
+    </>
   );
 }
 

@@ -1,5 +1,6 @@
 import { cn, Select, Slider, Tabs } from "@cloudflare/kumo";
 import type { ReactNode } from "react";
+import { useActiveTrack } from "../state/cues.ts";
 import type { FrameShape } from "../state/library.ts";
 import { setShape, setStyle, useSession } from "../state/session.ts";
 import { ARABIC_FONTS, arabicFont, type Font, LATIN_FONTS, latinFont, nearestWeight } from "../style/fonts.ts";
@@ -17,6 +18,7 @@ export function LookPanel() {
   const style = useSession((s) => s.project?.style ?? STYLE_DEFAULTS);
   const picture = useSession((s) => Boolean(s.project?.picture));
   const shape = useSession((s) => s.project?.shape ?? "16:9");
+  const track = useActiveTrack();
   const m = useT();
   return (
     <>
@@ -81,7 +83,12 @@ export function LookPanel() {
           value={style.highlight}
           onValueChange={(highlight) => setStyle({ highlight: highlight as SubtitleStyle["highlight"] })}
         />
-        {style.highlight !== "none" && <ColorRow label={m.colorLabel} value={style.highlightColor} onChange={(highlightColor) => setStyle({ highlightColor })} />}
+        {style.highlight !== "none" && (
+          <>
+            <ColorRow label={m.colorLabel} value={style.highlightColor} onChange={(highlightColor) => setStyle({ highlightColor })} />
+            {track !== "original" && <p className="text-xs text-pretty text-kumo-subtle">{m.translatedTimingHint}</p>}
+          </>
+        )}
       </Section>
 
       <Section title={m.backgroundSection}>

@@ -3,9 +3,10 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
 /**
- * The built page may only talk to the server it came from. The app never sends recordings anywhere; with this, the
- * browser would not let it either. Written directly as HTML rather than via Vite's tag descriptor so single quotes
- * stay literal (Vite escapes them to `&#39;`, whose semicolons Cloudflare Zaraz's CSP rewriter splits on).
+ * The built page may only talk to its own origin and Google's Gemini API (used only when the user supplies their own
+ * API key to translate transcript text). Audio/video recordings never leave the device. Written directly as HTML rather
+ * than via Vite's tag descriptor so single quotes stay literal (Vite escapes them to `&#39;`, whose semicolons
+ * Cloudflare Zaraz's CSP rewriter splits on).
  */
 const CSP = [
   "default-src 'self'",
@@ -16,7 +17,7 @@ const CSP = [
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  "connect-src 'self' https://generativelanguage.googleapis.com",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'none'",

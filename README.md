@@ -37,6 +37,9 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
   atau dua baris, dan di mana subtitle baru dimulai. Setiap subtitle bisa dipisah, digabung, dan diedit.
 - **Melihat pratinjau dan mengatur gayanya** langsung di atas video: font untuk huruf Latin dan Arab, ukuran, warna, garis
   tepi, bayangan, kotak, dan penanda pada kata yang sedang diucapkan. Seret subtitle untuk memindahkannya.
+- **Menerjemahkan dengan kunci API Gemini sendiri (BYOK).** Terjemahkan transkrip Arab, Indonesia, atau Inggris ke bahasa
+  lain memakai kunci Google AI Studio gratis, lengkap dengan panduan langkah demi langkah di dalam aplikasi. Hasil
+  terjemahan disimpan sebagai jalur terpisah yang dapat diedit, dipratinjau, dan diekspor ke semua format.
 - **Mengekspor** video MP4 dengan subtitle bergaya yang menyatu dengan gambar (rekaman penuh atau klip, untuk file video
   maupun audio saja), juga SRT, VTT, ASS (dengan font, warna, dan posisi), serta teks biasa dengan atau tanpa waktu.
 
@@ -91,7 +94,9 @@ keluaran dengan `dist`.
 di akar sebuah domain. Tidak ada file yang lebih besar dari 17 MB. Sajikan lewat https: tanpanya, browser tidak menyimpan
 model dan hanya bisa membaca sebagian format.
 
-Halaman hasil build memiliki Content Security Policy yang hanya mengizinkannya berhubungan dengan servernya sendiri.
+Halaman hasil build memiliki Content Security Policy yang hanya mengizinkannya berhubungan dengan servernya sendiri dan,
+bila Anda memilih menerjemahkan dengan kunci API Anda, Google Gemini API (`generativelanguage.googleapis.com`). Rekaman
+tidak pernah dikirim ke mana pun.
 
 ## Mengembangkan
 
@@ -101,6 +106,7 @@ Halaman hasil build memiliki Content Security Policy yang hanya mengizinkannya b
 | `src/state`                          | Transkrip yang terbuka, urungkan, pemutaran, transkrip tersimpan          |
 | `src/pipeline`                       | Penggabungan bahasa, subtitle, pencarian                                  |
 | `src/asr`, `src/media`, `src/models` | Worker pengenal suara, pembacaan file, pengunduhan model                  |
+| `src/translate`                      | Segmentasi kalimat, klien REST Gemini (BYOK), dan konfigurasi terjemahan  |
 | `src/style`, `src/export`            | Gaya dan font subtitle, format file                                       |
 | `engine`                             | Mesin WebAssembly: kode Rust TinyASR dengan sebuah patch dan pembungkus   |
 

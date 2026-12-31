@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toAss } from "../export/ass.ts";
 import { SHAPE_SIZES } from "../export/draw.ts";
 import { clock, toSrt, toText, toVtt } from "../export/plain.ts";
-import { subtitlesOf } from "../state/cues.ts";
+import { activeTrackOf, activeWordsOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
 import { session, useSession } from "../state/session.ts";
 import { ExportVideoDialog } from "./ExportVideo.tsx";
 import { t, useT } from "./i18n.ts";
@@ -17,7 +17,9 @@ async function save(kind: Kind) {
   const { project, progress } = session.get();
   if (!project) return;
   const m = t();
-  const { words, name, style } = project;
+  const track = activeTrackOf(project);
+  const words = activeWordsOf(project);
+  const { name, style } = project;
   const { cues } = subtitlesOf(words, project.cues);
   const write = {
     srt: () => toSrt(words, cues),
@@ -31,9 +33,11 @@ async function save(kind: Kind) {
   }[kind];
   const text = await write();
   const extension = kind === "times" ? "txt" : kind;
+  const base = name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "transcript";
+  const suffix = track === "original" ? "" : `.${track}`;
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-  link.download = `${name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "transcript"}.${extension}`;
+  link.download = `${base}${suffix}.${extension}`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   toasts.add({
@@ -49,6 +53,7 @@ async function save(kind: Kind) {
 
 export function ExportMenu() {
   const empty = useSession((s) => !s.project?.words.length);
+  const track = useActiveTrack();
   const [videoOpen, setVideoOpen] = useState(false);
   const m = useT();
   const run = (kind: Kind) => () => {
@@ -66,6 +71,12 @@ export function ExportMenu() {
           }
         />
         <DropdownMenu.Content align="end" className="min-w-64">
+          {track !== "original" && (
+            <>
+              <DropdownMenu.Label>{m.exportingTrackNote(m.translatedTrackBadge(m.langs[track]))}</DropdownMenu.Label>
+              <DropdownMenu.Separator />
+            </>
+          )}
           <DropdownMenu.Item icon={FileVideoIcon} onClick={() => setVideoOpen(true)}>
             {m.exportVideoItem}
           </DropdownMenu.Item>
@@ -81,7 +92,7 @@ export function ExportMenu() {
           </DropdownMenu.Item>
           <DropdownMenu.Item
             icon={CopyIcon}
-            onClick={() => void copyText(toText(session.get().project?.words ?? []), m.transcriptCopied)}
+            onClick={() => void copyText(toText(activeWordsOf(session.get().project)), m.transcriptCopied)}
           >
             {m.copyTranscript}
           </DropdownMenu.Item>

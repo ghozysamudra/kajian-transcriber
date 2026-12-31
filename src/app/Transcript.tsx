@@ -4,7 +4,7 @@ import { memo, useMemo } from "react";
 import { clock, paragraphs } from "../export/plain.ts";
 import { lineText } from "../pipeline/text.ts";
 import { LANGS, type Word } from "../pipeline/types.ts";
-import { useWords } from "../state/cues.ts";
+import { useActiveTrack, useWords } from "../state/cues.ts";
 import { seek } from "../state/playback.ts";
 import { editText, setParagraph } from "../state/session.ts";
 import { hearAgain } from "./actions.ts";
@@ -92,6 +92,7 @@ const Paragraph = memo(
 );
 
 function ParagraphMenu({ from, words, onEdit }: { from: number; words: Word[]; onEdit: () => void }) {
+  const track = useActiveTrack();
   const m = useT();
   return (
     <div className="flex items-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
@@ -107,15 +108,19 @@ function ParagraphMenu({ from, words, onEdit }: { from: number; words: Word[]; o
               {m.joinAbove}
             </DropdownMenu.Item>
           )}
-          <DropdownMenu.Separator />
-          <DropdownMenu.Group>
-            <DropdownMenu.Label>{m.listenAgainAs}</DropdownMenu.Label>
-            {LANGS.map((lang) => (
-              <DropdownMenu.Item key={lang} icon={EarIcon} onClick={() => hearAgain(from, from + words.length, lang)}>
-                {m.langs[lang]}
-              </DropdownMenu.Item>
-            ))}
-          </DropdownMenu.Group>
+          {track === "original" && (
+            <>
+              <DropdownMenu.Separator />
+              <DropdownMenu.Group>
+                <DropdownMenu.Label>{m.listenAgainAs}</DropdownMenu.Label>
+                {LANGS.map((lang) => (
+                  <DropdownMenu.Item key={lang} icon={EarIcon} onClick={() => hearAgain(from, from + words.length, lang)}>
+                    {m.langs[lang]}
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.Group>
+            </>
+          )}
         </DropdownMenu.Content>
       </DropdownMenu>
     </div>
