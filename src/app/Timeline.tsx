@@ -7,6 +7,7 @@ import { LANGS, type Word } from "../pipeline/types.ts";
 import { useOriginalWords, useSubtitles } from "../state/cues.ts";
 import { currentTime, onTick, seek, useTime } from "../state/playback.ts";
 import { useSession } from "../state/session.ts";
+import { QURAN_FONT, writtenIn } from "../style/fonts.ts";
 import { useT } from "./i18n.ts";
 import { useMode } from "./theme.ts";
 
@@ -126,7 +127,7 @@ function drawCloseup(canvas: HTMLCanvasElement, { spokenWords, words, cues, leve
   }
 
   const [top, height] = [wave + 6, CLOSEUP - wave - 6];
-  g.font = `12px ${getComputedStyle(canvas).fontFamily}`;
+  const font = `12px ${getComputedStyle(canvas).fontFamily}`;
   g.textBaseline = "middle";
   for (let i = Math.max(0, cueAt(cues, from, true)); i < cues.length && cues[i].start < from + seconds; i++) {
     const cue = cues[i];
@@ -149,7 +150,8 @@ function drawCloseup(canvas: HTMLCanvasElement, { spokenWords, words, cues, leve
     const [line] = cueLines(words, { ...cue, line2: undefined });
     const rtl = readsRightToLeft(line);
     [g.direction, g.textAlign] = rtl ? ["rtl", "right"] : ["ltr", "left"];
-    g.fillText(lineText(line), rtl ? b - 8 : a + 8, top + height / 2 + 0.5);
+    g.font = cue.verse ? `15px "${QURAN_FONT.css}", serif` : font;
+    g.fillText(cue.verse ? writtenIn(QURAN_FONT, lineText(line)) : lineText(line), rtl ? b - 8 : a + 8, top + height / 2 + 0.5);
     g.restore();
   }
 
@@ -163,6 +165,7 @@ export function Timeline({ compact = false }: { compact?: boolean }) {
   const peaks = useSession((s) => s.project?.peaks);
   const duration = useSession((s) => s.project?.duration ?? 0);
   const heard = useSession((s) => s.project?.heard ?? 0);
+  const recited = useSession((s) => s.project?.murottal !== undefined);
   const mode = useMode();
   const box = useRef<HTMLDivElement>(null);
   const overview = useRef<HTMLCanvasElement>(null);
@@ -267,14 +270,16 @@ export function Timeline({ compact = false }: { compact?: boolean }) {
             }}
           />
 
-          <ul className="flex gap-4 text-xs text-kumo-subtle">
-            {LANGS.map((lang) => (
-              <li key={lang} className="flex items-center gap-1.5">
-                <span className="size-2 rounded-xs" style={{ background: `var(--color-lang-${lang})` }} />
-                {m.langs[lang]}
-              </li>
-            ))}
-          </ul>
+          {!recited && (
+            <ul className="flex gap-4 text-xs text-kumo-subtle">
+              {LANGS.map((lang) => (
+                <li key={lang} className="flex items-center gap-1.5">
+                  <span className="size-2 rounded-xs" style={{ background: `var(--color-lang-${lang})` }} />
+                  {m.langs[lang]}
+                </li>
+              ))}
+            </ul>
+          )}
         </>
       )}
       <span hidden>

@@ -12,7 +12,7 @@ import type { SubtitleStyle } from "../style/style.ts";
 import { GeminiError, type GeminiErrorCode } from "../translate/gemini.ts";
 import { type TranslationProgress, type TranslationResult, translateWords } from "../translate/translate.ts";
 import { activeTrackOf, activeWordsOf } from "./cues.ts";
-import { type FrameShape, loadSettings, openProject, type Project, saveProject, saveSettings, type TrackId, type TranslationTrack } from "./library.ts";
+import { type Appearance, type FrameShape, loadSettings, type Mode, openProject, type Project, saveProject, saveSettings, type TrackId, type TranslationTrack } from "./library.ts";
 import { linkOf, openLink } from "./link.ts";
 import { clearFailed, mediaDuration, preservePlayback, resetPlayback } from "./playback.ts";
 import { createStore, useStore } from "./store.ts";
@@ -173,10 +173,22 @@ export function closeProject() {
   session.set(EMPTY);
 }
 
-export async function startTranscription(chosen: File, langs: Lang[], fast = loadSettings().fast) {
+export interface TranscriptionOptions {
+  mode: Mode;
+  /** Of a talk; a recitation is in Arabic. */
+  langs: Lang[];
+  fast: boolean;
+  /** Of a recitation, if somebody says which one it is. */
+  surah?: number;
+}
+
+export async function startTranscription(chosen: File, { mode, langs: spoken, fast, surah }: TranscriptionOptions) {
   closeProject();
   const settings = loadSettings();
-  saveSettings({ langs, fast });
+  const recited = mode === "murottal";
+  const langs: Lang[] = recited ? ["ar"] : spoken;
+  saveSettings({ mode, fast, ...(!recited && { langs }) });
+  const { cues, style } = recited ? settings.murottal : settings;
   // Asks the browser not to clear the transcripts and the models when the disk fills up.
   void navigator.storage?.persist?.().catch(() => {});
   file = chosen;
@@ -191,9 +203,10 @@ export async function startTranscription(chosen: File, langs: Lang[], fast = loa
     langs,
     heard: 0,
     words: [],
+    ...(recited && { murottal: { surah, heard: [] } }),
     peaks: new Uint8Array(0),
-    cues: settings.cues,
-    style: settings.style,
+    cues,
+    style,
   };
   session.set({ project, progress: { phase: "start" } });
   setSource(chosen);
@@ -220,6 +233,9 @@ async function run(chosen: File, id: string, langs: Lang[], indexAfterDecode: bo
     if (project && current()) session.set({ project: { ...project, ...part } });
   };
   const awake = await navigator.wakeLock?.request("screen").catch(() => null);
+  const recited = session.get().project?.murottal;
+  // Unless the verses from the last time aren't in place yet.
+  if (recited && !recited.since) update({ murottal: { ...recited, since: { words: session.get().project?.words.length ?? 0, heard: recited.heard.length } } });
   const initialProject = session.get().project;
   const { words = [], heard = 0 } = initialProject ?? {};
   // Grow peaks geometrically instead of reallocating and copying the whole array on every 8 s audio chunk.
@@ -247,6 +263,7 @@ async function run(chosen: File, id: string, langs: Lang[], indexAfterDecode: bo
   try {
     recording = await transcribe(chosen, {
       langs,
+      recited: Boolean(recited),
       beam,
       after: heard > 0 ? { words, heard } : undefined,
       signal: controller.signal,
@@ -286,7 +303,9 @@ async function run(chosen: File, id: string, langs: Lang[], indexAfterDecode: bo
         if (wantWav || drifted) replaceSource(decoded.toWav());
       },
       onWords: (words) => {
-        update({ words: [...(session.get().project?.words ?? []), ...words] });
+        const { project } = session.get();
+        const murottal = project?.murottal;
+        update({ words: [...(project?.words ?? []), ...words], ...(murottal && { murottal: { ...murottal, heard: [...murottal.heard, ...words] } }) });
         save();
       },
     });
@@ -385,9 +404,12 @@ function writeTrackWords(project: Project, track: TrackId, words: Word[]): Parti
   };
 }
 
+/** While a recitation is being heard, the verses in it are still found out: until then, nothing can be edited. */
+export const isLocked = (project: Project | null) => project?.murottal?.since !== undefined;
+
 function setTrackWords(track: TrackId, words: Word[]) {
   const { project, past } = session.get();
-  if (!project) return;
+  if (!project || isLocked(project)) return;
   const current = track === "original" ? project.words : (project.translations?.[track]?.words ?? project.words);
   if (words === current) return;
   session.set({ past: [...past.slice(1 - UNDO_STEPS), { track, words: current }], future: [] });
@@ -403,7 +425,7 @@ function setActiveWords(words: Word[]) {
 export function undo() {
   const { project, past, future } = session.get();
   const entry = past.at(-1);
-  if (!project || !entry) return;
+  if (!project || !entry || isLocked(project)) return;
   const current = entry.track === "original" ? project.words : (project.translations?.[entry.track]?.words ?? project.words);
   session.set({ past: past.slice(0, -1), future: [{ track: entry.track, words: current }, ...future] });
   change({ ...writeTrackWords(project, entry.track, entry.words), activeTrack: entry.track });
@@ -412,7 +434,7 @@ export function undo() {
 export function redo() {
   const { project, past, future } = session.get();
   const [entry, ...rest] = future;
-  if (!project || !entry) return;
+  if (!project || !entry || isLocked(project)) return;
   const current = entry.track === "original" ? project.words : (project.translations?.[entry.track]?.words ?? project.words);
   session.set({ past: [...past, { track: entry.track, words: current }], future: rest });
   change({ ...writeTrackWords(project, entry.track, entry.words), activeTrack: entry.track });
@@ -491,6 +513,12 @@ export function setTimes(timed: { get(word: Word): Word | undefined }) {
   if (project) change({ words: project.words.map((w) => timed.get(w) ?? w) });
 }
 
+/** Leaves out what was said again within verses, once these are timed. That isn't a step to undo either. */
+export function dropRepeats() {
+  const { project } = session.get();
+  if (project && !isLocked(project) && project.words.some((w) => w.again)) change({ words: project.words.filter((w) => !w.again) });
+}
+
 /** Hears original words[from..to) again as another language. */
 export async function changeLanguage(from: number, to: number, lang: Lang) {
   const { project } = session.get();
@@ -537,6 +565,47 @@ export function leaveAsHeard(start: number, end: number) {
   const { project } = session.get();
   if (project) change({ leftAsHeard: [...(project.leftAsHeard ?? []), [start, end]] });
 }
+
+// Recitations
+
+/** The words before the verses that aren't in place yet, and what was heard after them. */
+export function unplacedIn({ words, murottal }: Project): Word[] {
+  if (!murottal?.since) return words;
+  return [...words.slice(0, murottal.since.words), ...murottal.heard.slice(murottal.since.heard)];
+}
+
+/** Shows the verses that were followed in the first `count` words that were heard, while more are on their way. */
+export function showVerses(verses: Word[], count: number) {
+  const { project } = session.get();
+  if (!project?.murottal?.since) return;
+  const { heard, since } = project.murottal;
+  change({ words: [...project.words.slice(0, since.words), ...verses, ...heard.slice(count)] });
+}
+
+/** Puts verses in the place of all that was heard. Undoing this brings that back; null: it stays. */
+export function putVerses(verses: Word[] | null) {
+  const { project, past } = session.get();
+  if (!project?.murottal?.since) return;
+  const { since, ...murottal } = project.murottal;
+  const words = unplacedIn(project);
+  // All at once: whoever is told of a change must not see the verses in place and still asked for.
+  session.set({
+    project: { ...project, words: verses?.length ? [...words.slice(0, since.words), ...verses] : words, murottal },
+    ...(verses?.length && { past: [...past.slice(1 - UNDO_STEPS), { track: "original" as const, words }], future: [] }),
+  });
+  save();
+}
+
+/** Puts other verses in the place of all words, after somebody said which surah is recited. */
+export function putVersesAgain(verses: Word[], surah: number | undefined) {
+  const { project } = session.get();
+  if (!project?.murottal || isLocked(project)) return;
+  change({ murottal: { ...project.murottal, surah } });
+  setTrackWords("original", verses);
+}
+
+/** Puts other words, or none, in the place of words[from..to) of the original. */
+export const replaceOriginal = (from: number, to: number, next: Word[]) => replaceWords(from, to, next, "original");
 
 // Translation tracks
 
@@ -648,11 +717,15 @@ export async function startTranslation(options: StartTranslationOptions): Promis
 
 export const rename = (name: string) => change({ name });
 
+/** Talks and recitations have their own subtitles, each like those of the last one. */
+const saveAppearance = ({ murottal, cues, style }: Project, part: Partial<Appearance>) =>
+  saveSettings(murottal ? { murottal: { cues, style, ...part } } : part);
+
 export function setCueOptions(part: Partial<CueOptions>) {
   const { project } = session.get();
   if (!project) return;
   const cues = { ...project.cues, ...part };
-  saveSettings({ cues });
+  saveAppearance(project, { cues });
   change({ cues });
 }
 
@@ -660,7 +733,7 @@ export function setStyle(part: Partial<SubtitleStyle>) {
   const { project } = session.get();
   if (!project) return;
   const style = { ...project.style, ...part };
-  saveSettings({ style });
+  saveAppearance(project, { style });
   change({ style });
 }
 

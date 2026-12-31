@@ -88,13 +88,13 @@ export function findRecitation(words: Word[], peaks: Uint8Array): Recitation {
   const [early, held, verses]: Stretch[][] = [[], [], []];
   /** A reference is only read, not said. */
   const spoken = words.flatMap((w, i) => (isReference(w) ? [] : [i]));
-  const starts = spoken.map((i, k) => (words[i].lang === "ar" ? voiceStart(peaks, words[i], words[spoken[k - 1]]?.end ?? 0) : words[i].start));
+  const starts = spoken.map((i, k) => (words[i].lang === "ar" && words[i].timed !== "hand" ? voiceStart(peaks, words[i], words[spoken[k - 1]]?.end ?? 0) : words[i].start));
   spoken.forEach((i, k) => {
     const w = words[i];
     if (w.lang !== "ar") return;
     const [start, next] = [starts[k], spoken[k + 1] ?? words.length];
     if (start < w.start) early.push({ start, end: w.start });
-    const end = voiceEnd(peaks, w, Math.min(starts[k + 1] ?? Infinity, w.end + LONGEST));
+    const end = w.timed === "hand" ? w.end : voiceEnd(peaks, w, Math.min(starts[k + 1] ?? Infinity, w.end + LONGEST));
     if (end > w.end) held.push({ start: w.end, end });
     if (!w.quran) return;
     const over = Math.max(end, words[next - 1].end);

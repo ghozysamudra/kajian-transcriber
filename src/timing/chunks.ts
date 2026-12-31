@@ -63,7 +63,7 @@ export function nextChunk(words: Word[]): Chunk | null {
     const [from, to] = word.timed
       ? [word.start - NEAR, word.end + NEAR]
       : [(words[places[i - 2]]?.start ?? start) - SOONER, (words[places[i + 1]]?.end ?? end) + LATER];
-    return { text: word.text, from: from - start, to: to - start, about: word.start - start };
+    return { text: word.text, from: from - start, to: to - start, ...(!word.guessed && { about: word.start - start }) };
   });
   return { places, wanted, said, start, end };
 }
@@ -80,7 +80,8 @@ export function timedBy(words: Word[], { places, wanted, start }: Chunk, heard: 
   }
   places.forEach((place, i) => {
     if (!wanted.has(place)) return;
-    const found = { ...words[place], start: start + heard[i].start, end: start + heard[i].end, timed: true };
+    const { guessed: _, ...word } = words[place];
+    const found = { ...word, start: start + heard[i].start, end: start + heard[i].end, timed: true };
     // Unless the next word follows at once, it ends with the voice instead of its echo.
     const next = heard[i + 1] ? start + heard[i + 1].start : Infinity;
     const end = until(found);

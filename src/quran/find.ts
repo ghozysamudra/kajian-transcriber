@@ -416,7 +416,9 @@ function inPlace(corpus: Corpus, words: Word[]): Known[] {
     if (i > 0 && quran === words[i - 1].quran) known[known.length - 1].to = i + 1;
     else {
       const [surah, ayah] = quran.split(":").map(Number);
-      known.push({ from: i, to: i + 1, first: corpus.surah.findIndex((s, k) => s === surah && corpus.ayah[k] === ayah) });
+      // The basmalah in front of a surah has the number 0.
+      const verse = Math.max(1, ayah);
+      known.push({ from: i, to: i + 1, first: corpus.surah.findIndex((s, k) => s === surah && corpus.ayah[k] === verse) });
     }
   });
   return known;

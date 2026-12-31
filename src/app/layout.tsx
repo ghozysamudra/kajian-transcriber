@@ -4,7 +4,7 @@ import type { Frame, Placed, PlacedLine } from "../export/ass.ts";
 import { type Cue, cueLines, type Shown } from "../pipeline/cues.ts";
 import { isArabic, isReference } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
-import { arabicFont, latinFont, nearestWeight } from "../style/fonts.ts";
+import { arabicFont, latinFont, nearestWeight, writtenIn } from "../style/fonts.ts";
 import { placeOf, type SubtitleStyle } from "../style/style.ts";
 import { Subtitle } from "./Subtitle.tsx";
 
@@ -116,6 +116,7 @@ export async function layOut(
       return ascent;
     });
     const [latinAscent, arabicAscent] = ascents;
+    const font = arabicFont(style.arabicFont);
 
     const em = (style.size / 100) * Math.min(frame.width, frame.height);
     const origin = host.getBoundingClientRect();
@@ -158,7 +159,7 @@ export async function layOut(
             if (!line) lines.push((line = { left: Infinity, right: -Infinity, baseline, rtl: (part as HTMLElement).dir === "rtl", words: [] }));
             line.left = Math.min(line.left, ...rects.map((r) => r.left - origin.left));
             line.right = Math.max(line.right, ...rects.map((r) => r.right - origin.left));
-            line.words.push({ index, at, text, arabic, ...(below && { below }), rect: { x: main.left - origin.left, y: main.top - origin.top, width: main.width, height: main.height } });
+            line.words.push({ index, at, text: arabic ? writtenIn(font, text) : text, arabic, ...(below && { below }), rect: { x: main.left - origin.left, y: main.top - origin.top, width: main.width, height: main.height } });
           }
         }
         for (const line of lines) line.words.sort((a, bWord) => a.rect.x - bWord.rect.x);

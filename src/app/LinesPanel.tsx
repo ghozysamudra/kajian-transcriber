@@ -14,9 +14,26 @@ const seconds = { style: "unit", unit: "second", unitDisplay: "narrow", minimumF
 /** How much text a subtitle holds, and where the next one starts. */
 export function LinesPanel() {
   const options = useCueOptions();
-  const byWords = options.limit === "words";
   const words = useWords();
   const verses = useMemo(() => words.some((w) => w.quran), [words]);
+  const recited = useSession((s) => s.project?.murottal !== undefined);
+  const m = useT();
+  return (
+    <>
+      {recited && <AyahSection options={options} />}
+      {!(recited && options.ayahs) && <WordSections options={options} verses={verses} />}
+      {verses && !recited && <AyahSection options={options} />}
+      <Section title={m.timeOnScreen}>
+        <Slider label={m.atLeast} min={0.3} max={3} step={0.1} value={options.minDuration} format={seconds} locale={m.langTag} getAriaLabel={() => m.atLeastAria} onValueChange={(minDuration) => setCueOptions({ minDuration })} />
+      </Section>
+      <Result />
+    </>
+  );
+}
+
+/** What subtitles of ordinary words hold, which a recitation with a subtitle for every verse has next to none of. */
+function WordSections({ options, verses }: { options: CueOptions; verses: boolean }) {
+  const byWords = options.limit === "words";
   const m = useT();
   return (
     <>
@@ -51,14 +68,9 @@ export function LinesPanel() {
       <Section title={m.newSubtitle}>
         <Toggle label={m.afterEverySentence} checked={options.sentences} onChange={(sentences) => setCueOptions({ sentences })} />
         <Toggle label={m.forArabicPhrases} checked={options.arabic} onChange={(arabic) => setCueOptions({ arabic })} />
-        <Slider label={m.afterPauseOf} min={0.2} max={3} step={0.1} value={options.pause} format={seconds} getAriaLabel={() => m.afterPauseAria} onValueChange={(pause) => setCueOptions({ pause })} />
+        <Slider label={m.afterPauseOf} min={0.2} max={3} step={0.1} value={options.pause} format={seconds} locale={m.langTag} getAriaLabel={() => m.afterPauseAria} onValueChange={(pause) => setCueOptions({ pause })} />
         {verses && !options.ayahs && <p className="text-sm text-pretty text-kumo-subtle">{m.pauseInVerse}</p>}
       </Section>
-      {verses && <AyahSection options={options} />}
-      <Section title={m.timeOnScreen}>
-        <Slider label={m.atLeast} min={0.3} max={3} step={0.1} value={options.minDuration} format={seconds} getAriaLabel={() => m.atLeastAria} onValueChange={(minDuration) => setCueOptions({ minDuration })} />
-      </Section>
-      <Result />
     </>
   );
 }
@@ -66,6 +78,7 @@ export function LinesPanel() {
 /** What subtitles of verses hold. */
 function AyahSection({ options }: { options: CueOptions }) {
   const lang = useSession((s) => (s.project ? commentaryOf(s.project).lang : "id"));
+  const recited = useSession((s) => s.project?.murottal !== undefined);
   const meaning = options.meaning === "none" ? "none" : lang;
   const m = useT();
   return (
@@ -73,7 +86,7 @@ function AyahSection({ options }: { options: CueOptions }) {
       <Toggle label={m.onePerAyah} checked={options.ayahs} onChange={(ayahs) => setCueOptions({ ayahs })} />
       {options.ayahs && (
         <>
-          <p className="text-sm text-pretty text-kumo-subtle">{m.ayahLimits}</p>
+          <p className="text-sm text-pretty text-kumo-subtle">{recited ? m.longAyahs : m.ayahLimits}</p>
           <Toggle label={m.ayahNumbers} checked={options.numbers} onChange={(numbers) => setCueOptions({ numbers })} />
           <Toggle label={m.ayahReferences} checked={options.references} onChange={(references) => setCueOptions({ references })} />
           <Row label={m.ayahMeaning}>

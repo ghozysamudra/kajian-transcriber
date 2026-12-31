@@ -2,6 +2,7 @@ import { Button, Dialog, Tabs } from "@cloudflare/kumo";
 import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { currentTime, seek, togglePlay } from "../state/playback.ts";
 import { closeProject, redo, stopTranscription, undo, useSession } from "../state/session.ts";
+import { usePlacementToast } from "./AyahList.tsx";
 import { Header } from "./Header.tsx";
 import { useT } from "./i18n.ts";
 import { LinesPanel } from "./LinesPanel.tsx";
@@ -91,6 +92,8 @@ export function Workspace() {
     else setPanes((p) => ({ ...p, ...patch }));
   };
 
+  usePlacementToast();
+  const recited = useSession((s) => s.project?.murottal !== undefined);
   const panels = [
     { value: "lines", label: m.tabLength },
     { value: "look", label: m.tabLook },
@@ -177,7 +180,7 @@ export function Workspace() {
             <Tabs
               size="sm"
               aria-label={m.textAndSettingsLabel}
-              tabs={[{ value: "transcript", label: m.tabTranscript }, { value: "subtitles", label: m.tabSubtitles }, ...panels]}
+              tabs={[{ value: "transcript", label: recited ? m.tabAyahs : m.tabTranscript }, { value: "subtitles", label: m.tabSubtitles }, ...panels]}
               value={open}
               onValueChange={(value) => setOpen(value as TextView | Panel)}
             />

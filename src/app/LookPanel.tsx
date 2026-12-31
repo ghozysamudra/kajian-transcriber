@@ -186,7 +186,8 @@ function PositionGrid({ style }: { style: SubtitleStyle }) {
 }
 
 function Range({ label, onChange, ...props }: { label: string; value: number; min: number; max: number; step: number; onChange: (value: number) => void; format?: Intl.NumberFormatOptions }) {
-  return <Slider size="sm" label={label} getAriaLabel={() => label} onValueChange={onChange} {...props} />;
+  const m = useT();
+  return <Slider size="sm" label={label} locale={m.langTag} getAriaLabel={() => label} onValueChange={onChange} {...props} />;
 }
 
 function FontRow({ fonts, label, value, onChange, arabic }: { fonts: readonly Font[]; label: string; value: string; onChange: (name: string) => void; arabic?: boolean }) {

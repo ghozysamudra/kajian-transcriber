@@ -2,16 +2,19 @@ import { Button, Checkbox, cn, LayerCard, Loader, Tabs } from "@cloudflare/kumo"
 import { FileAudioIcon, FileVideoIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { type DragEvent, useEffect, useState } from "react";
 import { clock } from "../export/plain.ts";
+import { modelsFor } from "../asr/transcribe.ts";
 import { missingBytes } from "../models/models.ts";
 import { LANGS, type Lang } from "../pipeline/types.ts";
-import { deleteProject, listProjects, loadSettings, openProject, saveProject, type Summary } from "../state/library.ts";
+import { deleteProject, listProjects, loadSettings, type Mode, openProject, saveProject, saveSettings, type Summary } from "../state/library.ts";
 import { isUnfinished, openSaved, startTranscription } from "../state/session.ts";
 import { useT } from "./i18n.ts";
 import { IconButton, megabytes, Row, showError, toasts } from "./parts.tsx";
 import { chooseFile, droppedFile, problemWith } from "./pick.ts";
 import { SiteFooter, SiteHeader } from "./site.tsx";
+import { SurahPicker } from "./SurahPicker.tsx";
 
 export function Start() {
+  const [mode, setMode] = useState<Mode>(() => loadSettings().mode);
   const m = useT();
   return (
     <div className="min-h-dvh">
@@ -19,10 +22,16 @@ export function Start() {
       <main className="mx-auto flex max-w-152 flex-col gap-10 px-4 pt-[clamp(1.5rem,8vh,5rem)] pb-16">
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-balance">{m.startTitle}</h1>
-            <p className="text-lg text-pretty text-kumo-subtle">{m.startLead}</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-balance">{mode === "murottal" ? m.murottalTitle : m.startTitle}</h1>
+            <p className="text-lg text-pretty text-kumo-subtle">{mode === "murottal" ? m.murottalLead : m.startLead}</p>
           </div>
-          <NewTranscript />
+          <NewTranscript
+            mode={mode}
+            onMode={(mode) => {
+              setMode(mode);
+              saveSettings({ mode });
+            }}
+          />
         </div>
         <Saved />
         <SiteFooter />
@@ -31,12 +40,14 @@ export function Start() {
   );
 }
 
-function NewTranscript() {
+function NewTranscript({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => void }) {
+  const recited = mode === "murottal";
   const [file, setFile] = useState<File | null>(null);
   const [langs, setLangs] = useState<Lang[]>(() => loadSettings().langs);
   const [fast, setFast] = useState<boolean>(() => loadSettings().fast);
+  const [surah, setSurah] = useState<number>();
   const [over, setOver] = useState(false);
-  const missing = useMissingModels(langs);
+  const missing = useMissingModels(recited ? ARABIC : langs, recited);
   const m = useT();
 
   const choose = async (chosen: File | undefined) => {
@@ -65,6 +76,17 @@ function NewTranscript() {
   return (
     <LayerCard>
       <LayerCard.Primary className="flex flex-col gap-5 p-4 sm:p-5">
+        <Tabs
+          aria-label={m.modeAria}
+          className="w-full"
+          listClassName="w-full [&>[role=tab]]:flex-1 [&>[role=tab]]:justify-center"
+          tabs={[
+            { value: "kajian", label: m.modes.kajian },
+            { value: "murottal", label: m.modes.murottal },
+          ]}
+          value={mode}
+          onValueChange={(value) => onMode(value as Mode)}
+        />
         <div
           className={cn("rounded-lg border border-dashed border-kumo-line transition-colors", over && "border-kumo-brand bg-kumo-brand/8", file && "border-solid")}
           onDragOver={(e) => {
@@ -97,17 +119,23 @@ function NewTranscript() {
             </div>
           )}
         </div>
-        <Checkbox.Group
-          legend={m.languagesLegend}
-          orientation="horizontal"
-          className="[&>div]:gap-x-5"
-          value={langs}
-          onValueChange={(value) => setLangs(LANGS.filter((l) => value.includes(l)))}
-        >
-          {LANGS.map((lang) => (
-            <Checkbox.Item key={lang} value={lang} label={m.langs[lang]} />
-          ))}
-        </Checkbox.Group>
+        {recited ? (
+          <Row label={m.surahLabel}>
+            <SurahPicker any className="w-56" label={m.surahLabel} value={surah} onChange={setSurah} />
+          </Row>
+        ) : (
+          <Checkbox.Group
+            legend={m.languagesLegend}
+            orientation="horizontal"
+            className="[&>div]:gap-x-5"
+            value={langs}
+            onValueChange={(value) => setLangs(LANGS.filter((l) => value.includes(l)))}
+          >
+            {LANGS.map((lang) => (
+              <Checkbox.Item key={lang} value={lang} label={m.langs[lang]} />
+            ))}
+          </Checkbox.Group>
+        )}
         <Row label={m.transcribeModeLabel}>
           <Tabs
             size="sm"
@@ -125,7 +153,12 @@ function NewTranscript() {
         <p className="text-sm font-normal text-pretty text-kumo-subtle">
           {missing === null ? "" : missing > 0 ? m.modelsDownloadOnce(megabytes(missing)) : m.modelsReady}
         </p>
-        <Button variant="primary" className="shrink-0" disabled={!file || langs.length === 0} onClick={() => file && void startTranscription(file, langs, fast)}>
+        <Button
+          variant="primary"
+          className="shrink-0"
+          disabled={!file || (!recited && langs.length === 0)}
+          onClick={() => file && void startTranscription(file, { mode, langs, fast, surah })}
+        >
           {m.transcribe}
         </Button>
       </LayerCard.Secondary>
@@ -133,19 +166,21 @@ function NewTranscript() {
   );
 }
 
+const ARABIC: Lang[] = ["ar"];
+
 /** Bytes to download before these languages can be transcribed; null while that is being looked up. */
-function useMissingModels(langs: Lang[]): number | null {
+function useMissingModels(langs: Lang[], recited: boolean): number | null {
   const [missing, setMissing] = useState<number | null>(null);
   useEffect(() => {
     let current = true;
-    missingBytes([...langs, "vad"]).then(
+    missingBytes(modelsFor(langs, recited)).then(
       (n) => current && setMissing(n),
       () => {},
     );
     return () => {
       current = false;
     };
-  }, [langs]);
+  }, [langs, recited]);
   return missing;
 }
 
@@ -188,7 +223,7 @@ function Saved() {
                   {" · "}
                   {isUnfinished(item) ? m.savedTranscribedOf(clock(item.heard), clock(item.duration)) : clock(item.duration)}
                   {" · "}
-                  {m.savedWords(item.words.toLocaleString(m.langTag))}
+                  {item.mode === "murottal" ? m.modes.murottal : m.savedWords(item.words.toLocaleString(m.langTag))}
                 </span>
               </button>
               {opening === item.id ? (

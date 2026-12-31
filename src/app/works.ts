@@ -1,6 +1,7 @@
 import ffmpeg from "../licenses/ffmpeg.txt?raw";
 import fonts from "../licenses/fonts.txt?raw";
 import kumo from "../licenses/kumo.txt?raw";
+import misbah from "../licenses/lpmq-isep-misbah.txt?raw";
 import aligner from "../licenses/mfa-quran-hafs.txt?raw";
 import mediabunny from "../licenses/mediabunny.txt?raw";
 import phosphor from "../licenses/phosphor-icons.txt?raw";
@@ -71,6 +72,16 @@ export const WORKS: Work[] = [
     },
     links: ["https://quranenc.com/en/browse/indonesian_affairs", "https://quranenc.com/en/browse/english_saheeh"],
     text: quranenc,
+  },
+  {
+    name: "LPMQ Isep Misbah",
+    license: "© LPMQ",
+    about: {
+      id: "Font Al-Qur’an dari Lajnah Pentashihan Mushaf Al-Qur’an, Kementerian Agama RI, dari tulisan tangan kaligrafer Isep Misbah. Kementerian menyatakan font ini boleh digunakan secara gratis oleh semua pengembang aplikasi Al-Qur’an dan masyarakat umum. Bentuk hurufnya tidak diubah.",
+      en: "The font of the Qur’an by the Lajnah Pentashihan Mushaf Al-Qur’an of the Indonesian Ministry of Religious Affairs, after the handwriting of the calligrapher Isep Misbah. The Ministry states that all developers of Qur’an applications and the general public can use it free of charge. Its letters are unchanged.",
+    },
+    links: ["https://lajnah.kemenag.go.id/unduhan"],
+    text: misbah,
   },
   {
     name: "wordfreq",

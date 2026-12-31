@@ -51,7 +51,9 @@ export function VerseCard({ verses, at, picked, onStep, onClose }: Props) {
   const { start } = words[verse.from];
   const { end } = words[verse.to - 1];
   const place = (chosen?.start === start && verse.places.find((p) => p.first === chosen.first)) || verse.places[0];
-  const lang = cite ? citationLang(words, locale) : null;
+  /** In a list of verses, each has its reference already. */
+  const recited = useSession((s) => s.project?.murottal !== undefined);
+  const lang = cite && !recited ? citationLang(words, locale) : null;
 
   const decide = (decision: () => void) => {
     const last = verses.length === 1;
@@ -99,7 +101,7 @@ export function VerseCard({ verses, at, picked, onStep, onClose }: Props) {
       </div>
       {verse.places.length > 1 && <p className="text-xs text-pretty text-kumo-subtle">{m.versePlaces(verse.places.length)}</p>}
       <p dir="rtl" className="scroll-area max-h-28 text-lg leading-loose sm:max-h-40">
-        <span lang="ar" className="arabic leading-[inherit]">
+        <span lang="ar" className="arabic quran leading-[inherit]">
           {place.words.map((w) => w.text).join(" ")}
         </span>
         {lang && <span className="text-sm whitespace-nowrap text-kumo-subtle"> {citation(place, lang)}</span>}
@@ -116,15 +118,17 @@ export function VerseCard({ verses, at, picked, onStep, onClose }: Props) {
           }}
         />
         <div className="flex-1">
-          <Switch
-            size="sm"
-            label={m.citeVerse}
-            checked={cite}
-            onCheckedChange={(on) => {
-              setCite(on);
-              saveSettings({ cite: on });
-            }}
-          />
+          {!recited && (
+            <Switch
+              size="sm"
+              label={m.citeVerse}
+              checked={cite}
+              onCheckedChange={(on) => {
+                setCite(on);
+                saveSettings({ cite: on });
+              }}
+            />
+          )}
         </div>
         {!picked && (
           <Button size="sm" onClick={() => decide(() => leaveAsHeard(start, end))}>

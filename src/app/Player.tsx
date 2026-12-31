@@ -1,4 +1,4 @@
-import { Button, Loader, Select } from "@cloudflare/kumo";
+import { Button, cn, Loader, Select } from "@cloudflare/kumo";
 import {
   ArrowClockwiseIcon,
   ArrowCounterClockwiseIcon,
@@ -46,8 +46,8 @@ export function Stage() {
           {(failed || silent) && !unusable ? <OwnSound /> : null}
           <Timing />
         </div>
-        {!source && <ChooseAgain />}
         <Overlay style={style} />
+        {!source && <ChooseAgain below={style.y < 50} />}
       </div>
     </div>
   );
@@ -102,10 +102,15 @@ function Timing() {
 }
 
 /** A saved transcript is there, its recording is not: the app keeps no copies of recordings. */
-function ChooseAgain() {
+function ChooseAgain({ below }: { /** The subtitle is above it. */ below: boolean }) {
   const m = useT();
   return (
-    <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 p-6 text-center text-sm text-white/80">
+    <div
+      className={cn(
+        "pointer-events-none absolute inset-0 grid justify-center justify-items-center gap-3 p-6 text-center text-sm text-white/80 *:pointer-events-auto",
+        below ? "content-end" : "content-start",
+      )}
+    >
       <Relink note={m.chooseAgainNote} className="max-w-72 text-pretty" />
     </div>
   );

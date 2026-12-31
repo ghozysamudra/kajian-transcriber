@@ -6,6 +6,7 @@
 @theme {
   --font-sans: "Inter Variable", system-ui, sans-serif;
   --font-arabic: "Noto Naskh Arabic Variable", "Noto Naskh Arabic", serif;
+  --font-quran: "LPMQ Isep Misbah", "Noto Naskh Arabic Variable", serif;
 
   /* The three languages, on the timeline and wherever they are named. */
   --color-lang-id: light-dark(#8c8c8c, #8f8f8f);
@@ -75,6 +76,12 @@
   font-size: 1.22em;
   /* Lines with and without it are the same distance apart. */
   line-height: 1;
+}
+
+/* Verses of the Qur'an in it, in the script of a Mushaf. */
+@utility quran {
+  font-family: var(--font-quran);
+  font-size: 1.1em;
 }
 
 /* Long lists: only what is on screen is laid out. */
@@ -164,7 +171,7 @@
 }
 /* The vowel signs of a verse need room, */
 .subtitle > .verse [lang="ar"] {
-  line-height: 1.45;
+  line-height: var(--verse-line, 1.45);
 }
 /* and so does the box around the word being recited, which the translation would hide. */
 .subtitle > .verse:has(+ .below) {

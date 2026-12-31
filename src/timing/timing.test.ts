@@ -121,7 +121,7 @@ describe("the words that are timed together", () => {
       sizes.push(chunk.wanted.size);
       expect(chunk.end - chunk.start).toBeLessThan(75);
       const { start } = chunk;
-      const by = timedBy(words, chunk, chunk.said.map(({ about }) => ({ start: about - 0.3, end: about + 0.2 })), (w) => w.end);
+      const by = timedBy(words, chunk, chunk.said.map(({ about = 0 }) => ({ start: about - 0.3, end: about + 0.2 })), (w) => w.end);
       expect(start).toBeGreaterThanOrEqual(0);
       words = words.map((w) => by.get(w) ?? w);
     }

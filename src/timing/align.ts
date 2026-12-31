@@ -10,8 +10,8 @@ export interface Said {
   /** It is said somewhere between these two times (s). */
   from: number;
   to: number;
-  /** When it was recognized (s). */
-  about: number;
+  /** When it was recognized (s), if it was. */
+  about?: number;
 }
 
 export interface Heard {
@@ -32,8 +32,8 @@ const EVERY = 3;
 const LATE = 1;
 const EARLY = 0.25;
 const USUAL = 0.8;
-/** Ways that have fallen this far behind the best one are given up. */
-const BEAM = 250;
+/** Ways that have fallen this far behind the best one are given up. In an echo, the right one can be far behind for a while. */
+const BEAM = 600;
 
 const [SILENCE, SOMETHING] = [-1, -2];
 
@@ -145,7 +145,10 @@ export function align(model: Model, features: Float32Array, words: Said[]): Hear
   for (let i = count - 2; i >= 0; i--) from[i] = Math.min(from[i], from[i + 1]);
   const lowest = Int32Array.from(nodeOf, ({ way, word }) => (way < 0 ? from[word - 1] ?? 0 : from[word]));
   const highest = Int32Array.from(nodeOf, ({ way, word }) => (way < 0 ? to[word] ?? frames : to[word]));
-  const about = Int32Array.from(nodeOf, ({ isFirst, first, word }, s) => (isFirst && s === first ? Math.round(words[word].about * FRAMES) : -1));
+  const about = Int32Array.from(nodeOf, ({ isFirst, first, word }, s) => {
+    const recognized = words[word]?.about;
+    return isFirst && s === first && recognized !== undefined ? Math.round(recognized * FRAMES) : -1;
+  });
 
   // How well a moment fits a mixture: by the best of its Gaussians
   const { starts, peaks, means, slopes } = model;

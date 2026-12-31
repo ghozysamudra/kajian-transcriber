@@ -31,6 +31,10 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
   langsung, tanpa konversi. AVI, WMV, dan FLV tidak dapat dibaca di browser.
 - **Mentranskripsi ketiga bahasa.** Teks muncul selagi proses berjalan. Transkripsi bisa dihentikan dan dilanjutkan
   nanti.
+- **Punya mode sendiri untuk murottal.** Untuk rekaman yang seluruhnya bacaan Al-Qur'an, pilih Murottal sebelum memilih
+  file. Ayatnya dikenali dan dipasang selagi transkripsi berjalan, lalu ditampilkan satu per satu: ubah surah, nomor ayat,
+  atau waktunya, tambahkan ayat yang tidak terdengar, dan urungkan semuanya. Hanya model bahasa Arab yang diunduh (40 MB,
+  bukan 98 MB).
 - **Memperbaiki teks.** Klik sebuah kata untuk mendengarnya. Pilih beberapa kata untuk mengeditnya, atau agar
   didengarkan ulang sebagai bahasa lain. Kata yang kurang diyakini model diberi garis bawah titik-titik. Cari dan ganti
   berlaku untuk seluruh transkrip, dan semuanya bisa diurungkan.
@@ -42,8 +46,8 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
 - **Menampilkan ayat seperti dalam mushaf.** Setiap ayat mendapat satu subtitle dengan nomornya, terjemahan Indonesia atau
   Inggris, dan rujukannya; masing-masing bisa dimatikan. Waktu setiap katanya dicari langsung dalam suara bacaan, sehingga
   subtitle muncul begitu suara qari terdengar, tidak terpotong jeda napas, dan tampil sampai suaranya berhenti.
-- **Melihat pratinjau dan mengatur gayanya** langsung di atas video: font untuk huruf Latin dan Arab, ukuran, warna, garis
-  tepi, bayangan, kotak, dan penanda pada kata yang sedang diucapkan. Seret subtitle untuk memindahkannya.
+- **Melihat pratinjau dan mengatur gayanya** langsung di atas video: font untuk huruf Latin dan Arab (bawaan untuk Arab: LPMQ Isep
+  Misbah, font Al-Qur'an dari Kementerian Agama RI), ukuran, warna, garis tepi, bayangan, kotak, dan penanda pada kata yang sedang diucapkan. Seret subtitle untuk memindahkannya.
 - **Menerjemahkan dengan kunci API Gemini sendiri (BYOK).** Terjemahkan transkrip Arab, Indonesia, atau Inggris ke bahasa
   lain memakai kunci Google AI Studio gratis, lengkap dengan panduan langkah demi langkah di dalam aplikasi. Hasil
   terjemahan disimpan sebagai jalur terpisah yang dapat diedit, dipratinjau, dan diekspor ke semua format.
@@ -93,13 +97,17 @@ Karena itu ketiganya mendengarkan seluruh rekaman, lalu [`src/pipeline`](src/pip
   sepanjang 6 sampai 9 kata, 77% kutipan 4 sampai 5 kata, dan 26% kutipan 3 kata. Batas kutipan kadang meleset satu atau
   dua kata, dan hadis yang kalimatnya mirip ayat bisa ikut diusulkan. Karena itu setiap usulan perlu Anda periksa. Teksnya
   mengikuti riwayat Hafs dari Ashim.
+- **Murottal.** Dalam 20 bacaan dari delapan qari, semua ayat dikenali secara berurutan. Dalam 100 detik pertama setiap
+  bacaan, separuh dari 186 ayat dimulai paling banyak 0,12 detik dari waktu yang dipublikasikan, dan sembilan dari sepuluh
+  paling banyak 0,4 detik. Ayat yang diulang tidak ditampilkan dua kali. Bacaan yang bising, dibaca beberapa orang, atau
+  memakai riwayat selain Hafs hampir belum atau belum diuji, jadi periksa ayatnya sebelum diterbitkan.
 - **Waktu ayat.** Dalam enam bacaan murattal dengan waktu kata yang sudah dipublikasikan, separuh dari 532 kata meleset
   paling banyak 0,03 detik, dan sembilan dari sepuluh paling banyak 0,13 detik, setelah dikurangi selisih tetap waktu
   terbitan setiap qari (0,02 sampai 0,2 detik). Dengan gema buatan yang kuat, sekitar tiga perempat kata berada dalam
-  0,2 detik. Bacaan yang sangat lambat dan bergema bisa meleset lebih dari satu detik. Modelnya dibuat untuk riwayat Hafs;
+  0,2 detik. Bacaan yang sangat lambat dan bergema masih bisa meleset lebih dari satu detik. Modelnya dibuat untuk riwayat Hafs;
   riwayat Ad-Duri baru dicoba pada dua potongan bacaan. Dua menit bacaan memerlukan sekitar lima detik di server 4 inti.
   Ini hanya bekerja jika filenya terbuka dan ayatnya sudah dipasang.
-- **Harakat.** Teks Arab ditulis tanpa harakat, kecuali ayat yang diganti dengan teks Al-Qur'an.
+- **Harakat.** Teks Arab ditulis tanpa harakat, kecuali ayat, yang memakai teks Al-Qur'an.
 
 ## Memasang di server
 
@@ -123,7 +131,7 @@ tidak pernah dikirim ke mana pun.
 | `src/state`                          | Transkrip yang terbuka, urungkan, pemutaran, transkrip tersimpan          |
 | `src/pipeline`                       | Penggabungan bahasa, subtitle, pencarian                                  |
 | `src/asr`, `src/media`, `src/models` | Worker pengenal suara, pembacaan file, pengunduhan model                  |
-| `src/quran`                          | Teks Al-Qur'an, terjemahannya, dan pencarian kutipannya dalam transkrip   |
+| `src/quran`                          | Teks Al-Qur'an, terjemahannya, pencarian kutipan, pengenalan murottal     |
 | `src/timing`                         | Pencarian waktu setiap kata ayat dalam suara bacaannya                    |
 | `src/translate`                      | Segmentasi kalimat, klien REST Gemini (BYOK), dan konfigurasi terjemahan  |
 | `src/style`, `src/export`            | Gaya dan font subtitle, format file                                       |
@@ -149,5 +157,8 @@ TinyASR berada di bawah Apache License 2.0, begitu juga
 [Tanzil Project](https://tanzil.net), berada di bawah CC BY 3.0, dan tidak boleh diubah. Kedua terjemahannya, dari
 Kementerian Agama RI dan Saheeh International, berasal dari [QuranEnc.com](https://quranenc.com). Isinya juga tidak boleh
 diubah, dan versinya perlu mengikuti versi terbaru: ganti file CSV-nya, lalu sesuaikan nomor versi di
-`src/quran/meaning.ts`, `src/app/works.ts`, dan `src/licenses/quranenc.txt`. Semua karya lain
+`src/quran/meaning.ts`, `src/app/works.ts`, dan `src/licenses/quranenc.txt`. Font LPMQ Isep Misbah di
+`src/fonts` dibuat oleh Lajnah Pentashihan Mushaf Al-Qur'an dari kementerian yang sama, yang menyatakan bahwa pengembang
+aplikasi Al-Qur'an dan masyarakat umum boleh memakainya secara gratis; font ini tidak disertai teks lisensi
+([rincian](src/licenses/lpmq-isep-misbah.txt)). Semua karya lain
 yang dimuat aplikasi ini tercantum di [`src/app/works.ts`](src/app/works.ts) dan ditampilkan di [halaman lisensi](https://srt.syameela.id/licenses).

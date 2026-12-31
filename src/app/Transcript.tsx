@@ -17,6 +17,8 @@ import { directionOf, follow, type Found, foundIn, sameFound, sameWords, Words }
 export interface Editing {
   from: number;
   selected?: [number, number];
+  /** What is no verse is to become one. */
+  verse?: boolean;
 }
 
 interface ListProps {

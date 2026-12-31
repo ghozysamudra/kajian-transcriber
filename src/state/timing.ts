@@ -4,7 +4,8 @@ import type { Heard } from "../timing/align.ts";
 import { type Chunk, nextChunk, timedBy, untimed } from "../timing/chunks.ts";
 import type { TimingReply, TimingRequest } from "../timing/timing.worker.ts";
 import type { Project } from "./library.ts";
-import { currentFile, session, setTimes, soundBetween } from "./session.ts";
+import { versesPlaced } from "./murottal.ts";
+import { currentFile, dropRepeats, isLocked, session, setTimes, soundBetween } from "./session.ts";
 import { createStore, useStore } from "./store.ts";
 
 // Verses that were put in place have the times at which their words were recognized, which is late. As their text is
@@ -61,7 +62,7 @@ async function run(id: string) {
   let total = 0;
   for (;;) {
     const { project, source } = session.get();
-    if (project?.id !== id) return;
+    if (project?.id !== id || isLocked(project)) return;
     const { words, peaks } = project;
     settled = { words, source };
     if (words.some((w) => known.has(w))) {
@@ -69,7 +70,7 @@ async function run(id: string) {
       continue;
     }
     const chunk = nextChunk(words);
-    if (!chunk) return;
+    if (!chunk) return dropRepeats();
     const left = untimed(words);
     total = Math.max(total, left);
     if (performance.now() - begin > LONG) timing.set({ progress: 1 - left / total });
@@ -82,6 +83,8 @@ async function run(id: string) {
   }
 }
 
+const isDone = (words: Word[]) => !nextChunk(words) && !words.some((w) => w.again);
+
 /** Another file may be played with a transcript, but the times are those of the one it was made from. */
 const isOwnFile = ({ size }: Project) => currentFile()?.size === size;
 
@@ -89,9 +92,10 @@ function onChange() {
   const { project, source } = session.get();
   if (!project && worker) stopWorker();
   if (!project && timing.get().failed) timing.set({ failed: false });
-  if (running || !project || !source || (settled.words === project.words && settled.source === source)) return;
+  // The verses of a recitation have to be in place first.
+  if (running || !project || !source || isLocked(project) || (settled.words === project.words && settled.source === source)) return;
   settled = { words: project.words, source };
-  if (!nextChunk(project.words)) return;
+  if (isDone(project.words)) return;
 
   const mention = setTimeout(() => timing.set({ progress: timing.get().progress ?? 0 }), LONG);
   running = Promise.resolve()
@@ -103,6 +107,7 @@ function onChange() {
       if (session.get().project?.id === project.id) {
         console.warn("The verses keep the times at which they were recognized.", error);
         timing.set({ failed: error instanceof ModelError });
+        dropRepeats();
       }
       stopWorker();
     })
@@ -118,6 +123,7 @@ onChange();
 
 /** Waits until the verses have their times, or cannot get them. */
 export async function versesTimed(): Promise<void> {
+  await versesPlaced();
   settled = {};
   timing.set({ failed: false });
   onChange();

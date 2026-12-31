@@ -1,0 +1,18 @@
+LPMQ Isep Misbah, version 1.00 (15 April 2018)
+
+Copyright (c) 2018, Lajnah Pentashihan Mushaf Al-Qur'an <lajnah@kemenag.go.id>.
+
+The font of the Qur'an of the Indonesian Ministry of Religious Affairs (Kementerian Agama RI), after the handwriting of
+the calligrapher Isep Misbah. Designer of the font: M Zamroni Ahbab.
+
+It is offered for download by the Lajnah Pentashihan Mushaf Al-Qur'an at https://lajnah.kemenag.go.id/unduhan.
+No licence text comes with it. When the Ministry presented it in April 2018, it said (reported at
+https://islamic-center.or.id/kemenag-luncurkan-font-alquran-khas-indonesia):
+
+    "Font ini dapat digunakan semua pengembang aplikasi Alquran secara gratis. [...] Masyarakat umum juga dapat
+    memanfaatkan font ini."
+
+    (All developers of Qur'an applications can use this font free of charge. The general public can make use of it too.)
+
+The letters are unchanged; the file was only compressed to the WOFF2 format. Where the font leaves a character blank,
+such as the Arabic comma and question mark, the app shows that of Noto Naskh Arabic.

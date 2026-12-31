@@ -30,6 +30,10 @@ already in this repository, in `public/quran`.
 - **Opens audio and video.** MP3, M4A, WAV, FLAC, OGG, Opus, MP4, MOV, MKV, WebM, MTS. The sound of a video is read
   directly, without converting it. AVI, WMV and FLV cannot be read in a browser.
 - **Transcribes all three languages.** Text appears while it works. A transcription can be stopped and continued later.
+- **Has a mode of its own for murottal.** For a recording that is a recitation from start to end, choose Murottal before
+  the file. The verses are recognized and put in place while the transcription runs, and listed one by one: change the
+  surah, the number of a verse or its times, add one that was not heard, and undo all of it. Only the Arabic model is
+  downloaded (40 MB instead of 98 MB).
 - **Lets you correct the text.** Click a word to hear it. Select words to edit them, or to have them heard again as
   another language. Words the models were unsure of are underlined with dots. Find and replace covers the whole
   transcript, and everything can be undone.
@@ -41,7 +45,8 @@ already in this repository, in `public/quran`.
 - **Shows verses as a mushaf does.** Every verse has one subtitle with its number, an Indonesian or English translation
   and its reference; each can be turned off. The time of each word is found in the sound of the recitation itself, so the
   subtitle appears as soon as the reciter's voice is heard, is not cut up by breaths, and stays until the voice ends.
-- **Previews and styles them** on the video itself: fonts for Latin and Arabic letters, size, colors, outline, shadow,
+- **Previews and styles them** on the video itself: fonts for Latin and Arabic letters (Arabic starts out in LPMQ Isep
+  Misbah, the font of the Indonesian Ministry of Religious Affairs for the Quran), size, colors, outline, shadow,
   box, and a mark on the word being spoken. Drag the subtitle to place it.
 - **Translates with your own Gemini API key (BYOK).** Translate Arabic, Indonesian or English transcripts into any of
   the three languages using a free Google AI Studio key, with an in-app step-by-step guide to create one. Translations
@@ -89,13 +94,17 @@ recording, and [`src/pipeline`](src/pipeline) decides what to believe:
   97 % of quotations of 6 to 9 words, 77 % of those of 4 to 5 words and 26 % of those of 3 words. The ends of a quotation
   are sometimes off by a word or two, and hadith worded like a verse can be suggested too. So check every suggestion. The
   text follows the reading of Hafs from Asim.
+- **Murottal.** In 20 recitations by eight reciters, every verse was recognized in order. In the first 100 seconds of each,
+  half of 186 verses started within 0.12 seconds of the published times, nine out of ten within 0.4 seconds. Verses that
+  are recited again are not shown twice. Recitations with much noise, several people, or a reading other than that of Hafs
+  were hardly tested or not at all, so check the verses before publishing.
 - **Times of verses.** In six measured recitations with published word times, half of 532 words were off by at most 0.03
   seconds, and nine out of ten by at most 0.13 seconds, after taking off the constant shift in the published times of each
   reciter (0.02 to 0.2 seconds). With strong artificial echo, about three quarters of the words were within 0.2 seconds.
-  Very slow recitation with echo can be off by more than a second. The model was made for the reading of Hafs; that of
+  Very slow recitation with echo can still be off by more than a second. The model was made for the reading of Hafs; that of
   Ad-Duri was only tried on two short pieces. Two minutes of recitation take about five seconds on a 4-core server. It
   only works while the file is open and the verse has been placed.
-- **Harakat.** Arabic is written without vowel signs, except verses replaced with the text of the Quran.
+- **Harakat.** Arabic is written without vowel signs, except verses, which have the text of the Quran.
 
 ## Put it on a server
 
@@ -118,7 +127,7 @@ with your own API key, Google's Gemini API (`generativelanguage.googleapis.com`)
 | `src/state`                                                  | The open transcript, undo, playback, saved transcripts                |
 | `src/pipeline`                                               | Combining languages, subtitles, search                                |
 | `src/asr`, `src/media`, `src/models`                         | Speech workers, reading files, downloading models                     |
-| `src/quran`                                                  | The Quran, its translations, and finding quotations in a transcript   |
+| `src/quran`                                                  | The Quran, its translations, finding quotations, following recitation |
 | `src/timing`                                                 | Finding the time of every word of a verse in its recitation           |
 | `src/translate`                                              | Sentence segmentation, Gemini BYOK REST client, translation config    |
 | `src/style`, `src/export`                                    | Subtitle styles and fonts, file formats                               |
@@ -144,5 +153,8 @@ verses is made. The word lists in `src/pipeline` come from
 [Tanzil Project](https://tanzil.net), is under CC BY 3.0 and must not be changed. Its two translations, by the
 Indonesian Ministry of Religious Affairs and Saheeh International, come from [QuranEnc.com](https://quranenc.com). They
 must not be changed either, and have to follow the latest version: replace the CSV file, then the version in
-`src/quran/meaning.ts`, `src/app/works.ts` and `src/licenses/quranenc.txt`. Everything else the app
+`src/quran/meaning.ts`, `src/app/works.ts` and `src/licenses/quranenc.txt`. The font LPMQ Isep Misbah
+in `src/fonts` is by the Lajnah Pentashihan Mushaf Al-Qur'an of the same ministry, which states that developers of Quran
+apps and the general public can use it free of charge; it comes without a license text
+([details](src/licenses/lpmq-isep-misbah.txt)). Everything else the app
 contains is listed in [`src/app/works.ts`](src/app/works.ts) and shown on the [licenses page](https://srt.syameela.id/licenses).

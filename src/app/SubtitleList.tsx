@@ -7,7 +7,7 @@ import { isReference } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { useSubtitles } from "../state/cues.ts";
 import { seek } from "../state/playback.ts";
-import { editText, joinSubtitles } from "../state/session.ts";
+import { editText, isLocked, joinSubtitles, useSession } from "../state/session.ts";
 import { Editor } from "./Editor.tsx";
 import { useT } from "./i18n.ts";
 import type { Editing } from "./Transcript.tsx";
@@ -17,6 +17,7 @@ import { directionOf, follow, type Found, foundIn, sameFound, sameWords, Words }
 export function SubtitleList({ found, editing, onEdit }: { found: Found | null; editing: Editing | null; onEdit: (editing: Editing | null) => void }) {
   // More than a thousand rows change when a limit does; the sliders and the preview go first.
   const { words, cues } = useDeferredValue(useSubtitles());
+  const locked = useSession((s) => isLocked(s.project));
   return cues.map((cue, i) => (
     <Row
       key={i}
@@ -28,6 +29,7 @@ export function SubtitleList({ found, editing, onEdit }: { found: Found | null; 
       found={foundIn(found, cue.from, cue.to)}
       editing={editing && editing.from >= cue.from && editing.from < cue.to ? editing : null}
       onEdit={onEdit}
+      locked={locked}
     />
   ));
 }
@@ -45,10 +47,12 @@ interface RowProps {
   found?: Found;
   editing: Editing | null;
   onEdit: (editing: Editing | null) => void;
+  /** It can't be edited yet. */
+  locked: boolean;
 }
 
 const Row = memo(
-  function Row({ number, cue, next, speed, words, found, editing, onEdit }: RowProps) {
+  function Row({ number, cue, next, speed, words, found, editing, onEdit, locked }: RowProps) {
     const line2 = cue.line2 === undefined ? undefined : cue.line2 - cue.from;
     // The subtitle of a verse has a reference of its own, not that of the transcript.
     const shown = cue.verse && isReference(words[words.length - 1]) ? words.slice(0, -1) : words;
@@ -120,7 +124,7 @@ const Row = memo(
                 }
               />
             )}
-            {near && (
+            {near && !locked && (
               <div className="absolute end-3 flex rounded-md bg-kumo-tint opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:group-has-data-on:opacity-100">
                 <Tooltip
                   content={m.edit}
@@ -160,6 +164,7 @@ const Row = memo(
     a.next?.to === b.next?.to &&
     a.editing === b.editing &&
     a.onEdit === b.onEdit &&
+    a.locked === b.locked &&
     sameFound(a.found, b.found) &&
     sameWords(a.words, b.words),
 );

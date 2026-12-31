@@ -3,7 +3,7 @@ import { onLocale, t } from "../app/i18n.ts";
 import { isArabic, isReference } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import type { Verse } from "../quran/find.ts";
-import type { FactsRequest, FindRequest, QuranReply, QuranRequest } from "../quran/quran.worker.ts";
+import type { QuranReply, QuranRequest, Request } from "../quran/quran.worker.ts";
 import { commentaryOf } from "./cues.ts";
 import type { Project } from "./library.ts";
 import { facts } from "./facts.ts";
@@ -43,7 +43,7 @@ function stopWorker(error: Error) {
   waiting.clear();
 }
 
-function ask(request: FindRequest | FactsRequest): Promise<QuranReply> {
+export function ask(request: Request): Promise<QuranReply> {
   if (!worker) {
     worker = new Worker(new URL("../quran/quran.worker.ts", import.meta.url), { type: "module", name: "quran" });
     worker.onmessage = ({ data }: MessageEvent<QuranReply>) => {
@@ -115,7 +115,8 @@ function onChange() {
     if (!project) stopWorker(new Error("The transcript was closed."));
   }
   latest = project?.words;
-  if (latest?.length) lookSoon();
+  // In a recitation, the verses take their place by themselves.
+  if (latest?.length && !project?.murottal) lookSoon();
 }
 session.subscribe(onChange);
 onChange();

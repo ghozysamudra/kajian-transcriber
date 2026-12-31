@@ -20,3 +20,22 @@
 @import "@fontsource/scheherazade-new/latin-700.css";
 @import "@fontsource/scheherazade-new/arabic-400.css";
 @import "@fontsource/scheherazade-new/arabic-700.css";
+
+/* The font of the Mushaf of Indonesia. */
+@font-face {
+  font-family: "LPMQ Isep Misbah";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("./fonts/lpmq-isep-misbah.woff2") format("woff2");
+}
+
+/* It is made for the Qur'an: commas, question marks and some more are blank in it, as are letters of other languages missing. */
+@font-face {
+  font-family: "LPMQ Isep Misbah";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("@fontsource-variable/noto-naskh-arabic/files/noto-naskh-arabic-arabic-wght-normal.woff2") format("woff2");
+  unicode-range: U+606-60F, U+61B, U+61E-61F, U+66A-66D, U+671-6D5;
+}

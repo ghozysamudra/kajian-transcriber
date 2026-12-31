@@ -73,6 +73,7 @@ export function SelectionBar({ list, onEdit, onFindVerse }: { list: RefObject<HT
   const [selected, clear] = useSelectedWords(list);
   const playable = useSession((s) => s.source !== null);
   const track = useActiveTrack();
+  const recited = useSession((s) => s.project?.murottal !== undefined);
   const m = useT();
   const bar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -130,7 +131,8 @@ export function SelectionBar({ list, onEdit, onFindVerse }: { list: RefObject<HT
           }}
         />
       )}
-      {track === "original" && (
+      {/* There is no other language in a recitation. */}
+      {track === "original" && !recited && (
         <>
           <span className="ms-1 flex items-center gap-1.5 border-s border-kumo-hairline ps-2 text-xs text-kumo-subtle">
             <EarIcon size={14} aria-hidden />

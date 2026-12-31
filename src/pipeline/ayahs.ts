@@ -8,7 +8,7 @@ import type { Word } from "./types.ts";
 
 /** One time that a verse is recited, or a part of it: words[from..to), without a reference after it. */
 export interface Ayah {
-  /** The surah and the verse, as "2:183". */
+  /** The surah and the verse, as "2:183"; "2:0" is the basmalah in front of the surah. */
   ref: string;
   from: number;
   to: number;
@@ -58,7 +58,7 @@ export function ayahsIn(words: Word[]): Ayah[] {
 }
 
 /** "﴿٢﴾" */
-const numberOf = (ayah: number) => `\uFD3F${[...String(ayah)].map((digit) => String.fromCharCode(0x660 + Number(digit))).join("")}\uFD3E`;
+export const numberOf = (ayah: number) => `\uFD3F${[...String(ayah)].map((digit) => String.fromCharCode(0x660 + Number(digit))).join("")}\uFD3E`;
 
 const lettersIn = (words: Word[], from: number, to: number) => {
   let n = 0;
@@ -119,7 +119,7 @@ export function limitOf(words: Word[], ayah: Ayah, commentary: Commentary): numb
 interface Piece {
   /** What this part means; empty: that is not shown. */
   meaning: string;
-  /** Set on the last part. */
+  /** Set on the last part, except that of a basmalah in front of a surah, which has no number. */
   end?: { surah: number; ayah: number; word: number; /** The verse itself ends there too. */ complete: boolean };
 }
 
@@ -138,7 +138,7 @@ export function withAyahs(words: Word[], cues: Cue[], ayahs: Ayah[], options: Cu
     const parts = meaning ? divideMeaning(meaning, cuts.map((n) => n / said)) : [];
     const [surah, ayah] = ref.split(":").map(Number);
     const end = { surah, ayah, word: to - 1, complete: isWhole || !ending || bare(ending) === bare(words[to - 1].text) };
-    for (let c = first; c <= last; c++) pieces[c].push({ meaning: parts[c - first] ?? "", ...(c === last && { end }) });
+    for (let c = first; c <= last; c++) pieces[c].push({ meaning: parts[c - first] ?? "", ...(c === last && ayah > 0 && { end }) });
     first = last;
   }
   return cues.map((cue, c) => (pieces[c].length ? { ...cue, verse: quoted(pieces[c], options, commentary.lang) } : cue));

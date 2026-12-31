@@ -4,6 +4,7 @@ import { isUnsure, readsRightToLeft, scriptRuns } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { currentTime, onTick, playback, usePlayback } from "../state/playback.ts";
 import { createStore, useStore } from "../state/store.ts";
+import { QURAN_FONT, writtenIn } from "../style/fonts.ts";
 import { useT } from "./i18n.ts";
 
 /** Ranges of words the search found; `current` is the one that is being looked at. */
@@ -32,13 +33,14 @@ export function Words({ words, from, found, numbers }: { words: Word[]; from: nu
             title={isUnsure(w) ? m.unsureWordTitle : undefined}
             className={cn(
               "rounded-xs data-on:bg-kumo-brand/25",
+              w.quran && run.arabic && "quran",
               isUnsure(w) && "underline decoration-kumo-warning decoration-dotted decoration-from-font underline-offset-4",
               mark(i),
             )}
           >
             {w.text}
           </span>
-          {number && ` ${number.text}`}
+          {number && <span className="quran"> {writtenIn(QURAN_FONT, number.text)}</span>}
         </Fragment>
       );
     });

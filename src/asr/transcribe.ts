@@ -1,6 +1,6 @@
 import type { RawWord } from "../engine/wasm.ts";
 import { type MediaInfo, readMedia, Recording } from "../media/read.ts";
-import { downloadModels, missingBytes } from "../models/models.ts";
+import { downloadModels, missingBytes, type ModelName } from "../models/models.ts";
 import { combine } from "../pipeline/combine.ts";
 import type { Lexicon } from "../pipeline/lexicon.ts";
 import { markParagraphs, polish } from "../pipeline/polish.ts";
@@ -18,6 +18,8 @@ export type Progress =
 
 export interface TranscribeOptions {
   langs: readonly Lang[];
+  /** It is a recitation: what times the verses in it is downloaded together with the other models. */
+  recited?: boolean;
   /** Beam width for first-pass ASR decoding (4: highest accuracy, 2: ~25% faster). */
   beam?: number;
   /** To go on with a transcript: what there is of it, and the time it reaches to. */
@@ -35,7 +37,9 @@ export interface TranscribeOptions {
 
 let lexicon: Promise<Lexicon> | undefined;
 
-function loadLexicon(): Promise<Lexicon> {
+/** The words of Indonesian and English, unless there is only Arabic: then nobody asks for them. */
+function loadLexicon(langs: readonly Lang[]): Promise<Lexicon> {
+  if (langs.every((lang) => lang === "ar")) return import("../pipeline/lexicon.ts").then(({ Lexicon }) => new Lexicon("", ""));
   lexicon ??= Promise.all([import("../pipeline/lexicon.ts"), import("../pipeline/words.id.txt?raw"), import("../pipeline/words.en.txt?raw")]).then(
     ([{ Lexicon }, id, en]) => new Lexicon(id.default, en.default),
   );
@@ -64,14 +68,18 @@ function loudness(pcm: Int16Array): Uint8Array<ArrayBuffer> {
 const shift = (words: RawWord[], by: number): HypWord[] =>
   words.map(({ text, start, end, conf }) => ({ text, start: start + by, end: end + by, conf }));
 
+/** What has to be downloaded to transcribe a file. */
+export const modelsFor = (langs: readonly Lang[], recited = false): ModelName[] => [...langs, "vad", ...(recited ? (["aligner"] as const) : [])];
+
 /** Transcribes a file to its end. Resolves with its sound once every word is there. */
 export async function transcribe(file: Blob, options: TranscribeOptions): Promise<Recording> {
-  const { langs, signal, onProgress } = options;
-  const missing = await missingBytes([...langs, "vad"]);
+  const { langs, recited, signal, onProgress } = options;
+  const wanted = modelsFor(langs, recited);
+  const missing = await missingBytes(wanted);
   if (missing > 0) {
     let done = 0;
     onProgress({ phase: "download", done, total: missing });
-    await downloadModels([...langs, "vad"], (n) => onProgress({ phase: "download", done: (done += n), total: missing }), signal);
+    await downloadModels(wanted, (n) => onProgress({ phase: "download", done: (done += n), total: missing }), signal);
   }
   signal.throwIfAborted();
   onProgress({ phase: "start" });
@@ -92,7 +100,7 @@ async function run(
   pool: SpeechPool,
   { langs, beam = 4, after, signal, onProgress, onInfo, onSound, onDecoded, onWords }: TranscribeOptions,
 ): Promise<Recording> {
-  const [words, sharedAssets] = await Promise.all([loadLexicon(), pool.assets]);
+  const [words, sharedAssets] = await Promise.all([loadLexicon(langs), pool.assets]);
   signal.throwIfAborted();
   let recording = new Recording();
   let duration = 0;
@@ -213,7 +221,7 @@ async function run(
 
 /** Hears one part of a recording again, in the language the user says it is. */
 export async function listenAgain(sound: Int16Array<ArrayBuffer>, start: number, lang: Lang): Promise<Word[]> {
-  const [words] = await Promise.all([loadLexicon(), downloadModels([lang, "vad"], () => {})]);
+  const [words] = await Promise.all([loadLexicon([lang]), downloadModels([lang, "vad"], () => {})]);
   const seconds = sound.length / 16_000;
   const [heard] = await runWarm({ lang, order: 0, phrase: seconds < 25, beam: 4, pieces: () => [sound] });
   return polish(

@@ -49,6 +49,15 @@ describe("styled subtitles", () => {
     expect(ass).toContain("\\t(1000,1001,\\1c&H3FD2FF&)\\t(2000,2001,\\1c&HFFFFFF&)}\u202bقل\u202c");
   });
 
+  test("signs that the font of the Qur'an leaves blank are written in another font, and stay in their place", () => {
+    const words = say("نعم، رحمكم الله؟");
+    const ass = toAss(words, whole(words), place(words, [2, 1, 0], true), STYLE_DEFAULTS, frame, "t");
+    // From left to right.
+    expect(texts(ass, /^Arabic$/)).toEqual(["\\h؟ رحمكم الله،نعم"]);
+    expect(ass).toContain("\\fnNoto Naskh Arabic}\u202b؟\u202c");
+    expect(toAss(words, whole(words), place(words, [2, 1, 0], true), { ...STYLE_DEFAULTS, arabicFont: "Amiri" }, frame, "t")).not.toContain("\\fn");
+  });
+
   test("a comma after a Latin phrase stands on its left in a line that reads from right to left", () => {
     const words = say("قال الشيخ ya ikhwan, اتقوا الله");
     const ass = toAss(words, whole(words), place(words, [5, 4, 2, 3, 1, 0], true), STYLE_DEFAULTS, frame, "t");

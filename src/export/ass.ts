@@ -1,6 +1,6 @@
 import type { Cue } from "../pipeline/cues.ts";
 import type { Word } from "../pipeline/types.ts";
-import { arabicFont, type Font, latinFont, nearestWeight } from "../style/fonts.ts";
+import { arabicFont, type Font, latinFont, nearestWeight, SPARE_FONT } from "../style/fonts.ts";
 import { readableOn, type SubtitleStyle } from "../style/style.ts";
 
 // Advanced SubStation Alpha: the one common subtitle format that keeps fonts, colors and positions. Players show it as
@@ -123,6 +123,13 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
 
   const shown = ({ text, arabic }: PlacedWord) => clean(style.uppercase && !arabic ? text.toLocaleUpperCase() : text);
   const rightToLeft = (text: string) => `${RIGHT_TO_LEFT[0]}${text}${RIGHT_TO_LEFT[1]}`;
+  /** Arabic after its tags. What is blank in its font is a piece of its own, in another font. */
+  const { blank } = look.Arabic.font;
+  const arabicText = (tags: string, text: string) =>
+    (blank ? text.split(blank) : [text])
+      .map((piece, i) => piece && `{${tags}${i % 2 ? `\\fn${SPARE_FONT.name}` : ""}}${rightToLeft(piece)}`)
+      .reverse()
+      .join("");
 
   /**
    * A line as ASS text. Renderers lay out the text between two tags on its own and put these pieces next to each other
@@ -155,11 +162,14 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
           // libass puts neighbours that look the same in their own order again, which would turn Arabic words around that are
           // in the order of the picture already. So every other word has another shadow color; no shadow is drawn here.
           return run
-            .map((word, i) => `{${reset}${i % 2 ? "\\4c&H000001&" : ""}${tagsOf(word)}}${word.arabic ? rightToLeft(texts.get(word) as string) : texts.get(word)}`)
+            .map((word, i) => {
+              const own = `${reset}${i % 2 ? "\\4c&H000001&" : ""}${tagsOf(word)}`;
+              return word.arabic ? arabicText(own, texts.get(word) as string) : `{${own}}${texts.get(word)}`;
+            })
             .join(" ");
         }
         const text = read.map((word) => texts.get(word)).join(" ");
-        return `{${reset}}${run[0].arabic ? rightToLeft(text) : text}`;
+        return run[0].arabic ? arabicText(reset, text) : `{${reset}}${text}`;
       })
       .join(" ");
     return start + pieces;

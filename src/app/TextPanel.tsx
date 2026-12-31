@@ -7,7 +7,8 @@ import { useActiveTrack, useWords } from "../state/cues.ts";
 import type { TrackId } from "../state/library.ts";
 import { seek } from "../state/playback.ts";
 import { pickVerses, useVerses } from "../state/quran.ts";
-import { isUnfinished, setActiveTrack, useSession } from "../state/session.ts";
+import { isLocked, isUnfinished, setActiveTrack, useSession } from "../state/session.ts";
+import { AyahList, RecitationStrip } from "./AyahList.tsx";
 import { FindBar } from "./FindBar.tsx";
 import { t, useT } from "./i18n.ts";
 import { IconButton, showError, toasts } from "./parts.tsx";
@@ -35,6 +36,9 @@ export function TextPanel({
   const words = useWords();
   const activeTrack = useActiveTrack();
   const translations = useSession((s) => s.project?.translations);
+  /** The verses of a recitation take the place of its transcript. */
+  const recited = useSession((s) => s.project?.murottal !== undefined) && activeTrack === "original";
+  const locked = useSession((s) => isLocked(s.project));
   const translatedLangs = useMemo(() => LANGS.filter((lang) => Boolean(translations?.[lang])), [translations]);
   const list = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -107,21 +111,21 @@ export function TextPanel({
             size="sm"
             aria-label={m.textRegion}
             tabs={[
-              { value: "transcript", label: m.tabTranscript },
+              { value: "transcript", label: recited ? m.tabAyahs : m.tabTranscript },
               { value: "subtitles", label: m.tabSubtitles },
             ]}
             value={view}
             onValueChange={(value) => onView(value as TextView)}
           />
         ) : null}
-        <span className={cn("flex-1 text-xs text-kumo-subtle", onView && "text-end")}>{words.length > 0 && m.selectWordsHint}</span>
+        <span className={cn("flex-1 text-xs text-kumo-subtle", onView && "text-end")}>{words.length > 0 && !recited && m.selectWordsHint}</span>
         <IconButton
           ref={searchButton}
           size="sm"
           label={m.findAndReplace}
           icon={MagnifyingGlassIcon}
           aria-expanded={query !== null}
-          disabled={words.length === 0}
+          disabled={words.length === 0 || locked}
           onClick={() => {
             setReview(null);
             setQuery(query === null ? "" : null);
@@ -148,6 +152,7 @@ export function TextPanel({
           )}
         </div>
       )}
+      {recited && words.length > 0 && <RecitationStrip list={list} />}
       {verse ? (
         <VerseCard
           verses={verses}
@@ -175,12 +180,16 @@ export function TextPanel({
         {words.length === 0 ? (
           <NoWords />
         ) : shown === "transcript" ? (
-          <Transcript found={marked} editing={editing} onEdit={onEdit} />
+          recited ? (
+            <AyahList found={marked} editing={editing} onEdit={onEdit} />
+          ) : (
+            <Transcript found={marked} editing={editing} onEdit={onEdit} />
+          )
         ) : (
           <SubtitleList found={marked} editing={editing} onEdit={onEdit} />
         )}
       </div>
-      <SelectionBar list={list} onEdit={(from, to) => setEditing({ from, selected: [from, to] })} onFindVerse={(from, to) => void findVerse(from, to)} />
+      {!locked && <SelectionBar list={list} onEdit={(from, to) => setEditing({ from, selected: [from, to] })} onFindVerse={(from, to) => void findVerse(from, to)} />}
       {leftBehind && (
         <Button size="sm" icon={ArrowDownIcon} className="absolute bottom-4 left-1/2 -translate-x-1/2 shadow-lg" onClick={follow}>
           {m.backToPlayback}
