@@ -4,7 +4,7 @@
 
 [![Kajian Transcriber turns kajian into text and subtitles. Indonesian, Arabic and English; nothing is uploaded; correct, find and replace text; subtitle styles; export to video, SRT, VTT, ASS and TXT.](public/og.png)](https://srt.syameela.id/)
 
-**[Open the app](https://srt.syameela.id/)** · Version 1.0 ([changelog](https://srt.syameela.id/changelog))
+**[Open the app](https://srt.syameela.id/)** · Version 1.0.1 ([changelog](https://srt.syameela.id/changelog))
 
 Turns a long recording that mixes Indonesian, Arabic and English into a transcript and subtitles. Everything runs in the
 browser with WebAssembly: the recording never leaves the device.

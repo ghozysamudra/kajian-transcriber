@@ -209,7 +209,7 @@ export function TranslateDialog({ open, onOpenChange }: { open: boolean; onOpenC
             <Select
               aria-label={m.translateModelLabel}
               size="sm"
-              className="w-60 max-w-full"
+              className="w-60 max-w-full shrink-0"
               value={model}
               items={Object.fromEntries(
                 GEMINI_MODELS.map((item) => [
@@ -377,15 +377,20 @@ export function TranslateDialog({ open, onOpenChange }: { open: boolean; onOpenC
 
           <p className="text-xs text-pretty text-kumo-subtle">{workSummary}</p>
 
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <div>
-              {existingTrack && (
-                <Button type="button" size="sm" variant="ghost" icon={TrashIcon} onClick={onDeleteTrack}>
-                  {m.translateDeleteTrack(m.langs[targetLang])}
-                </Button>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
+          <div className="mt-2 flex flex-wrap-reverse items-center justify-between gap-2">
+            {existingTrack && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                icon={TrashIcon}
+                aria-label={m.translateDeleteTrack(m.langs[targetLang])}
+                onClick={onDeleteTrack}
+              >
+                {m.translateDeleteBtn}
+              </Button>
+            )}
+            <div className="ms-auto flex shrink-0 items-center gap-2">
               <Dialog.Close render={<Button type="button" variant="secondary">{m.close}</Button>} />
               <Button type="submit" variant="primary" disabled={translating || allAlreadyTarget || upToDate}>
                 {existingTrack && !force ? m.translateUpdateBtn : m.translateStartBtn}

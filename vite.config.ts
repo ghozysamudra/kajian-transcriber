@@ -1,3 +1,4 @@
+import { readFile, writeFile } from "node:fs/promises";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -30,9 +31,22 @@ const contentSecurityPolicy: Plugin = {
   transformIndexHtml: (html) => html.replace("<head>", `<head>\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`),
 };
 
+/** Stamps a unique cache version into dist/sw.js so deploys drop stale app-shell assets while keeping `kajian-models`. */
+const stampServiceWorker: Plugin = {
+  name: "stamp-service-worker",
+  apply: "build",
+  async closeBundle() {
+    const swPath = new URL("dist/sw.js", import.meta.url);
+    const source = await readFile(swPath, "utf8").catch(() => null);
+    if (!source) return;
+    const stamp = Date.now().toString(36);
+    await writeFile(swPath, source.replace("__BUILD_ID__", stamp));
+  },
+};
+
 export default defineConfig({
   input: ["index.html", "changelog.html", "licenses.html"],
-  plugins: [react(), tailwindcss(), contentSecurityPolicy],
+  plugins: [react(), tailwindcss(), contentSecurityPolicy, stampServiceWorker],
   worker: { format: "es" },
   build: { chunkSizeWarningLimit: 1200 },
   // Found out about only when a file is opened, these would make the development server reload the page just then.

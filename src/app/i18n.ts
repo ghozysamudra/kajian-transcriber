@@ -301,7 +301,7 @@ const id = {
   translateDesc: "Gunakan kunci API Gemini gratis milik Anda untuk menerjemahkan teks secara akurat. Rekaman tetap di perangkat Anda; hanya teks transkrip yang dikirim ke Google Gemini.",
   translateTargetLabel: "Terjemahkan ke",
   translateTargetAria: "Bahasa tujuan terjemahan",
-  translateModelLabel: "Model Gemini",
+  translateModelLabel: "Model",
   translateModelTiers: {
     fast: "Cepat · paket gratis",
     latest: "Flash terbaru",
@@ -330,6 +330,7 @@ const id = {
   translateWorkAlreadyTarget: (lang: string) => `Semua teks sudah berbahasa ${lang}.`,
   translateStartBtn: "Terjemahkan",
   translateUpdateBtn: "Perbarui terjemahan",
+  translateDeleteBtn: "Hapus",
   translateDeleteTrack: (lang: string) => `Hapus terjemahan ${lang}`,
   translateDeletedToast: (lang: string) => `Terjemahan ${lang} dihapus`,
   translateDoneToast: (lang: string) => `Terjemahan ${lang} siap`,
@@ -356,6 +357,28 @@ const id = {
   geminiErrBlocked: "Sebagian teks diblokir oleh filter keamanan Gemini.",
   geminiErrNetwork: "Tidak dapat terhubung ke Google Gemini. Periksa koneksi internet Anda lalu coba lagi.",
   geminiErrBadResponse: "Respons Gemini tidak dapat dibaca. Coba jalankan kembali.",
+
+  // PWA install
+  installAppBtn: "Pasang",
+  installAppLabel: "Pasang aplikasi ke perangkat",
+  installDoneToast: "Kajian Transcriber terpasang",
+  installDialogTitle: "Pasang Kajian Transcriber",
+  installDialogDesc: "Pasang sebagai aplikasi di layar utama atau desktop agar lebih cepat dibuka dan tetap bisa dipakai secara offline.",
+  installStepsIos: [
+    "Ketuk tombol Bagikan (ikon kotak dengan panah ke atas) di bilah Safari.",
+    "Gulir ke bawah lalu pilih “Tambah ke Layar Utama” (Add to Home Screen).",
+    "Ketuk “Tambah” di pojok kanan atas.",
+  ] as readonly string[],
+  installStepsMacSafari: [
+    "Buka menu File di bilah atas Safari (atau klik tombol Bagikan).",
+    "Pilih “Tambah ke Dock…” (Add to Dock).",
+    "Klik “Tambah” untuk memasang aplikasi.",
+  ] as readonly string[],
+  installStepsBrowser: [
+    "Buka halaman ini lewat HTTPS di Chrome, Edge, atau Brave.",
+    "Klik ikon pasang (komputer/panah) di ujung kanan bilah alamat, atau buka menu browser lalu pilih “Pasang Kajian Transcriber” / “Instal aplikasi”.",
+  ] as readonly string[],
+  installOfflineNote: "Setelah terpasang dan model suara terunduh, transkripsi berjalan tanpa koneksi internet.",
 
   videoExportTitle: "Ekspor video",
   videoExportDesc: "Membakar subtitle ke dalam file MP4 langsung di perangkat Anda sesuai tampilan dan posisi saat ini.",
@@ -669,7 +692,7 @@ const en: Messages = {
   translateDesc: "Use your own free Gemini API key for accurate translation. Your recording stays on this device; only the transcript text is sent to Google Gemini.",
   translateTargetLabel: "Translate to",
   translateTargetAria: "Target translation language",
-  translateModelLabel: "Gemini model",
+  translateModelLabel: "Model",
   translateModelTiers: {
     fast: "Fast · free tier",
     latest: "Latest Flash",
@@ -698,6 +721,7 @@ const en: Messages = {
   translateWorkAlreadyTarget: (lang: string) => `All text is already in ${lang}.`,
   translateStartBtn: "Translate",
   translateUpdateBtn: "Update translation",
+  translateDeleteBtn: "Delete",
   translateDeleteTrack: (lang: string) => `Delete ${lang} translation`,
   translateDeletedToast: (lang: string) => `Deleted ${lang} translation`,
   translateDoneToast: (lang: string) => `${lang} translation ready`,
@@ -724,6 +748,28 @@ const en: Messages = {
   geminiErrBlocked: "Part of the text was blocked by Gemini safety filters.",
   geminiErrNetwork: "Could not reach Google Gemini. Check your internet connection and try again.",
   geminiErrBadResponse: "Gemini returned an unreadable response. Try running it again.",
+
+  // PWA install
+  installAppBtn: "Install",
+  installAppLabel: "Install app on this device",
+  installDoneToast: "Kajian Transcriber installed",
+  installDialogTitle: "Install Kajian Transcriber",
+  installDialogDesc: "Install as an app on your home screen or desktop for faster launch and offline access.",
+  installStepsIos: [
+    "Tap the Share button (square with upward arrow) in Safari’s toolbar.",
+    "Scroll down and tap “Add to Home Screen”.",
+    "Tap “Add” in the top-right corner.",
+  ],
+  installStepsMacSafari: [
+    "Open the File menu in Safari’s menu bar (or click the Share button).",
+    "Choose “Add to Dock…”.",
+    "Click “Add” to install the app.",
+  ],
+  installStepsBrowser: [
+    "Open this page over HTTPS in Chrome, Edge, or Brave.",
+    "Click the install icon in the right side of the address bar, or open the browser menu and select “Install Kajian Transcriber”.",
+  ],
+  installOfflineNote: "Once installed and the speech models are cached, transcription works offline.",
 
   videoExportTitle: "Export video",
   videoExportDesc: "Burns the subtitles into an MP4 file on this device, using the current look and position.",

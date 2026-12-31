@@ -11,6 +11,22 @@ export interface Release {
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.0.1",
+    date: "2026-12-31",
+    changes: {
+      id: [
+        "Terjemahan transkrip dan subtitle dengan kunci API Gemini gratis milik Anda (BYOK), lengkap dengan panduan membuat kunci API di dalam aplikasi.",
+        "Hasil terjemahan disimpan sebagai jalur terpisah di samping transkrip asli, bisa diedit, dicari dan diganti, dipratinjau, serta diekspor ke SRT, VTT, ASS, TXT, dan video MP4.",
+        "Bisa dipasang sebagai aplikasi (PWA) lewat tombol Pasang di antarmuka, dengan service worker offline yang tetap menjaga cache model suara.",
+      ],
+      en: [
+        "Translate transcripts and subtitles using your own free Gemini API key (BYOK), complete with an in-app step-by-step guide to create one.",
+        "Translations live as separate editable tracks alongside the original transcript and work with find and replace, preview, and SRT, VTT, ASS, TXT and MP4 video export.",
+        "Installable as an app (PWA) via an Install button in the interface, with an offline app-shell service worker that preserves the cached speech models.",
+      ],
+    },
+  },
+  {
     version: "1.0",
     date: "2026-12-31",
     changes: {

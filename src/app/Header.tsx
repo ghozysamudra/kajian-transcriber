@@ -3,6 +3,7 @@ import { ArrowLeftIcon, ArrowUUpLeftIcon, ArrowUUpRightIcon, TranslateIcon } fro
 import { redo, rename, undo, useSession } from "../state/session.ts";
 import { ExportMenu } from "./ExportMenu.tsx";
 import { useT } from "./i18n.ts";
+import { InstallButton } from "./InstallButton.tsx";
 import { IconButton, LocaleButton, ModeButton } from "./parts.tsx";
 
 export function Header({ onLeave, onOpenTranslate }: { onLeave: () => void; onOpenTranslate: () => void }) {
@@ -28,6 +29,9 @@ export function Header({ onLeave, onOpenTranslate }: { onLeave: () => void; onOp
       <div className="flex items-center gap-1">
         <IconButton label={m.undo} icon={ArrowUUpLeftIcon} disabled={!canUndo} onClick={undo} />
         <IconButton label={m.redo} icon={ArrowUUpRightIcon} disabled={!canRedo} onClick={redo} />
+        <span className="max-sm:hidden">
+          <InstallButton compact />
+        </span>
         <LocaleButton />
         <span className="max-sm:hidden">
           <ModeButton />

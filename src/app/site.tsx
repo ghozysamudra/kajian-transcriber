@@ -2,6 +2,7 @@ import { Link, LinkButton, Tooltip, TooltipProvider } from "@cloudflare/kumo";
 import { GithubLogoIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect } from "react";
 import { useT } from "./i18n.ts";
+import { InstallButton } from "./InstallButton.tsx";
 import { LocaleButton, ModeButton } from "./parts.tsx";
 import { VERSION } from "./version.ts";
 
@@ -37,6 +38,7 @@ export function SiteHeader({ home = false }: { home?: boolean }) {
         </a>
       </div>
       <div className="flex items-center gap-1">
+        <InstallButton />
         <LocaleButton />
         <ModeButton />
         <Tooltip

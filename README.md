@@ -4,7 +4,7 @@
 
 [![Kajian Transcriber: kajian jadi teks dan subtitle. Bahasa Indonesia, Arab, dan Inggris; tidak ada yang diunggah; koreksi, cari, dan ganti teks; atur gaya subtitle; ekspor video, SRT, VTT, ASS, dan TXT.](public/og.png)](https://srt.syameela.id/)
 
-**[Buka aplikasinya](https://srt.syameela.id/)** · Versi 1.0 ([riwayat versi](https://srt.syameela.id/changelog))
+**[Buka aplikasinya](https://srt.syameela.id/)** · Versi 1.0.1 ([riwayat versi](https://srt.syameela.id/changelog))
 
 Mengubah rekaman panjang yang mencampur bahasa Indonesia, Arab, dan Inggris menjadi transkrip dan subtitle. Semuanya
 berjalan di browser dengan WebAssembly: rekaman tidak pernah meninggalkan perangkat Anda.
