@@ -1,6 +1,7 @@
 import { Toasty, TooltipProvider } from "@cloudflare/kumo";
 import { useEffect } from "react";
 import { openSaved, session, useSession } from "../state/session.ts";
+import { t } from "./i18n.ts";
 import { showError, toasts } from "./parts.tsx";
 import { Start } from "./Start.tsx";
 import { Workspace } from "./Workspace.tsx";
@@ -24,7 +25,10 @@ export function App() {
     return () => removeEventListener("popstate", forward);
   }, []);
   useEffect(() => {
-    if (unsaved) showError("This browser can’t keep the transcript", "Export it before you close the page.");
+    if (unsaved) {
+      const m = t();
+      showError(m.unsavedTitle, m.unsavedDesc);
+    }
   }, [unsaved]);
   useEffect(() => {
     document.title = name ? `${name} – Kajian Transcriber` : "Kajian Transcriber";

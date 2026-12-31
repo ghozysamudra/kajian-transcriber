@@ -7,6 +7,7 @@ import { clock, toSrt, toText, toVtt } from "../export/plain.ts";
 import { subtitlesOf } from "../state/cues.ts";
 import { session, useSession } from "../state/session.ts";
 import { ExportVideoDialog } from "./ExportVideo.tsx";
+import { t, useT } from "./i18n.ts";
 import { layOut } from "./layout.tsx";
 import { copyText, showError, toasts } from "./parts.tsx";
 
@@ -15,6 +16,7 @@ type Kind = "srt" | "txt" | "times" | "vtt" | "ass";
 async function save(kind: Kind) {
   const { project, progress } = session.get();
   if (!project) return;
+  const m = t();
   const { words, name, style } = project;
   const { cues } = subtitlesOf(words, project.cues);
   const write = {
@@ -35,10 +37,10 @@ async function save(kind: Kind) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   toasts.add({
-    title: `Saved ${link.download}`,
+    title: m.savedFile(link.download),
     description: [
-      progress && `Only the first ${clock(project.heard)} are transcribed so far.`,
-      kind === "ass" && `Install the fonts ${style.font} and ${style.arabicFont} where you play it or burn it in.`,
+      progress && m.partialExportNote(clock(project.heard)),
+      kind === "ass" && m.assFontsNote(style.font, style.arabicFont),
     ]
       .filter(Boolean)
       .join(" "),
@@ -48,8 +50,9 @@ async function save(kind: Kind) {
 export function ExportMenu() {
   const empty = useSession((s) => !s.project?.words.length);
   const [videoOpen, setVideoOpen] = useState(false);
+  const m = useT();
   const run = (kind: Kind) => () => {
-    save(kind).catch((error) => showError("The file could not be saved", error));
+    save(kind).catch((error) => showError(t().saveFailedTitle, error));
   };
   return (
     <>
@@ -57,37 +60,37 @@ export function ExportMenu() {
         <DropdownMenu.Trigger
           render={
             <Button variant="primary" icon={ExportIcon} disabled={empty}>
-              Export
+              {m.exportBtn}
               <CaretDownIcon size={12} aria-hidden />
             </Button>
           }
         />
         <DropdownMenu.Content align="end" className="min-w-64">
           <DropdownMenu.Item icon={FileVideoIcon} onClick={() => setVideoOpen(true)}>
-            Video with subtitles (.mp4)
+            {m.exportVideoItem}
           </DropdownMenu.Item>
           <DropdownMenu.Separator />
           <DropdownMenu.Item icon={ClosedCaptioningIcon} onClick={run("srt")}>
-            Subtitles (.srt)
+            {m.exportSrt}
           </DropdownMenu.Item>
           <DropdownMenu.Item icon={FileTextIcon} onClick={run("txt")}>
-            Transcript (.txt)
+            {m.exportTxt}
           </DropdownMenu.Item>
           <DropdownMenu.Item icon={ClockIcon} onClick={run("times")}>
-            Transcript with times (.txt)
+            {m.exportTimes}
           </DropdownMenu.Item>
           <DropdownMenu.Item
             icon={CopyIcon}
-            onClick={() => void copyText(toText(session.get().project?.words ?? []), "Transcript copied")}
+            onClick={() => void copyText(toText(session.get().project?.words ?? []), m.transcriptCopied)}
           >
-            Copy transcript
+            {m.copyTranscript}
           </DropdownMenu.Item>
           <DropdownMenu.Separator />
           <DropdownMenu.Item icon={PaletteIcon} onClick={run("ass")}>
-            Subtitles with their look (.ass)
+            {m.exportAss}
           </DropdownMenu.Item>
           <DropdownMenu.Item icon={GlobeIcon} onClick={run("vtt")}>
-            Web subtitles (.vtt)
+            {m.exportVtt}
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu>

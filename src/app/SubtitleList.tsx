@@ -8,6 +8,7 @@ import { useSubtitles } from "../state/cues.ts";
 import { seek } from "../state/playback.ts";
 import { editText, joinSubtitles } from "../state/session.ts";
 import { Editor } from "./Editor.tsx";
+import { useT } from "./i18n.ts";
 import type { Editing } from "./Transcript.tsx";
 import { directionOf, follow, type Found, foundIn, sameFound, sameWords, Words } from "./Words.tsx";
 
@@ -47,6 +48,7 @@ const Row = memo(
     const line2 = cue.line2 === undefined ? undefined : cue.line2 - cue.from;
     // The buttons only come with the pointer or the focus: thousands of them would take a second to make.
     const [near, setNear] = useState(false);
+    const m = useT();
     return (
       <div
         className="group row-lazy relative flex gap-3 border-b border-kumo-hairline px-4 py-2 has-data-on:bg-kumo-tint"
@@ -56,7 +58,7 @@ const Row = memo(
       >
         <button
           type="button"
-          aria-label={`Go to subtitle ${number}, at ${clock(cue.start)}`}
+          aria-label={m.goToSubtitle(number, clock(cue.start))}
           className="flex w-12 shrink-0 cursor-pointer flex-col items-start rounded text-xs leading-6 tabular-nums text-kumo-subtle outline-kumo-focus hover:text-kumo-default focus-visible:outline-2"
           onClick={() => {
             follow();
@@ -70,7 +72,7 @@ const Row = memo(
             <>
               <Editor
                 words={words}
-                label={`Text of subtitle ${number}`}
+                label={m.subtitleTextLabel(number)}
                 selected={editing.selected && [editing.selected[0] - cue.from, editing.selected[1] - cue.from]}
                 onDone={(text) => {
                   if (text !== null) editText(cue.from, cue.to, text);
@@ -81,7 +83,7 @@ const Row = memo(
                   onEdit(null);
                 }}
               />
-              <p className="mt-1.5 text-xs text-kumo-subtle">Enter splits the subtitle at the cursor. Escape cancels.</p>
+              <p className="mt-1.5 text-xs text-kumo-subtle">{m.splitHint}</p>
             </>
           ) : (
             <p dir={directionOf(words)} className="text-left leading-6">
@@ -101,9 +103,9 @@ const Row = memo(
           <div className="flex h-6 shrink-0 items-center">
             {speed > FAST && (
               <Tooltip
-                content={`Fast to read: ${Math.round(speed)} characters a second`}
+                content={m.fastToRead(Math.round(speed))}
                 render={
-                  <button type="button" aria-label={`Fast to read: ${Math.round(speed)} characters a second`} className="p-1 text-kumo-warning group-focus-within:hidden group-hover:hidden">
+                  <button type="button" aria-label={m.fastToRead(Math.round(speed))} className="p-1 text-kumo-warning group-focus-within:hidden group-hover:hidden">
                     <GaugeIcon size={14} />
                   </button>
                 }
@@ -112,21 +114,21 @@ const Row = memo(
             {near && (
               <div className="absolute end-3 flex rounded-md bg-kumo-tint opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:group-has-data-on:opacity-100">
                 <Tooltip
-                  content="Edit"
+                  content={m.edit}
                   render={
-                    <Button variant="ghost" size="xs" shape="square" icon={PencilSimpleIcon} aria-label={`Edit subtitle ${number}`} onClick={() => onEdit({ from: cue.from })} />
+                    <Button variant="ghost" size="xs" shape="square" icon={PencilSimpleIcon} aria-label={m.editSubtitle(number)} onClick={() => onEdit({ from: cue.from })} />
                   }
                 />
                 {next && (
                   <Tooltip
-                    content="Join with next"
+                    content={m.joinWithNext}
                     render={
                       <Button
                         variant="ghost"
                         size="xs"
                         shape="square"
                         icon={ArrowsMergeIcon}
-                        aria-label={`Join subtitle ${number} with the next one`}
+                        aria-label={m.joinSubtitleAria(number)}
                         onClick={() => joinSubtitles(cue.from, next.to)}
                       />
                     }

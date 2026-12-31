@@ -4,6 +4,7 @@ import { isUnsure, readsRightToLeft, scriptRuns } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { currentTime, onTick, playback, usePlayback } from "../state/playback.ts";
 import { createStore, useStore } from "../state/store.ts";
+import { useT } from "./i18n.ts";
 
 /** Ranges of words the search found; `current` is the one that is being looked at. */
 export interface Found {
@@ -13,6 +14,7 @@ export interface Found {
 
 /** A piece of the transcript. Every word knows its index, so that clicks and selections can find it. */
 export function Words({ words, from, found }: { words: Word[]; from: number; found?: Found }) {
+  const m = useT();
   const mark = (i: number) => {
     const at = found?.ranges.findIndex((r) => i >= r.from && i < r.to) ?? -1;
     return at < 0 ? undefined : at === found?.current ? "bg-kumo-brand/45" : "bg-kumo-brand/20";
@@ -26,7 +28,7 @@ export function Words({ words, from, found }: { words: Word[]; from: number; fou
           {k > 0 && " "}
           <span
             data-i={i}
-            title={isUnsure(w) ? "The model was not sure about this word" : undefined}
+            title={isUnsure(w) ? m.unsureWordTitle : undefined}
             className={cn(
               "rounded-xs data-on:bg-kumo-brand/25",
               isUnsure(w) && "underline decoration-kumo-warning decoration-dotted decoration-from-font underline-offset-4",

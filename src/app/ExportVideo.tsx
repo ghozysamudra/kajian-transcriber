@@ -9,6 +9,7 @@ import { subtitlesOf } from "../state/cues.ts";
 import { currentTime } from "../state/playback.ts";
 import { currentFile, session, useSession } from "../state/session.ts";
 import { chooseAgain } from "./actions.ts";
+import { t, useT } from "./i18n.ts";
 import { minutes, Row, showError, toasts } from "./parts.tsx";
 
 interface SavePickerWindow {
@@ -25,6 +26,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   const project = useSession((s) => s.project);
   const hasSource = useSession((s) => s.source !== null);
   const transcribing = useSession((s) => s.progress !== null);
+  const m = useT();
 
   const [resolution, setResolution] = useState<ExportResolution>("original");
   const [quality, setQuality] = useState<VideoExportQuality>("high");
@@ -66,7 +68,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   const shorter = picture ? Math.min(picture.width, picture.height) : 1080;
   const resTabs: { value: ExportResolution; label: string }[] = picture
     ? [
-        { value: "original", label: "Original" },
+        { value: "original", label: m.resOriginal },
         ...(shorter > 1080 ? [{ value: "1080p" as const, label: "1080p" }] : []),
         ...(shorter > 720 ? [{ value: "720p" as const, label: "720p" }] : []),
       ]
@@ -74,7 +76,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
         { value: "1080p", label: "1080p" },
         { value: "720p", label: "720p" },
       ];
-  const effectiveRes = resTabs.some((t) => t.value === resolution) ? resolution : resTabs[0].value;
+  const effectiveRes = resTabs.some((tab) => tab.value === resolution) ? resolution : resTabs[0].value;
   const frame = outputDimensions(picture, shape, effectiveRes);
 
   const parsedFrom = mode === "clip" ? parseClock(fromText) : 0;
@@ -82,11 +84,11 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   const rangeError =
     mode === "clip"
       ? parsedFrom === null || parsedTo === null
-        ? "Use mm:ss or h:mm:ss times."
+        ? m.rangeFormatError
         : parsedFrom >= duration
-          ? "Start time is past the end of the recording."
+          ? m.rangeStartPastEnd
           : parsedTo <= parsedFrom + 0.1
-            ? "End time must be after start time."
+            ? m.rangeEndBeforeStart
             : null
       : null;
   const clipLength =
@@ -142,7 +144,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
         setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
       }
       toasts.add({
-        title: `Saved ${filename}`,
+        title: t().savedFile(filename),
         description: `${frame.width} × ${frame.height}, ${clock(clipLength)}`,
       });
       onOpenChange(false);
@@ -151,7 +153,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
       if (abort.signal.aborted) return;
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
-      showError("The video could not be exported", err);
+      showError(t().videoExportFailedTitle, err);
     } finally {
       controller.current = null;
       setProgress(null);
@@ -163,12 +165,12 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   };
 
   const progressLabel =
-    progress?.phase === "layout" ? "Preparing subtitles…" : `Exporting video, ${Math.floor((progress?.done ?? 0) * 100)}%`;
+    progress?.phase === "layout" ? m.videoPreparingSubtitles : m.videoExportingPct(Math.floor((progress?.done ?? 0) * 100));
   const progressDetail =
     progress?.phase === "encode"
       ? progress.left !== undefined
-        ? `about ${minutes(progress.left)} left`
-        : `${clock(clipLength)} of video`
+        ? m.statusLeft(minutes(progress.left))
+        : m.videoDurationDetail(clock(clipLength))
       : "";
 
   return (
@@ -179,49 +181,43 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
       }}
     >
       <Dialog size="sm" className="p-6">
-        <Dialog.Title className="text-lg font-semibold">Export video</Dialog.Title>
-        <Dialog.Description className="mt-1 text-sm text-kumo-subtle">
-          Burns the subtitles into an MP4 file on this device, using the current look and position.
-        </Dialog.Description>
+        <Dialog.Title className="text-lg font-semibold">{m.videoExportTitle}</Dialog.Title>
+        <Dialog.Description className="mt-1 text-sm text-kumo-subtle">{m.videoExportDesc}</Dialog.Description>
 
         {!supported ? (
           <div className="mt-4">
             <Banner
               variant="error"
               icon={<WarningIcon weight="fill" />}
-              title="Video export is not available in this browser"
-              description="Open the app over HTTPS in Chrome, Edge, Safari 16.4+ or Firefox 130+, or export an .ass file to burn subtitles with FFmpeg or HandBrake."
+              title={m.videoUnsupportedTitle}
+              description={m.videoUnsupportedDesc}
             />
           </div>
         ) : !hasSource ? (
           <div className="mt-4 flex flex-col items-start gap-3 rounded-lg bg-kumo-tint p-4 text-sm text-kumo-subtle">
-            <p className="text-pretty">Recordings are not copied into the browser. Choose the recording again to export it as video.</p>
+            <p className="text-pretty">{m.videoChooseAgainNote}</p>
             <Button size="sm" icon={FileVideoIcon} onClick={chooseAgain}>
-              Choose recording
+              {m.chooseRecording}
             </Button>
           </div>
         ) : busy ? (
           <div className="mt-5 flex flex-col gap-3">
             <Meter label={progressLabel} value={(progress?.done ?? 0) * 100} max={100} customValue={progressDetail} />
-            <p className="text-xs text-kumo-subtle">
-              Keep this tab open until it finishes. {frame.width} × {frame.height} MP4.
-            </p>
+            <p className="text-xs text-kumo-subtle">{m.videoKeepTabOpen(frame.width, frame.height)}</p>
           </div>
         ) : (
           <div className="mt-4 flex flex-col gap-4">
             {transcribing && (
-              <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-subtle">
-                Transcription is still running. Only the first {clock(project.heard)} have subtitles so far.
-              </p>
+              <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-subtle">{m.videoTranscribingNote(clock(project.heard))}</p>
             )}
 
-            <Row label="Range">
+            <Row label={m.rangeLabel}>
               <Tabs
                 size="sm"
-                aria-label="Export range"
+                aria-label={m.rangeAria}
                 tabs={[
-                  { value: "full", label: "Full" },
-                  { value: "clip", label: "Clip" },
+                  { value: "full", label: m.rangeFull },
+                  { value: "clip", label: m.rangeClip },
                 ]}
                 value={mode}
                 onValueChange={(value) => setMode(value as "full" | "clip")}
@@ -232,11 +228,11 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-2">
                   <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-kumo-subtle">
-                    From
+                    {m.fromLabel}
                     <Input size="sm" value={fromText} onChange={(e) => setFromText(e.target.value)} placeholder="0:00" />
                   </label>
                   <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-kumo-subtle">
-                    To
+                    {m.toLabel}
                     <Input size="sm" value={toText} onChange={(e) => setToText(e.target.value)} placeholder={clock(duration)} />
                   </label>
                 </div>
@@ -245,10 +241,10 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
             )}
 
             {resTabs.length > 1 && (
-              <Row label="Size">
+              <Row label={m.sizeLabel}>
                 <Tabs
                   size="sm"
-                  aria-label="Video size"
+                  aria-label={m.resSizeAria}
                   tabs={resTabs}
                   value={effectiveRes}
                   onValueChange={(value) => setResolution(value as ExportResolution)}
@@ -256,13 +252,13 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
               </Row>
             )}
 
-            <Row label="Quality">
+            <Row label={m.qualityLabel}>
               <Tabs
                 size="sm"
-                aria-label="Video quality"
+                aria-label={m.qualityAria}
                 tabs={[
-                  { value: "medium", label: "Standard" },
-                  { value: "high", label: "High" },
+                  { value: "medium", label: m.qualityStandard },
+                  { value: "high", label: m.qualityHigh },
                 ]}
                 value={quality}
                 onValueChange={(value) => setQuality(value as VideoExportQuality)}
@@ -270,15 +266,10 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
             </Row>
 
             <p className="text-xs tabular-nums text-kumo-subtle">
-              Output: {frame.width} × {frame.height} MP4 · {clock(clipLength)}
-              {!picture && ` (${shape} frame)`}
+              {m.videoOutputSummary(frame.width, frame.height, clock(clipLength), picture ? undefined : shape)}
             </p>
 
-            {!canStream && clipLength > 1200 && (
-              <p className="text-xs text-kumo-subtle">
-                Long exports hold the finished file in memory in this browser. Use 720p, a shorter clip, or Chrome/Edge for direct-to-disk saving.
-              </p>
-            )}
+            {!canStream && clipLength > 1200 && <p className="text-xs text-kumo-subtle">{m.videoMemoryWarning}</p>}
 
             {error && <p className="text-xs text-kumo-danger">{error}</p>}
           </div>
@@ -287,14 +278,14 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
         <div className="mt-6 flex justify-end gap-2">
           {busy ? (
             <Button variant="secondary" onClick={cancel}>
-              Cancel export
+              {m.cancelExport}
             </Button>
           ) : (
             <>
-              <Dialog.Close render={<Button variant="secondary">Close</Button>} />
+              <Dialog.Close render={<Button variant="secondary">{m.close}</Button>} />
               {supported && hasSource && (
                 <Button variant="primary" disabled={rangeError !== null} onClick={() => void start()}>
-                  Export MP4
+                  {m.exportMp4}
                 </Button>
               )}
             </>

@@ -6,6 +6,7 @@ import { useWords } from "../state/cues.ts";
 import { seek } from "../state/playback.ts";
 import { isUnfinished, useSession } from "../state/session.ts";
 import { FindBar } from "./FindBar.tsx";
+import { useT } from "./i18n.ts";
 import { IconButton } from "./parts.tsx";
 import { SelectionBar } from "./SelectionBar.tsx";
 import { SubtitleList } from "./SubtitleList.tsx";
@@ -19,6 +20,7 @@ export function TextPanel({ view, onView, className }: { view: TextView; onView?
   const list = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const leftBehind = useLeftBehind();
+  const m = useT();
   // An hour of text takes a moment to lay out: the tab itself does not wait for it.
   const shown = useDeferredValue(view);
   useSpokenWord(list, words);
@@ -44,24 +46,24 @@ export function TextPanel({ view, onView, className }: { view: TextView; onView?
   const onEdit = useCallback((next: Editing | null) => setEditing(next), []);
 
   return (
-    <section aria-label="Text" className={cn("relative flex min-h-0 flex-col bg-kumo-base", className)}>
+    <section aria-label={m.textRegion} className={cn("relative flex min-h-0 flex-col bg-kumo-base", className)}>
       <div className="flex h-13 shrink-0 items-center justify-between gap-2 px-4">
         {onView ? (
           <Tabs
             size="sm"
-            aria-label="Text"
+            aria-label={m.textRegion}
             tabs={[
-              { value: "transcript", label: "Transcript" },
-              { value: "subtitles", label: "Subtitles" },
+              { value: "transcript", label: m.tabTranscript },
+              { value: "subtitles", label: m.tabSubtitles },
             ]}
             value={view}
             onValueChange={(value) => onView(value as TextView)}
           />
         ) : null}
-        <span className={cn("flex-1 text-xs text-kumo-subtle", onView && "text-end")}>{words.length > 0 && "Select words to fix them"}</span>
+        <span className={cn("flex-1 text-xs text-kumo-subtle", onView && "text-end")}>{words.length > 0 && m.selectWordsHint}</span>
         <IconButton
           size="sm"
-          label="Find and replace"
+          label={m.findAndReplace}
           icon={MagnifyingGlassIcon}
           aria-expanded={query !== null}
           disabled={words.length === 0}
@@ -92,7 +94,7 @@ export function TextPanel({ view, onView, className }: { view: TextView; onView?
       <SelectionBar list={list} onEdit={(from, to) => setEditing({ from, selected: [from, to] })} />
       {leftBehind && (
         <Button size="sm" icon={ArrowDownIcon} className="absolute bottom-4 left-1/2 -translate-x-1/2 shadow-lg" onClick={follow}>
-          Back to playback
+          {m.backToPlayback}
         </Button>
       )}
     </section>
@@ -102,11 +104,12 @@ export function TextPanel({ view, onView, className }: { view: TextView; onView?
 function NoWords() {
   const busy = useSession((s) => s.progress !== null);
   const stopped = useSession((s) => s.error !== null || (s.project !== null && isUnfinished(s.project)));
+  const m = useT();
   if (busy) {
     return (
       <div className="flex flex-col items-center gap-3 px-8 py-16 text-center text-kumo-subtle">
         <Loader />
-        <p className="text-pretty">The first minute of text appears here shortly. You can already set up the subtitles.</p>
+        <p className="text-pretty">{m.waitingFirstMinute}</p>
       </div>
     );
   }
@@ -115,8 +118,8 @@ function NoWords() {
   return (
     <div className="flex flex-col items-center gap-2 px-8 py-16 text-center">
       <WaveformSlashIcon size={28} className="text-kumo-subtle" aria-hidden />
-      <p className="font-medium">No speech found</p>
-      <p className="text-pretty text-kumo-subtle">Nobody seems to be speaking in this recording, or it is too quiet to understand.</p>
+      <p className="font-medium">{m.noSpeechTitle}</p>
+      <p className="text-pretty text-kumo-subtle">{m.noSpeechDesc}</p>
     </div>
   );
 }

@@ -3,12 +3,13 @@ import { ArrowLineUpIcon, CopyIcon, DotsThreeIcon, EarIcon, PencilSimpleIcon } f
 import { memo, useMemo } from "react";
 import { clock, paragraphs } from "../export/plain.ts";
 import { lineText } from "../pipeline/text.ts";
-import { LANG_NAMES, LANGS, type Word } from "../pipeline/types.ts";
+import { LANGS, type Word } from "../pipeline/types.ts";
 import { useWords } from "../state/cues.ts";
 import { seek } from "../state/playback.ts";
 import { editText, setParagraph } from "../state/session.ts";
 import { hearAgain } from "./actions.ts";
 import { Editor } from "./Editor.tsx";
+import { useT } from "./i18n.ts";
 import { copyText } from "./parts.tsx";
 import { directionOf, follow, type Found, foundIn, sameFound, sameWords, Words } from "./Words.tsx";
 
@@ -52,13 +53,14 @@ const Paragraph = memo(
   function Paragraph({ from, words, found, editing, onEdit }: ParagraphProps) {
     const to = from + words.length;
     const selected = editing?.selected && ([editing.selected[0] - from, editing.selected[1] - from] as [number, number]);
+    const m = useT();
     return (
       <div className="group row-lazy px-4 py-2.5" style={{ "--row": "11rem" } as object}>
         <div className="mb-0.5 flex h-6 items-center justify-between">
           <button
             type="button"
             className="-ms-1 cursor-pointer rounded px-1 text-xs tabular-nums text-kumo-subtle outline-kumo-focus group-has-data-on:text-kumo-default hover:text-kumo-default focus-visible:outline-2"
-            aria-label={`Go to ${clock(words[0].start)}`}
+            aria-label={m.goToTime(clock(words[0].start))}
             onClick={() => {
               follow();
               seek(words[0].start);
@@ -71,7 +73,7 @@ const Paragraph = memo(
         {editing ? (
           <Editor
             words={words}
-            label="Text of the paragraph"
+            label={m.paragraphTextLabel}
             selected={selected}
             onDone={(text) => {
               if (text !== null) editText(from, to, text);
@@ -90,26 +92,27 @@ const Paragraph = memo(
 );
 
 function ParagraphMenu({ from, words, onEdit }: { from: number; words: Word[]; onEdit: () => void }) {
+  const m = useT();
   return (
     <div className="flex items-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
-      <Button variant="ghost" size="xs" shape="square" icon={PencilSimpleIcon} aria-label="Edit paragraph" onClick={onEdit} />
+      <Button variant="ghost" size="xs" shape="square" icon={PencilSimpleIcon} aria-label={m.editParagraph} onClick={onEdit} />
       <DropdownMenu>
-        <DropdownMenu.Trigger render={<Button variant="ghost" size="xs" shape="square" icon={DotsThreeIcon} aria-label="More for this paragraph" />} />
+        <DropdownMenu.Trigger render={<Button variant="ghost" size="xs" shape="square" icon={DotsThreeIcon} aria-label={m.moreForParagraph} />} />
         <DropdownMenu.Content align="end">
-          <DropdownMenu.Item icon={CopyIcon} onClick={() => void copyText(lineText(words), "Paragraph copied")}>
-            Copy
+          <DropdownMenu.Item icon={CopyIcon} onClick={() => void copyText(lineText(words), m.paragraphCopied)}>
+            {m.copy}
           </DropdownMenu.Item>
           {from > 0 && (
             <DropdownMenu.Item icon={ArrowLineUpIcon} onClick={() => setParagraph(from, false)}>
-              Join with paragraph above
+              {m.joinAbove}
             </DropdownMenu.Item>
           )}
           <DropdownMenu.Separator />
           <DropdownMenu.Group>
-            <DropdownMenu.Label>Listen again as</DropdownMenu.Label>
+            <DropdownMenu.Label>{m.listenAgainAs}</DropdownMenu.Label>
             {LANGS.map((lang) => (
               <DropdownMenu.Item key={lang} icon={EarIcon} onClick={() => hearAgain(from, from + words.length, lang)}>
-                {LANG_NAMES[lang]}
+                {m.langs[lang]}
               </DropdownMenu.Item>
             ))}
           </DropdownMenu.Group>

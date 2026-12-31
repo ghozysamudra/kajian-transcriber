@@ -5,6 +5,7 @@ import { useSubtitles } from "../state/cues.ts";
 import { usePlayback, useTime } from "../state/playback.ts";
 import { setStyle } from "../state/session.ts";
 import { placeOf, type SubtitleStyle } from "../style/style.ts";
+import { useT } from "./i18n.ts";
 import { tighten } from "./layout.tsx";
 import { Subtitle } from "./Subtitle.tsx";
 
@@ -23,6 +24,7 @@ const clamp = (n: number) => Math.min(100, Math.max(0, n));
 export function Overlay({ style }: { style: SubtitleStyle }) {
   const { words, cues } = useSubtitles();
   const playing = usePlayback((s) => s.playing);
+  const m = useT();
   // While paused, the nearest subtitle stays so there is something to look at.
   const at = useTime((time) => cueAt(cues, time, !playing));
   const cue = cues[at] ?? (playing ? undefined : cues[0]);
@@ -99,7 +101,7 @@ export function Overlay({ style }: { style: SubtitleStyle }) {
       <button
         ref={box}
         type="button"
-        aria-label={`Subtitle position: ${Math.round(style.x)}% from the left, ${Math.round(style.y)}% from the top. Move it with the arrow keys.`}
+        aria-label={m.overlayPositionLabel(Math.round(style.x), Math.round(style.y))}
         className="cursor-grab touch-none select-none rounded-sm outline-1 outline-offset-4 outline-transparent transition-[outline-color] hover:outline-white/60 focus-visible:outline-2 focus-visible:outline-kumo-focus active:cursor-grabbing"
         style={placeOf(style)}
         onPointerDown={onPointerDown}

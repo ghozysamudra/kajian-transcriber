@@ -4,11 +4,11 @@ import type { FrameShape } from "../state/library.ts";
 import { setShape, setStyle, useSession } from "../state/session.ts";
 import { ARABIC_FONTS, arabicFont, type Font, LATIN_FONTS, latinFont, nearestWeight } from "../style/fonts.ts";
 import { matchesPreset, PRESETS, STYLE_DEFAULTS, type SubtitleStyle } from "../style/style.ts";
+import { useT } from "./i18n.ts";
 import { Row, Section, Toggle } from "./parts.tsx";
 import { SHAPES } from "./Player.tsx";
 import { Subtitle } from "./Subtitle.tsx";
 
-const WEIGHTS: Record<number, string> = { 400: "Regular", 500: "Medium", 600: "Semibold", 700: "Bold", 800: "Extra bold" };
 const percent = { style: "percent", maximumFractionDigits: 0 } as const;
 const SAMPLE = [[{ text: "الحمد لله" }, { text: "segala" }, { text: "puji" }]];
 
@@ -17,9 +17,10 @@ export function LookPanel() {
   const style = useSession((s) => s.project?.style ?? STYLE_DEFAULTS);
   const picture = useSession((s) => Boolean(s.project?.picture));
   const shape = useSession((s) => s.project?.shape ?? "16:9");
+  const m = useT();
   return (
     <>
-      <Section title="Style">
+      <Section title={m.styleSection}>
         <div className="grid grid-cols-2 gap-2">
           {PRESETS.map(({ name, look }) => {
             const on = matchesPreset(style, look);
@@ -37,84 +38,84 @@ export function LookPanel() {
                 <span className="frame grid h-14 place-items-center">
                   <Subtitle lines={SAMPLE} style={{ ...STYLE_DEFAULTS, ...look, size: look.size * 4.6 }} spoken={SAMPLE[0][1]} />
                 </span>
-                <span className="block bg-kumo-base px-2 py-1 text-xs">{name}</span>
+                <span className="block bg-kumo-base px-2 py-1 text-xs">{m.presets[name] ?? name}</span>
               </button>
             );
           })}
         </div>
       </Section>
 
-      <Section title="Text">
-        <FontRow fonts={LATIN_FONTS} label="Font" value={style.font} onChange={(font) => setStyle({ font })} />
-        <Row label="Weight">
+      <Section title={m.textSection}>
+        <FontRow fonts={LATIN_FONTS} label={m.fontLabel} value={style.font} onChange={(font) => setStyle({ font })} />
+        <Row label={m.weightLabel}>
           <Select
-            aria-label="Weight"
+            aria-label={m.weightLabel}
             size="sm"
             className="w-40"
-            items={Object.fromEntries(latinFont(style.font).weights.map((w) => [w, WEIGHTS[w]]))}
+            items={Object.fromEntries(latinFont(style.font).weights.map((w) => [w, m.weights[w]]))}
             value={String(nearestWeight(latinFont(style.font), style.weight))}
             onValueChange={(weight) => setStyle({ weight: Number(weight) })}
           />
         </Row>
-        <Range label="Size" min={2} max={14} step={0.1} value={style.size} onChange={(size) => setStyle({ size })} format={{ maximumFractionDigits: 1, minimumFractionDigits: 1 }} />
-        <ColorRow label="Color" value={style.color} onChange={(color) => setStyle({ color })} />
-        <Toggle label="Capital letters" checked={style.uppercase} onChange={(uppercase) => setStyle({ uppercase })} />
+        <Range label={m.sizeLabel} min={2} max={14} step={0.1} value={style.size} onChange={(size) => setStyle({ size })} format={{ maximumFractionDigits: 1, minimumFractionDigits: 1 }} />
+        <ColorRow label={m.colorLabel} value={style.color} onChange={(color) => setStyle({ color })} />
+        <Toggle label={m.uppercaseLabel} checked={style.uppercase} onChange={(uppercase) => setStyle({ uppercase })} />
       </Section>
 
-      <Section title="Arabic text">
-        <FontRow fonts={ARABIC_FONTS} label="Font" value={style.arabicFont} onChange={(name) => setStyle({ arabicFont: name })} arabic />
-        <Range label="Size beside other text" min={0.8} max={2.2} step={0.05} value={style.arabicScale} onChange={(arabicScale) => setStyle({ arabicScale })} format={percent} />
-        <Toggle label="Its own color" checked={style.arabicColor !== null} onChange={(own) => setStyle({ arabicColor: own ? "#f0cf7a" : null })} />
-        {style.arabicColor !== null && <ColorRow label="Color" value={style.arabicColor} onChange={(arabicColor) => setStyle({ arabicColor })} />}
+      <Section title={m.arabicSection}>
+        <FontRow fonts={ARABIC_FONTS} label={m.fontLabel} value={style.arabicFont} onChange={(name) => setStyle({ arabicFont: name })} arabic />
+        <Range label={m.arabicScaleLabel} min={0.8} max={2.2} step={0.05} value={style.arabicScale} onChange={(arabicScale) => setStyle({ arabicScale })} format={percent} />
+        <Toggle label={m.ownColorLabel} checked={style.arabicColor !== null} onChange={(own) => setStyle({ arabicColor: own ? "#f0cf7a" : null })} />
+        {style.arabicColor !== null && <ColorRow label={m.colorLabel} value={style.arabicColor} onChange={(arabicColor) => setStyle({ arabicColor })} />}
       </Section>
 
-      <Section title="Word being spoken">
+      <Section title={m.spokenWordSection}>
         <Tabs
           size="sm"
-          aria-label="How the spoken word is marked"
+          aria-label={m.spokenWordAria}
           tabs={[
-            { value: "none", label: "Not marked" },
-            { value: "color", label: "Color" },
-            { value: "box", label: "Box" },
+            { value: "none", label: m.notMarked },
+            { value: "color", label: m.colorLabel },
+            { value: "box", label: m.boxTab },
           ]}
           value={style.highlight}
           onValueChange={(highlight) => setStyle({ highlight: highlight as SubtitleStyle["highlight"] })}
         />
-        {style.highlight !== "none" && <ColorRow label="Color" value={style.highlightColor} onChange={(highlightColor) => setStyle({ highlightColor })} />}
+        {style.highlight !== "none" && <ColorRow label={m.colorLabel} value={style.highlightColor} onChange={(highlightColor) => setStyle({ highlightColor })} />}
       </Section>
 
-      <Section title="Background">
+      <Section title={m.backgroundSection}>
         <Tabs
           size="sm"
-          aria-label="What sets the text off from the picture"
+          aria-label={m.backgroundAria}
           tabs={[
-            { value: "edge", label: "Outline and shadow" },
-            { value: "box", label: "Box" },
+            { value: "edge", label: m.outlineAndShadow },
+            { value: "box", label: m.boxTab },
           ]}
           value={style.box ? "box" : "edge"}
           onValueChange={(value) => setStyle({ box: value === "box" })}
         />
         {style.box ? (
           <>
-            <ColorRow label="Color" value={style.boxColor} onChange={(boxColor) => setStyle({ boxColor })} />
-            <Range label="Opacity" min={0.1} max={1} step={0.01} value={style.boxOpacity} onChange={(boxOpacity) => setStyle({ boxOpacity })} format={percent} />
-            <Range label="Round corners" min={0} max={80} step={1} value={style.boxRadius} onChange={(boxRadius) => setStyle({ boxRadius })} />
+            <ColorRow label={m.colorLabel} value={style.boxColor} onChange={(boxColor) => setStyle({ boxColor })} />
+            <Range label={m.opacityLabel} min={0.1} max={1} step={0.01} value={style.boxOpacity} onChange={(boxOpacity) => setStyle({ boxOpacity })} format={percent} />
+            <Range label={m.roundCornersLabel} min={0} max={80} step={1} value={style.boxRadius} onChange={(boxRadius) => setStyle({ boxRadius })} />
           </>
         ) : (
           <>
-            <Range label="Outline" min={0} max={24} step={1} value={style.outline} onChange={(outline) => setStyle({ outline })} />
-            {style.outline > 0 && <ColorRow label="Outline color" value={style.outlineColor} onChange={(outlineColor) => setStyle({ outlineColor })} />}
-            <Range label="Shadow" min={0} max={100} step={1} value={style.shadow} onChange={(shadow) => setStyle({ shadow })} />
+            <Range label={m.outlineLabel} min={0} max={24} step={1} value={style.outline} onChange={(outline) => setStyle({ outline })} />
+            {style.outline > 0 && <ColorRow label={m.outlineColorLabel} value={style.outlineColor} onChange={(outlineColor) => setStyle({ outlineColor })} />}
+            <Range label={m.shadowLabel} min={0} max={100} step={1} value={style.shadow} onChange={(shadow) => setStyle({ shadow })} />
           </>
         )}
       </Section>
 
-      <Section title="Position">
+      <Section title={m.positionSection}>
         {!picture && (
-          <Row label="Video shape">
+          <Row label={m.videoShapeLabel}>
             <Tabs
               size="sm"
-              aria-label="Shape of the video the subtitles are for"
+              aria-label={m.videoShapeAria}
               tabs={Object.keys(SHAPES).map((value) => ({ value, label: value }))}
               value={shape}
               onValueChange={(value) => setShape(value as FrameShape)}
@@ -123,9 +124,9 @@ export function LookPanel() {
         )}
         <div className="flex items-start gap-4">
           <PositionGrid style={style} />
-          <p className="text-sm text-pretty text-kumo-subtle">Pick a place, or drag the subtitle on the picture.</p>
+          <p className="text-sm text-pretty text-kumo-subtle">{m.positionHint}</p>
         </div>
-        <Range label="Widest line" min={0.3} max={1} step={0.01} value={style.width / 100} onChange={(width) => setStyle({ width: Math.round(width * 100) })} format={percent} />
+        <Range label={m.widestLineLabel} min={0.3} max={1} step={0.01} value={style.width / 100} onChange={(width) => setStyle({ width: Math.round(width * 100) })} format={percent} />
       </Section>
     </>
   );
@@ -143,6 +144,7 @@ const ROWS = [
 ] as const;
 
 function PositionGrid({ style }: { style: SubtitleStyle }) {
+  const m = useT();
   return (
     <div className="grid shrink-0 grid-cols-3 gap-px overflow-hidden rounded-md bg-kumo-line ring ring-kumo-line">
       {ROWS.flatMap(({ name: row, y }) =>
@@ -152,7 +154,7 @@ function PositionGrid({ style }: { style: SubtitleStyle }) {
             <button
               key={row + column}
               type="button"
-              aria-label={`${row} ${column}`}
+              aria-label={`${m.posRows[row]} ${m.posCols[column]}`}
               aria-pressed={on}
               className="grid h-7 w-10 cursor-pointer place-items-center bg-kumo-base outline-kumo-focus hover:bg-kumo-tint focus-visible:z-1 focus-visible:outline-2"
               onClick={() => setStyle({ x, y, align })}

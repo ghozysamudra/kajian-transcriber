@@ -1,10 +1,11 @@
 import { Button } from "@cloudflare/kumo";
 import { EarIcon, PencilSimpleIcon, PlayIcon } from "@phosphor-icons/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LANG_NAMES, LANGS } from "../pipeline/types.ts";
+import { LANGS } from "../pipeline/types.ts";
 import { seek } from "../state/playback.ts";
 import { session, useSession } from "../state/session.ts";
 import { hearAgain } from "./actions.ts";
+import { useT } from "./i18n.ts";
 
 interface Selected {
   from: number;
@@ -67,6 +68,7 @@ function useSelectedWords(list: RefObject<HTMLElement | null>): [Selected | null
 export function SelectionBar({ list, onEdit }: { list: RefObject<HTMLElement | null>; onEdit: (from: number, to: number) => void }) {
   const [selected, clear] = useSelectedWords(list);
   const playable = useSession((s) => s.source !== null);
+  const m = useT();
   const bar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!selected || !bar.current) return;
@@ -84,7 +86,7 @@ export function SelectionBar({ list, onEdit }: { list: RefObject<HTMLElement | n
       ref={bar}
       data-selection-bar
       role="toolbar"
-      aria-label={to - from === 1 ? "Selected word" : `${to - from} selected words`}
+      aria-label={to - from === 1 ? m.selectedOneWord : m.selectedWords(to - from)}
       className="fixed z-20 flex items-center gap-1 rounded-lg bg-kumo-base p-1 shadow-lg ring ring-kumo-line"
       onPointerDown={(e) => e.preventDefault()}
     >
@@ -93,7 +95,7 @@ export function SelectionBar({ list, onEdit }: { list: RefObject<HTMLElement | n
         variant="ghost"
         shape="square"
         icon={PlayIcon}
-        aria-label="Play from here"
+        aria-label={m.playFromHere}
         disabled={!playable}
         onClick={() => seek(session.get().project?.words[from]?.start ?? 0, true)}
       />
@@ -102,7 +104,7 @@ export function SelectionBar({ list, onEdit }: { list: RefObject<HTMLElement | n
         variant="ghost"
         shape="square"
         icon={PencilSimpleIcon}
-        aria-label="Edit"
+        aria-label={m.edit}
         onClick={() => {
           clear();
           onEdit(from, to);
@@ -110,7 +112,7 @@ export function SelectionBar({ list, onEdit }: { list: RefObject<HTMLElement | n
       />
       <span className="ms-1 flex items-center gap-1.5 border-s border-kumo-hairline ps-2 text-xs text-kumo-subtle">
         <EarIcon size={14} aria-hidden />
-        <span className="max-sm:sr-only">Listen again as</span>
+        <span className="max-sm:sr-only">{m.listenAgainAs}</span>
       </span>
       {LANGS.map((lang) => (
         <Button
@@ -123,7 +125,7 @@ export function SelectionBar({ list, onEdit }: { list: RefObject<HTMLElement | n
             hearAgain(from, to, lang);
           }}
         >
-          {LANG_NAMES[lang]}
+          {m.langs[lang]}
         </Button>
       ))}
     </div>

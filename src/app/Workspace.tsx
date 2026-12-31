@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { currentTime, seek, togglePlay } from "../state/playback.ts";
 import { closeProject, redo, stopTranscription, undo, useSession } from "../state/session.ts";
 import { Header } from "./Header.tsx";
+import { useT } from "./i18n.ts";
 import { LinesPanel } from "./LinesPanel.tsx";
 import { LookPanel } from "./LookPanel.tsx";
 import { useMedia } from "./parts.tsx";
@@ -13,11 +14,6 @@ import { Timeline } from "./Timeline.tsx";
 
 type Panel = "lines" | "look";
 
-const PANELS = [
-  { value: "lines", label: "Length" },
-  { value: "look", label: "Look" },
-];
-
 export function Workspace() {
   const wide = useMedia("(min-width: 70rem)");
   const [view, setView] = useState<TextView>("transcript");
@@ -25,7 +21,13 @@ export function Workspace() {
   /** On small screens, one of the four is open below the player. */
   const [open, setOpen] = useState<TextView | Panel>("transcript");
   const [leave, dialog] = useLeave();
+  const m = useT();
   useKeys();
+
+  const panels = [
+    { value: "lines", label: m.tabLength },
+    { value: "look", label: m.tabLook },
+  ];
 
   return (
     <div className="flex h-dvh flex-col">
@@ -34,14 +36,14 @@ export function Workspace() {
       {wide ? (
         <main className="grid min-h-0 flex-1 grid-cols-[minmax(20rem,1fr)_minmax(0,1.5fr)_20rem]">
           <TextPanel view={view} onView={setView} className="border-e border-kumo-hairline" />
-          <section aria-label="Preview" className="preview flex min-h-0 flex-col justify-center gap-4 p-5">
+          <section aria-label={m.previewRegion} className="preview flex min-h-0 flex-col justify-center gap-4 p-5">
             <Stage />
             <Transport />
             <Timeline />
           </section>
-          <section aria-label="Subtitles" className="flex min-h-0 flex-col border-s border-kumo-hairline bg-kumo-base">
+          <section aria-label={m.subtitlesRegion} className="flex min-h-0 flex-col border-s border-kumo-hairline bg-kumo-base">
             <div className="flex h-13 shrink-0 items-center px-4">
-              <Tabs size="sm" aria-label="Subtitle settings" tabs={PANELS} value={panel} onValueChange={(value) => setPanel(value as Panel)} />
+              <Tabs size="sm" aria-label={m.subtitleSettingsLabel} tabs={panels} value={panel} onValueChange={(value) => setPanel(value as Panel)} />
             </div>
             <div key={panel} className="scroll-area min-h-0 flex-1 border-t border-kumo-hairline">
               {panel === "lines" ? <LinesPanel /> : <LookPanel />}
@@ -50,7 +52,7 @@ export function Workspace() {
         </main>
       ) : (
         <main className="flex min-h-0 flex-1 flex-col">
-          <section aria-label="Preview" className="compact flex shrink-0 flex-col gap-2 p-3">
+          <section aria-label={m.previewRegion} className="compact flex shrink-0 flex-col gap-2 p-3">
             <Stage />
             <Transport />
             <Timeline compact />
@@ -58,8 +60,8 @@ export function Workspace() {
           <div className="border-y border-kumo-hairline bg-kumo-base px-3 py-2">
             <Tabs
               size="sm"
-              aria-label="Text and settings"
-              tabs={[{ value: "transcript", label: "Transcript" }, { value: "subtitles", label: "Subtitles" }, ...PANELS]}
+              aria-label={m.textAndSettingsLabel}
+              tabs={[{ value: "transcript", label: m.tabTranscript }, { value: "subtitles", label: m.tabSubtitles }, ...panels]}
               value={open}
               onValueChange={(value) => setOpen(value as TextView | Panel)}
             />
@@ -82,6 +84,7 @@ export function Workspace() {
 function useLeave() {
   const busy = useSession((s) => s.progress !== null);
   const [asking, setAsking] = useState(false);
+  const m = useT();
 
   useEffect(() => {
     if (!busy) return;
@@ -104,10 +107,10 @@ function useLeave() {
   const dialog = (
     <Dialog.Root open={asking && busy} onOpenChange={setAsking}>
       <Dialog size="sm" className="p-6">
-        <Dialog.Title className="text-lg font-semibold">Stop transcribing?</Dialog.Title>
-        <Dialog.Description className="mt-2 text-kumo-subtle">The text so far is kept. To go on later, open it again and choose the same file.</Dialog.Description>
+        <Dialog.Title className="text-lg font-semibold">{m.leaveTitle}</Dialog.Title>
+        <Dialog.Description className="mt-2 text-kumo-subtle">{m.leaveDesc}</Dialog.Description>
         <div className="mt-6 flex justify-end gap-2">
-          <Dialog.Close render={<Button variant="secondary">Keep going</Button>} />
+          <Dialog.Close render={<Button variant="secondary">{m.keepGoing}</Button>} />
           <Button
             variant="primary"
             onClick={() => {
@@ -115,7 +118,7 @@ function useLeave() {
               closeProject();
             }}
           >
-            Stop and leave
+            {m.stopAndLeave}
           </Button>
         </div>
       </Dialog>

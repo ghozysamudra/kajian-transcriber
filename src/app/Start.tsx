@@ -3,13 +3,15 @@ import { FileAudioIcon, FileVideoIcon, TrashIcon, UploadSimpleIcon } from "@phos
 import { type DragEvent, useEffect, useState } from "react";
 import { clock } from "../export/plain.ts";
 import { missingBytes } from "../models/models.ts";
-import { LANG_NAMES, LANGS, type Lang } from "../pipeline/types.ts";
+import { LANGS, type Lang } from "../pipeline/types.ts";
 import { deleteProject, listProjects, loadSettings, openProject, saveProject, type Summary } from "../state/library.ts";
 import { isUnfinished, openSaved, startTranscription } from "../state/session.ts";
-import { IconButton, megabytes, ModeButton, showError, toasts } from "./parts.tsx";
+import { useT } from "./i18n.ts";
+import { IconButton, LocaleButton, megabytes, ModeButton, showError, toasts } from "./parts.tsx";
 import { chooseFile, problemWith } from "./pick.ts";
 
 export function Start() {
+  const m = useT();
   return (
     <div className="min-h-dvh">
       <header className="flex h-14 items-center justify-between px-4 sm:px-6">
@@ -17,22 +19,23 @@ export function Start() {
           <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="size-6" />
           Kajian Transcriber
         </span>
-        <ModeButton />
+        <div className="flex items-center gap-1">
+          <LocaleButton />
+          <ModeButton />
+        </div>
       </header>
       <main className="mx-auto flex max-w-152 flex-col gap-10 px-4 pt-[clamp(1.5rem,8vh,5rem)] pb-16">
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-balance">Turn a kajian into text and subtitles</h1>
-            <p className="text-lg text-pretty text-kumo-subtle">
-              For recordings that mix Indonesian, Arabic and English. Your file stays on this device: nothing is uploaded.
-            </p>
+            <h1 className="text-2xl font-semibold tracking-tight text-balance">{m.startTitle}</h1>
+            <p className="text-lg text-pretty text-kumo-subtle">{m.startLead}</p>
           </div>
           <NewTranscript />
         </div>
         <Saved />
         <footer className="text-xs text-kumo-subtle">
           <Link variant="current" href={`${import.meta.env.BASE_URL}licenses.txt`} target="_blank">
-            Licenses
+            {m.licenses}
           </Link>
         </footer>
       </main>
@@ -45,11 +48,12 @@ function NewTranscript() {
   const [langs, setLangs] = useState<Lang[]>(() => loadSettings().langs);
   const [over, setOver] = useState(false);
   const missing = useMissingModels(langs);
+  const m = useT();
 
   const choose = async (chosen: File | undefined) => {
     if (!chosen) return;
     const problem = await problemWith(chosen);
-    if (problem) showError("This file can’t be used", problem);
+    if (problem) showError(m.fileUnusableTitle, problem);
     else setFile(chosen);
   };
   // A file that misses the box would otherwise replace the page.
@@ -89,38 +93,39 @@ function NewTranscript() {
                 <p className="text-sm text-kumo-subtle">{megabytes(file.size)}</p>
               </div>
               <Button size="sm" onClick={() => chooseFile(choose)}>
-                Change
+                {m.changeFile}
               </Button>
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3 px-4 py-9 text-center">
               <Button variant="primary" size="lg" icon={UploadSimpleIcon} onClick={() => chooseFile(choose)}>
-                Choose a recording
+                {m.chooseARecording}
               </Button>
               <p className="text-sm text-balance text-kumo-subtle">
-                <span className="pointer-coarse:hidden">Or drop it here. </span>Audio and video both work: MP3, M4A, WAV, MP4, MOV, MKV and more.
+                <span className="pointer-coarse:hidden">{m.dropHintPrefix}</span>
+                {m.dropHintFormats}
               </p>
             </div>
           )}
         </div>
         <Checkbox.Group
-          legend="Languages in the recording"
+          legend={m.languagesLegend}
           orientation="horizontal"
           className="[&>div]:gap-x-5"
           value={langs}
           onValueChange={(value) => setLangs(LANGS.filter((l) => value.includes(l)))}
         >
           {LANGS.map((lang) => (
-            <Checkbox.Item key={lang} value={lang} label={LANG_NAMES[lang]} />
+            <Checkbox.Item key={lang} value={lang} label={m.langs[lang]} />
           ))}
         </Checkbox.Group>
       </LayerCard.Primary>
       <LayerCard.Secondary className="my-0 flex items-center justify-between gap-4 px-4 py-3 sm:px-5">
         <p className="text-sm font-normal text-pretty text-kumo-subtle">
-          {missing === null ? "" : missing > 0 ? `Speech models are downloaded once: ${megabytes(missing)}.` : "The speech models are on this device."}
+          {missing === null ? "" : missing > 0 ? m.modelsDownloadOnce(megabytes(missing)) : m.modelsReady}
         </p>
         <Button variant="primary" className="shrink-0" disabled={!file || langs.length === 0} onClick={() => file && void startTranscription(file, langs)}>
-          Transcribe
+          {m.transcribe}
         </Button>
       </LayerCard.Secondary>
     </LayerCard>
@@ -146,6 +151,7 @@ function useMissingModels(langs: Lang[]): number | null {
 function Saved() {
   const [list, setList] = useState<Summary[] | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
+  const m = useT();
   const refresh = () => void listProjects().then(setList);
   useEffect(refresh, []);
   if (!list?.length) return null;
@@ -155,21 +161,21 @@ function Saved() {
     await deleteProject(id);
     refresh();
     toasts.add({
-      title: `Deleted “${name}”`,
-      actions: project && [{ children: "Undo", size: "sm", variant: "secondary", onClick: () => void saveProject(project).then(refresh) }],
+      title: m.deletedToast(name),
+      actions: project && [{ children: m.undo, size: "sm", variant: "secondary", onClick: () => void saveProject(project).then(refresh) }],
     });
   };
   const open = (id: string) => {
     setOpening(id);
     openSaved(id).catch((error) => {
       setOpening(null);
-      showError("The transcript could not be opened", error);
+      showError(m.openFailedTitle, error);
     });
   };
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="font-medium">Transcripts on this device</h2>
+      <h2 className="font-medium">{m.savedHeading}</h2>
       <ul className="overflow-hidden rounded-lg bg-kumo-base ring ring-kumo-hairline">
         {list.map((item) => {
           return (
@@ -177,11 +183,11 @@ function Saved() {
               <button type="button" className="min-w-0 flex-1 cursor-pointer px-4 py-3 text-start outline-kumo-focus focus-visible:outline-2 focus-visible:-outline-offset-2" onClick={() => open(item.id)}>
                 <span className="block truncate font-medium">{item.name}</span>
                 <span className="block text-sm text-kumo-subtle">
-                  {new Date(item.created).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" })}
+                  {new Date(item.created).toLocaleDateString(m.langTag, { day: "numeric", month: "short", year: "numeric" })}
                   {" · "}
-                  {isUnfinished(item) ? `${clock(item.heard)} of ${clock(item.duration)} transcribed` : clock(item.duration)}
+                  {isUnfinished(item) ? m.savedTranscribedOf(clock(item.heard), clock(item.duration)) : clock(item.duration)}
                   {" · "}
-                  {item.words.toLocaleString("en")} words
+                  {m.savedWords(item.words.toLocaleString(m.langTag))}
                 </span>
               </button>
               {opening === item.id ? (
@@ -191,9 +197,9 @@ function Saved() {
               ) : (
                 <IconButton
                   size="sm"
-                  label={`Delete ${item.name}`}
+                  label={m.deleteItem(item.name)}
                   icon={TrashIcon}
-                  onClick={() => remove(item).catch((error) => showError("The transcript could not be deleted", error))}
+                  onClick={() => remove(item).catch((error) => showError(m.deleteFailedTitle, error))}
                 />
               )}
             </li>

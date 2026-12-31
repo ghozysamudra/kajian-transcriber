@@ -1,6 +1,7 @@
 import { Button, type ButtonProps, createKumoToastManager, Switch, Tooltip } from "@cloudflare/kumo";
-import { MoonIcon, SunIcon } from "@phosphor-icons/react";
+import { MoonIcon, SunIcon, TranslateIcon } from "@phosphor-icons/react";
 import { type ReactNode, useSyncExternalStore } from "react";
+import { setLocale, t, useLocale, useT } from "./i18n.ts";
 import { setMode, useMode } from "./theme.ts";
 
 /** Short messages at the edge of the screen, also from outside of components. */
@@ -12,12 +13,13 @@ export function showError(title: string, error: unknown) {
 
 /** Copies text and says so. */
 export async function copyText(text: string, done: string) {
+  const m = t();
   try {
-    if (!navigator.clipboard) throw new Error("Browsers only allow this on https pages.");
+    if (!navigator.clipboard) throw new Error(m.clipboardHttpsError);
     await navigator.clipboard.writeText(text);
     toasts.add({ title: done });
   } catch (error) {
-    showError("The text could not be copied", error);
+    showError(m.copyFailedTitle, error);
   }
 }
 
@@ -28,7 +30,29 @@ export function IconButton({ label, ...props }: Omit<ButtonProps, "children" | "
 
 export function ModeButton() {
   const dark = useMode() === "dark";
-  return <IconButton label={dark ? "Light mode" : "Dark mode"} icon={dark ? SunIcon : MoonIcon} onClick={() => setMode(dark ? "light" : "dark")} />;
+  const m = useT();
+  return <IconButton label={dark ? m.lightMode : m.darkMode} icon={dark ? SunIcon : MoonIcon} onClick={() => setMode(dark ? "light" : "dark")} />;
+}
+
+export function LocaleButton() {
+  const locale = useLocale();
+  const m = useT();
+  return (
+    <Tooltip
+      content={m.switchLocaleLabel}
+      render={
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={TranslateIcon}
+          aria-label={m.switchLocaleLabel}
+          onClick={() => setLocale(locale === "id" ? "en" : "id")}
+        >
+          {m.localeShort}
+        </Button>
+      }
+    />
+  );
 }
 
 export function useMedia(query: string): boolean {
@@ -75,9 +99,7 @@ export function Toggle({ label, checked, onChange }: { label: string; checked: b
 
 export const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 
-/** 754 → "13 min", 4000 → "1 h 7 min" */
+/** 754 → "13 mnt" / "13 min", 4000 → "1 jam 7 mnt" / "1 h 7 min" */
 export function minutes(seconds: number): string {
-  if (seconds < 50) return `${Math.max(5, Math.round(seconds / 5) * 5)} s`;
-  const m = Math.max(1, Math.round(seconds / 60));
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+  return t().formatDuration(seconds);
 }

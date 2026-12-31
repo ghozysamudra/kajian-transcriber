@@ -2,10 +2,11 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useRef } from "react"
 import { clock } from "../export/plain.ts";
 import { type Cue, cueAt } from "../pipeline/cues.ts";
 import { lineText, readsRightToLeft } from "../pipeline/text.ts";
-import { LANGS, LANG_NAMES, type Word } from "../pipeline/types.ts";
+import { LANGS, type Word } from "../pipeline/types.ts";
 import { useSubtitles } from "../state/cues.ts";
 import { currentTime, onTick, seek, useTime } from "../state/playback.ts";
 import { PEAKS_PER_SECOND, useSession } from "../state/session.ts";
+import { useT } from "./i18n.ts";
 import { useMode } from "./theme.ts";
 
 // Two strips: the whole recording, coloured by language, and the few seconds around the playhead with the subtitles as
@@ -164,6 +165,7 @@ export function Timeline({ compact = false }: { compact?: boolean }) {
   const head = useRef<HTMLSpanElement>(null);
   const drag = useRef<{ x: number; time: number; moved: boolean } | null>(null);
   const shown = useTime(Math.floor);
+  const m = useT();
 
   useEffect(() => {
     const [root, all, near] = [box.current, overview.current, closeup.current];
@@ -209,11 +211,11 @@ export function Timeline({ compact = false }: { compact?: boolean }) {
       <div
         role="slider"
         tabIndex={0}
-        aria-label="Position in the recording"
+        aria-label={m.timelinePosition}
         aria-valuemin={0}
         aria-valuemax={Math.floor(duration)}
         aria-valuenow={shown}
-        aria-valuetext={`${clock(shown)} of ${clock(duration)}`}
+        aria-valuetext={m.timelineValueText(clock(shown), clock(duration))}
         className="relative cursor-pointer touch-none rounded outline-kumo-focus focus-visible:outline-2 focus-visible:outline-offset-2"
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -264,7 +266,7 @@ export function Timeline({ compact = false }: { compact?: boolean }) {
             {LANGS.map((lang) => (
               <li key={lang} className="flex items-center gap-1.5">
                 <span className="size-2 rounded-xs" style={{ background: `var(--color-lang-${lang})` }} />
-                {LANG_NAMES[lang]}
+                {m.langs[lang]}
               </li>
             ))}
           </ul>

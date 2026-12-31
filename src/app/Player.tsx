@@ -20,6 +20,7 @@ import { decodeSound, useSession } from "../state/session.ts";
 import { STYLE_DEFAULTS } from "../style/style.ts";
 import { Overlay } from "./Overlay.tsx";
 import { chooseAgain } from "./actions.ts";
+import { useT } from "./i18n.ts";
 import { IconButton } from "./parts.tsx";
 
 export const SHAPES: Record<FrameShape, [number, number]> = { "16:9": [16, 9], "9:16": [9, 16], "1:1": [1, 1] };
@@ -56,13 +57,14 @@ function OwnSound() {
   const picture = useSession((s) => Boolean(s.project?.picture));
   const failed = usePlayback((s) => s.failed);
   const [gaveUp, setGaveUp] = useState(false);
+  const m = useT();
   useEffect(() => {
     if (!busy) decodeSound().catch(() => setGaveUp(true));
   }, [busy]);
   if (ready && !(failed && picture)) return null;
 
-  const problem = !failed ? "This browser does not know the sound format of this video." : picture ? "This browser cannot show this kind of video." : "This browser cannot play this file.";
-  const next = ready ? "You hear its sound only." : gaveUp ? "The transcript and subtitles still work." : busy ? "Its sound can be played when the transcript is ready." : "Preparing its sound…";
+  const problem = !failed ? m.ownSoundNoAudioCodec : picture ? m.ownSoundNoVideo : m.ownSoundNoFile;
+  const next = ready ? m.ownSoundOnlyAudio : gaveUp ? m.ownSoundStillWorks : busy ? m.ownSoundWaitTranscript : m.ownSoundPreparing;
   return (
     <p className="absolute inset-x-0 top-0 flex items-center gap-2 bg-black/60 p-3 text-sm text-pretty text-white/80">
       {!ready && !gaveUp && !busy && <Loader size={14} />}
@@ -73,11 +75,12 @@ function OwnSound() {
 
 /** A saved transcript is there, its recording is not: the app keeps no copies of recordings. */
 function ChooseAgain() {
+  const m = useT();
   return (
     <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 p-6 text-center text-sm text-white/80">
-      <p className="max-w-72 text-pretty">Recordings are not copied into the browser. Choose the file again to play it.</p>
+      <p className="max-w-72 text-pretty">{m.chooseAgainNote}</p>
       <Button size="sm" icon={FileVideoIcon} onClick={chooseAgain}>
-        Choose recording
+        {m.chooseRecording}
       </Button>
     </div>
   );
@@ -92,6 +95,7 @@ export function Transport() {
   const failed = usePlayback((s) => s.failed);
   const playable = useSession((s) => s.source !== null) && (!failed || sound);
   const { cues } = useSubtitles();
+  const m = useT();
   const jump = (by: 1 | -1) => {
     const time = currentTime();
     const at = cueAt(cues, time, true);
@@ -103,30 +107,30 @@ export function Transport() {
   return (
     <div className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-1">
-        <IconButton label="Back 5 seconds" icon={ArrowCounterClockwiseIcon} disabled={!playable} onClick={() => seek(currentTime() - 5)} />
+        <IconButton label={m.back5s} icon={ArrowCounterClockwiseIcon} disabled={!playable} onClick={() => seek(currentTime() - 5)} />
         <span className="max-sm:hidden">
-          <IconButton label="Previous subtitle" icon={SkipBackIcon} disabled={cues.length === 0} onClick={() => jump(-1)} />
+          <IconButton label={m.prevSubtitle} icon={SkipBackIcon} disabled={cues.length === 0} onClick={() => jump(-1)} />
         </span>
         <Button
           variant="primary"
           shape="circle"
           size="lg"
           icon={playing ? <PauseIcon weight="fill" /> : <PlayIcon weight="fill" />}
-          aria-label={playing ? "Pause" : "Play"}
+          aria-label={playing ? m.pause : m.play}
           disabled={!playable}
           onClick={togglePlay}
         />
         <span className="max-sm:hidden">
-          <IconButton label="Next subtitle" icon={SkipForwardIcon} disabled={cues.length === 0} onClick={() => jump(1)} />
+          <IconButton label={m.nextSubtitle} icon={SkipForwardIcon} disabled={cues.length === 0} onClick={() => jump(1)} />
         </span>
-        <IconButton label="Forward 5 seconds" icon={ArrowClockwiseIcon} disabled={!playable} onClick={() => seek(currentTime() + 5)} />
+        <IconButton label={m.forward5s} icon={ArrowClockwiseIcon} disabled={!playable} onClick={() => seek(currentTime() + 5)} />
         <span className="ps-2 text-sm tabular-nums text-kumo-subtle">
           <Clock /> / {clock(duration)}
         </span>
       </div>
       <div className="flex items-center gap-2">
-        <Select aria-label="Speed" size="sm" items={RATES} value={String(rate)} onValueChange={(value) => setRate(Number(value))} />
-        <IconButton label={muted ? "Sound on" : "Mute"} icon={muted ? SpeakerSlashIcon : SpeakerHighIcon} disabled={!playable} onClick={() => setMuted(!muted)} />
+        <Select aria-label={m.speed} size="sm" items={RATES} value={String(rate)} onValueChange={(value) => setRate(Number(value))} />
+        <IconButton label={muted ? m.soundOn : m.mute} icon={muted ? SpeakerSlashIcon : SpeakerHighIcon} disabled={!playable} onClick={() => setMuted(!muted)} />
       </div>
     </div>
   );
