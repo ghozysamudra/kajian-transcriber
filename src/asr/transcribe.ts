@@ -25,6 +25,8 @@ export interface TranscribeOptions {
   onInfo: (info: Partial<MediaInfo>) => void;
   /** Loudness of the next piece of sound, one value (0–255) for every 50 ms. */
   onSound: (peaks: Uint8Array<ArrayBuffer>) => void;
+  /** Called as soon as the sound of the whole file has been decoded, while recognition may still be running. */
+  onDecoded?: (recording: Recording) => void;
   /** The next words of the transcript. */
   onWords: (words: Word[]) => void;
 }
@@ -74,7 +76,7 @@ export async function transcribe(file: Blob, options: TranscribeOptions): Promis
   }
 }
 
-async function run(file: Blob, pool: SpeechPool, { langs, after, signal, onProgress, onInfo, onSound, onWords }: TranscribeOptions): Promise<Recording> {
+async function run(file: Blob, pool: SpeechPool, { langs, after, signal, onProgress, onInfo, onSound, onDecoded, onWords }: TranscribeOptions): Promise<Recording> {
   const words = await loadLexicon();
   let recording = new Recording();
   let duration = 0;
@@ -174,6 +176,7 @@ async function run(file: Blob, pool: SpeechPool, { langs, after, signal, onProgr
   });
   duration = recording.seconds;
   onInfo({ duration });
+  onDecoded?.(recording);
   plan(true);
   await Promise.all(blocks);
   signal.throwIfAborted();

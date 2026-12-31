@@ -1,13 +1,13 @@
 import type { Progress } from "../asr/transcribe.ts";
 import { listenAgain, transcribe } from "../asr/transcribe.ts";
-import { FileError, readMedia, Recording } from "../media/read.ts";
+import { FileError, indexMedia, readMedia, Recording } from "../media/read.ts";
 import type { CueOptions } from "../pipeline/cues.ts";
 import { retime } from "../pipeline/retime.ts";
 import { withPunctuationOf } from "../pipeline/text.ts";
 import type { Lang, Word } from "../pipeline/types.ts";
 import type { SubtitleStyle } from "../style/style.ts";
 import { type FrameShape, loadSettings, openProject, type Project, saveProject, saveSettings } from "./library.ts";
-import { resetPlayback } from "./playback.ts";
+import { clearFailed, mediaDuration, preservePlayback, resetPlayback } from "./playback.ts";
 import { createStore, useStore } from "./store.ts";
 
 /** The transcript that is open, and what is being done to it. */
@@ -36,6 +36,8 @@ export const useSession = <S>(select: (state: Session) => S) => useStore(session
 let file: File | null = null;
 let recording: Recording | null = null;
 let running: AbortController | null = null;
+let indexing: AbortController | null = null;
+let wantWav = false;
 
 export const PEAKS_PER_SECOND = 20;
 const UNDO_STEPS = 100;
@@ -77,9 +79,52 @@ function setSource(next: Blob | null) {
   session.set({ source: next && URL.createObjectURL(next), sound: null });
 }
 
+/** Swaps the player's audio source to a seek-accurate version without losing position or playback state. */
+function replaceSource(next: Blob) {
+  const { source } = session.get();
+  preservePlayback();
+  if (source) URL.revokeObjectURL(source);
+  session.set({ source: URL.createObjectURL(next) });
+  clearFailed();
+  wantWav = false;
+}
+
+/** Makes unindexed audio streams (MP3, ADTS) seek accurately on long recordings. */
+async function preparePlayback(chosen: File) {
+  indexing?.abort();
+  const controller = new AbortController();
+  indexing = controller;
+  wantWav = false;
+  try {
+    const result = await indexMedia(chosen, controller.signal);
+    if (file !== chosen || controller.signal.aborted) return;
+    if (result.mode === "mp4") {
+      replaceSource(result.blob);
+    } else if (result.mode === "wav") {
+      wantWav = true;
+      if (recording) {
+        replaceSource(recording.toWav());
+      } else if (!running) {
+        const whole = new Recording(session.get().project?.duration);
+        await readMedia(chosen, { onAudio: (pcm) => whole.push(pcm), signal: controller.signal }, { vad: false });
+        if (file !== chosen || controller.signal.aborted) return;
+        recording = whole;
+        if (wantWav) replaceSource(whole.toWav());
+      }
+    }
+  } catch {
+    // Aborted, or the file could not be indexed; the original source stays in place.
+  } finally {
+    if (indexing === controller) indexing = null;
+  }
+}
+
 export function closeProject() {
   running?.abort();
   running = null;
+  indexing?.abort();
+  indexing = null;
+  wantWav = false;
   saveNow();
   setSource(null);
   resetPlayback();
@@ -110,6 +155,7 @@ export async function startTranscription(chosen: File, langs: Lang[]) {
   };
   session.set({ project, progress: { phase: "start" } });
   setSource(chosen);
+  void preparePlayback(chosen);
   await run(chosen, project.id, langs);
 }
 
@@ -152,6 +198,14 @@ async function run(chosen: File, id: string, langs: Lang[]) {
         const fresh = peaks.slice(Math.max(0, (known?.length ?? 0) - peaksRead));
         peaksRead += peaks.length;
         if (fresh.length) update({ peaks: append(known, fresh) });
+      },
+      onDecoded: (decoded) => {
+        if (!current()) return;
+        recording = decoded;
+        const project = session.get().project;
+        const playerDur = mediaDuration();
+        const drifted = !project?.picture && Number.isFinite(playerDur) && Math.abs(playerDur - decoded.seconds) > 1;
+        if (wantWav || drifted) replaceSource(decoded.toWav());
       },
       onWords: (words) => {
         update({ words: [...(session.get().project?.words ?? []), ...words] });
@@ -198,10 +252,14 @@ export async function openSaved(id: string) {
 
 /** Gives a saved transcript its recording back. */
 export function attachFile(chosen: File) {
+  indexing?.abort();
+  indexing = null;
+  wantWav = false;
   file = chosen;
   recording = null;
   resetPlayback();
   setSource(chosen);
+  void preparePlayback(chosen);
 }
 
 /** Gets the sound the app decoded itself, for files the browser cannot play. */
@@ -210,7 +268,7 @@ export async function decodeSound() {
   const chosen = file;
   if (!recording) {
     const whole = new Recording(session.get().project?.duration);
-    await readMedia(chosen, { onAudio: (pcm) => whole.push(pcm) });
+    await readMedia(chosen, { onAudio: (pcm) => whole.push(pcm) }, { vad: false });
     if (file !== chosen) return;
     recording = whole;
   }
@@ -303,7 +361,7 @@ export async function changeLanguage(from: number, to: number, lang: Lang) {
   if (recording) sound = recording.slice(start, end);
   else {
     const part = new Recording(end - start);
-    await readMedia(file, { onAudio: (pcm) => part.push(pcm) }, { from: start, to: end });
+    await readMedia(file, { onAudio: (pcm) => part.push(pcm) }, { from: start, to: end, vad: false });
     sound = part.slice(0, part.seconds);
   }
   const heard = await listenAgain(sound, start, lang);

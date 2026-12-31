@@ -20,7 +20,11 @@ const REASONS: Record<string, string> = {
 };
 
 /** Reads the sound of an audio or video file, from start to end or only between two times (s). */
-export async function readMedia(file: Blob, events: MediaEvents, range: { from?: number; to?: number } = {}): Promise<void> {
+export async function readMedia(
+  file: Blob,
+  events: MediaEvents,
+  range: { from?: number; to?: number; vad?: boolean } = {},
+): Promise<void> {
   const worker = new Worker(new URL("./media.worker.ts", import.meta.url), { type: "module", name: "media" });
   const send = (request: MediaRequest, transfer: Transferable[] = []) => worker.postMessage(request, transfer);
   try {
@@ -33,15 +37,50 @@ export async function readMedia(file: Blob, events: MediaEvents, range: { from?:
         if (data.type === "info") events.onInfo?.(data.info);
         else if (data.type === "audio") events.onAudio(data.pcm, data.speech);
         else if (data.type === "done") resolve();
-        else if (data.reason === "codec") {
+        else if (data.type === "error" && data.reason === "codec") {
           // Browsers without WebCodecs, and pages that are not on https, can still decode a file as a whole.
           decodeWhole(file, range).then(
-            (samples) => send({ type: "samples", samples, last: true }, [samples.buffer]),
+            (samples) => send({ type: "samples", samples, last: true, vad: range.vad }, [samples.buffer]),
             () => reject(new FileError(`This browser can’t decode the sound of this file (${data.message}). Try Chrome or Edge, or convert it to MP3.`)),
           );
-        } else reject(REASONS[data.reason] ? new FileError(REASONS[data.reason]) : new Error(data.message));
+        } else if (data.type === "error") {
+          reject(REASONS[data.reason] ? new FileError(REASONS[data.reason]) : new Error(data.message));
+        }
       };
       send({ type: "file", file, ...range });
+    });
+  } finally {
+    worker.terminate();
+  }
+}
+
+export type IndexedMedia = { mode: "keep" | "wav" } | { mode: "mp4"; blob: Blob };
+
+/**
+ * Unindexed audio streams (MP3, ADTS) drift by seconds when a browser seeks in long recordings. Where the browser
+ * supports it, remuxing losslessly into an MP4 container gives exact seeking at the original quality; otherwise the
+ * caller should play the decoded WAV.
+ */
+export async function indexMedia(file: Blob, signal?: AbortSignal): Promise<IndexedMedia> {
+  const probe = typeof document !== "undefined" ? document.createElement("audio") : null;
+  const allowMp3InMp4 = probe ? probe.canPlayType('audio/mp4; codecs="mp3"') !== "" : false;
+  const allowAacInMp4 = probe ? probe.canPlayType('audio/mp4; codecs="mp4a.40.2"') !== "" : false;
+  const worker = new Worker(new URL("./media.worker.ts", import.meta.url), { type: "module", name: "media-index" });
+  try {
+    return await new Promise<IndexedMedia>((resolve, reject) => {
+      const stop = () => reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+      if (signal?.aborted) return stop();
+      signal?.addEventListener("abort", stop, { once: true });
+      worker.onerror = () => resolve({ mode: "keep" });
+      worker.onmessage = ({ data }: MessageEvent<MediaReply>) => {
+        if (data.type === "indexed") {
+          resolve(data.mode === "mp4" ? { mode: "mp4", blob: new Blob([data.buffer], { type: "audio/mp4" }) } : { mode: data.mode });
+        } else if (data.type === "error") {
+          resolve({ mode: "keep" });
+        }
+      };
+      const request: MediaRequest = { type: "index", file, allowMp3InMp4, allowAacInMp4 };
+      worker.postMessage(request);
     });
   } finally {
     worker.terminate();

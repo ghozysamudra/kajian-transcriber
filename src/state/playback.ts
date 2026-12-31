@@ -21,6 +21,8 @@ let now = 0;
 /** Where playing started. */
 let since = 0;
 let frame = 0;
+/** Keeps playing across a swap of the underlying audio source (e.g. raw MP3 -> indexed MP4/WAV). */
+let resume = false;
 const ticks = new Set<() => void>();
 
 function tick() {
@@ -48,6 +50,19 @@ const keepInStep = () => {
   if (sound && media && Math.abs(sound.currentTime - media.currentTime) > 0.12) sound.currentTime = media.currentTime;
 };
 
+const syncLoaded = () => {
+  if (!media) return;
+  const { rate, muted, silent } = playback.get();
+  media.playbackRate = rate;
+  media.muted = muted || silent;
+  if (Number.isFinite(media.duration)) now = Math.min(now, media.duration);
+  media.currentTime = now;
+  if (resume) {
+    resume = false;
+    void media.play().catch(() => playback.set({ playing: false }));
+  }
+};
+
 const events: Record<string, () => void> = {
   play: () => {
     since = media?.currentTime ?? 0;
@@ -68,6 +83,11 @@ const events: Record<string, () => void> = {
     keepInStep();
     tick();
   },
+  seeked: () => {
+    since = media?.currentTime ?? 0;
+    keepInStep();
+    tick();
+  },
   timeupdate: () => {
     tick();
     if (sound) keepInStep();
@@ -76,13 +96,9 @@ const events: Record<string, () => void> = {
       if (media) media.muted = true;
     }
   },
-  loadedmetadata: () => {
-    if (media) {
-      media.playbackRate = playback.get().rate;
-      media.currentTime = now;
-    }
-  },
+  loadedmetadata: syncLoaded,
   error: () => {
+    resume = false;
     if (media?.error) playback.set({ failed: true, playing: false });
   },
 };
@@ -92,8 +108,12 @@ export function attach(element: HTMLMediaElement | null) {
   if (media) for (const [name, handler] of Object.entries(events)) media.removeEventListener(name, handler);
   cancelAnimationFrame(frame);
   media = element;
-  if (media) for (const [name, handler] of Object.entries(events)) media.addEventListener(name, handler);
-  else playback.set({ playing: false });
+  if (media) {
+    for (const [name, handler] of Object.entries(events)) media.addEventListener(name, handler);
+    if (media.readyState >= 1) syncLoaded();
+  } else if (!resume) {
+    playback.set({ playing: false });
+  }
 }
 
 /** For the ref of the element that adds the sound to a silent video. */
@@ -107,8 +127,21 @@ export function attachSound(element: HTMLMediaElement | null) {
   if (playing) void sound.play().catch(() => {});
 }
 
+export function preservePlayback() {
+  resume = playback.get().playing;
+}
+
+export function clearFailed() {
+  if (playback.get().failed) playback.set({ failed: false });
+}
+
+export function mediaDuration() {
+  return media?.duration ?? Number.NaN;
+}
+
 export function resetPlayback() {
   now = 0;
+  resume = false;
   playback.set({ playing: false, failed: false, silent: false });
 }
 

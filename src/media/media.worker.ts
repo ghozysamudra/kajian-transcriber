@@ -1,4 +1,16 @@
-import { ALL_FORMATS, BlobSource, Input, type InputAudioTrack, AudioSampleSink } from "mediabunny";
+import {
+  ALL_FORMATS,
+  AdtsInputFormat,
+  AudioSampleSink,
+  BlobSource,
+  BufferTarget,
+  Conversion,
+  Input,
+  type InputAudioTrack,
+  Mp3InputFormat,
+  Mp4OutputFormat,
+  Output,
+} from "mediabunny";
 import { Engine, SAMPLE_RATE, VAD_CHUNK, type VoiceActivity } from "../engine/wasm.ts";
 import { loadEngine, loadModel } from "../models/models.ts";
 import { Resampler } from "./resample.ts";
@@ -7,9 +19,11 @@ import { Resampler } from "./resample.ts";
 // file that are needed are in memory, so the size of a video does not matter.
 
 export type MediaRequest =
-  | { type: "file"; file: Blob; from?: number; to?: number }
+  | { type: "file"; file: Blob; from?: number; to?: number; vad?: boolean }
   /** Sound that was decoded elsewhere, at 16 kHz. */
-  | { type: "samples"; samples: Float32Array; last: boolean };
+  | { type: "samples"; samples: Float32Array; last: boolean; vad?: boolean }
+  /** Wraps an unindexed audio stream (MP3, ADTS) in an MP4 container so seeking stays in step on long files. */
+  | { type: "index"; file: Blob; allowMp3InMp4: boolean; allowAacInMp4: boolean };
 
 export interface MediaInfo {
   /** Seconds. */
@@ -20,8 +34,10 @@ export interface MediaInfo {
 
 export type MediaReply =
   | { type: "info"; info: MediaInfo }
-  /** The next piece of the sound, and P(speech) for every 32 ms of it. */
+  /** The next piece of the sound, and P(speech) for every 32 ms of it (empty when `vad` is false). */
   | { type: "audio"; pcm: Int16Array<ArrayBuffer>; speech: Float32Array<ArrayBuffer> }
+  | { type: "indexed"; mode: "keep" | "wav" }
+  | { type: "indexed"; mode: "mp4"; buffer: ArrayBuffer }
   | { type: "done" }
   | { type: "error"; reason: "no-audio" | "format" | "codec" | "other"; message: string };
 
@@ -42,11 +58,11 @@ const MAX_GAP = 1800;
 
 /** Collects 16 kHz sound, listens for speech in it, and sends both on in pieces. */
 class Listener {
-  private readonly vad: VoiceActivity;
+  private readonly vad: VoiceActivity | null;
   private readonly piece = new Float32Array(PIECE * SAMPLE_RATE);
   private filled = 0;
 
-  constructor(vad: VoiceActivity) {
+  constructor(vad: VoiceActivity | null) {
     this.vad = vad;
   }
 
@@ -62,9 +78,14 @@ class Listener {
 
   send() {
     if (this.filled === 0) return;
-    const whole = Math.ceil(this.filled / VAD_CHUNK) * VAD_CHUNK;
-    this.piece.fill(0, this.filled, whole);
-    const speech = this.vad.run(this.piece.subarray(0, whole)) as Float32Array<ArrayBuffer>;
+    let speech: Float32Array<ArrayBuffer>;
+    if (this.vad) {
+      const whole = Math.ceil(this.filled / VAD_CHUNK) * VAD_CHUNK;
+      this.piece.fill(0, this.filled, whole);
+      speech = this.vad.run(this.piece.subarray(0, whole)) as Float32Array<ArrayBuffer>;
+    } else {
+      speech = new Float32Array(0);
+    }
     const pcm = new Int16Array(this.filled);
     for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-1, Math.min(1, this.piece[i])) * 32767;
     this.filled = 0;
@@ -140,15 +161,44 @@ async function decode(track: InputAudioTrack, origin: number, listener: Listener
   if (resampler) listener.push(resampler.finish());
 }
 
-const listener = (async () => {
-  const [engine, vad] = await Promise.all([loadEngine().then(Engine.create), loadModel("vad")]);
-  return new Listener(engine.loadVad(vad));
-})();
-listener.catch(() => {});
+async function indexAudio(file: Blob, allowMp3InMp4: boolean, allowAacInMp4: boolean) {
+  using input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  if (!(await input.canRead())) return post({ type: "indexed", mode: "keep" });
+  const format = await input.getFormat();
+  const isMp3 = format instanceof Mp3InputFormat;
+  const isAdts = format instanceof AdtsInputFormat;
+  if (!isMp3 && !isAdts) return post({ type: "indexed", mode: "keep" });
+  if ((isMp3 && !allowMp3InMp4) || (isAdts && !allowAacInMp4)) return post({ type: "indexed", mode: "wav" });
+
+  try {
+    const target = new BufferTarget();
+    const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target });
+    const conversion = await Conversion.init({ input, output });
+    if (!conversion.isValid) return post({ type: "indexed", mode: "wav" });
+    await conversion.execute();
+    if (!target.buffer) return post({ type: "indexed", mode: "wav" });
+    post({ type: "indexed", mode: "mp4", buffer: target.buffer }, [target.buffer]);
+  } catch {
+    post({ type: "indexed", mode: "wav" });
+  }
+}
+
+let vadListener: Promise<Listener> | undefined;
+let plainListener: Listener | undefined;
+
+function getListener(withVad: boolean): Promise<Listener> {
+  if (!withVad) return Promise.resolve((plainListener ??= new Listener(null)));
+  vadListener ??= Promise.all([loadEngine().then(Engine.create), loadModel("vad")]).then(([engine, vad]) => new Listener(engine.loadVad(vad)));
+  return vadListener;
+}
 
 addEventListener("message", async ({ data }: MessageEvent<MediaRequest>) => {
   try {
-    const listen = await listener;
+    if (data.type === "index") {
+      await indexAudio(data.file, data.allowMp3InMp4, data.allowAacInMp4);
+      return;
+    }
+    const listen = await getListener(data.vad ?? true);
     if (data.type === "file") await readFile(data.file, listen, data.from ?? 0, data.to ?? Infinity);
     else {
       listen.push(data.samples);
