@@ -11,6 +11,18 @@ export interface Release {
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.0.2",
+    date: "2027-01-01",
+    changes: {
+      id: [
+        "Memperbaiki layar menjadi kosong saat membuka menu Ekspor ketika jalur terjemahan sedang aktif.",
+      ],
+      en: [
+        "Fixed a blank-screen crash when opening the Export menu while a translated track is active.",
+      ],
+    },
+  },
+  {
     version: "1.0.1",
     date: "2026-12-31",
     changes: {

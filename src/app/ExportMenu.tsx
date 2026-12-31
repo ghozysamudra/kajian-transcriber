@@ -71,38 +71,42 @@ export function ExportMenu() {
           }
         />
         <DropdownMenu.Content align="end" className="min-w-64">
-          {track !== "original" && (
-            <>
-              <DropdownMenu.Label>{m.exportingTrackNote(m.translatedTrackBadge(m.langs[track]))}</DropdownMenu.Label>
-              <DropdownMenu.Separator />
-            </>
-          )}
-          <DropdownMenu.Item icon={FileVideoIcon} onClick={() => setVideoOpen(true)}>
-            {m.exportVideoItem}
-          </DropdownMenu.Item>
-          <DropdownMenu.Separator />
-          <DropdownMenu.Item icon={ClosedCaptioningIcon} onClick={run("srt")}>
-            {m.exportSrt}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item icon={FileTextIcon} onClick={run("txt")}>
-            {m.exportTxt}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item icon={ClockIcon} onClick={run("times")}>
-            {m.exportTimes}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            icon={CopyIcon}
-            onClick={() => void copyText(toText(activeWordsOf(session.get().project)), m.transcriptCopied)}
-          >
-            {m.copyTranscript}
-          </DropdownMenu.Item>
-          <DropdownMenu.Separator />
-          <DropdownMenu.Item icon={PaletteIcon} onClick={run("ass")}>
-            {m.exportAss}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item icon={GlobeIcon} onClick={run("vtt")}>
-            {m.exportVtt}
-          </DropdownMenu.Item>
+          <DropdownMenu.Group>
+            {track !== "original" && (
+              <>
+                <DropdownMenu.Label className="text-xs font-medium text-kumo-subtle">
+                  {m.exportingTrackNote(m.translatedTrackBadge(m.langs[track]))}
+                </DropdownMenu.Label>
+                <DropdownMenu.Separator />
+              </>
+            )}
+            <DropdownMenu.Item icon={FileVideoIcon} onClick={() => setVideoOpen(true)}>
+              {m.exportVideoItem}
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Item icon={ClosedCaptioningIcon} onClick={run("srt")}>
+              {m.exportSrt}
+            </DropdownMenu.Item>
+            <DropdownMenu.Item icon={FileTextIcon} onClick={run("txt")}>
+              {m.exportTxt}
+            </DropdownMenu.Item>
+            <DropdownMenu.Item icon={ClockIcon} onClick={run("times")}>
+              {m.exportTimes}
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              icon={CopyIcon}
+              onClick={() => void copyText(toText(activeWordsOf(session.get().project)), m.transcriptCopied)}
+            >
+              {m.copyTranscript}
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Item icon={PaletteIcon} onClick={run("ass")}>
+              {m.exportAss}
+            </DropdownMenu.Item>
+            <DropdownMenu.Item icon={GlobeIcon} onClick={run("vtt")}>
+              {m.exportVtt}
+            </DropdownMenu.Item>
+          </DropdownMenu.Group>
         </DropdownMenu.Content>
       </DropdownMenu>
       <ExportVideoDialog open={videoOpen} onOpenChange={setVideoOpen} />
