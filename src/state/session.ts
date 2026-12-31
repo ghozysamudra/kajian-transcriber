@@ -3,8 +3,10 @@ import { listenAgain, transcribe } from "../asr/transcribe.ts";
 import { FileError, indexMedia, readMedia, Recording } from "../media/read.ts";
 import type { CueOptions } from "../pipeline/cues.ts";
 import { retime } from "../pipeline/retime.ts";
-import { withPunctuationOf } from "../pipeline/text.ts";
+import { tokensOf, withPunctuationOf } from "../pipeline/text.ts";
 import type { Lang, Word } from "../pipeline/types.ts";
+import type { Place, Verse } from "../quran/find.ts";
+import { quote } from "../quran/quote.ts";
 import type { SubtitleStyle } from "../style/style.ts";
 import { GeminiError, type GeminiErrorCode } from "../translate/gemini.ts";
 import { type TranslationProgress, type TranslationResult, translateWords } from "../translate/translate.ts";
@@ -438,7 +440,7 @@ export function editText(from: number, to: number, text: string, breakAt?: numbe
   let at = 0;
   for (const line of text.split("\n")) {
     if (at > 0 && at < next.length && !next[at].para) next[at] = { ...next[at], para: true };
-    at += line.split(/\s+/).filter(Boolean).length;
+    at += tokensOf(line).length;
   }
   if (breakAt && next[breakAt]) next[breakAt] = { ...next[breakAt], cue: "new" };
   if (next.length === old.length && next.every((w, i) => w === old[i])) return;
@@ -512,6 +514,18 @@ export function replaceAll(ranges: { from: number; to: number; text: string }[])
     at = to;
   }
   setActiveWords([...words, ...source.slice(at)]);
+}
+
+/** Puts a verse as it is written in the place of what was heard, in the original track. */
+export function placeVerse(verse: Verse, place: Place, cite: "id" | "en" | null) {
+  const { project } = session.get();
+  if (project) replaceWords(verse.from, verse.to, quote(project.words, verse, place, cite), "original");
+}
+
+/** Keeps a quotation as it was heard, and doesn't bring it up again. */
+export function leaveAsHeard(start: number, end: number) {
+  const { project } = session.get();
+  if (project) change({ leftAsHeard: [...(project.leftAsHeard ?? []), [start, end]] });
 }
 
 // Translation tracks

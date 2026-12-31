@@ -6,6 +6,7 @@ import phosphor from "../licenses/phosphor-icons.txt?raw";
 import react from "../licenses/react.txt?raw";
 import silero from "../licenses/silero-vad.txt?raw";
 import tailwind from "../licenses/tailwindcss.txt?raw";
+import tanzil from "../licenses/tanzil.txt?raw";
 import tinyasr from "../licenses/tinyasr.txt?raw";
 import words from "../licenses/word-lists.txt?raw";
 import type { Locale } from "./i18n.ts";
@@ -38,6 +39,16 @@ export const WORKS: Work[] = [
     about: { id: "Pendeteksi suara orang berbicara.", en: "Speech detector." },
     links: ["https://github.com/snakers4/silero-vad"],
     text: silero,
+  },
+  {
+    name: "Tanzil Quran Text",
+    license: "CC BY 3.0",
+    about: {
+      id: "Teks Al-Qur’an (Simple, versi 1.1) dari Tanzil Project, dipakai tanpa perubahan. Pembaruan teksnya bisa dilihat di tanzil.net.",
+      en: "The text of the Qur’an (Simple, version 1.1) by the Tanzil Project, used unchanged. Updates to the text are listed at tanzil.net.",
+    },
+    links: ["https://tanzil.net", "https://creativecommons.org/licenses/by/3.0/"],
+    text: tanzil,
   },
   {
     name: "wordfreq",

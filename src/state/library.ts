@@ -40,6 +40,8 @@ export interface Project {
   translations?: Partial<Record<Lang, TranslationTrack>>;
   /** Which track is shown in text, subtitles, preview, and export. */
   activeTrack?: TrackId;
+  /** Quotations from the Qur'an that were found and are to be left as they were heard: when they start and end. */
+  leftAsHeard?: [start: number, end: number][];
   /** Loudness, twenty values a second. */
   peaks: Uint8Array<ArrayBuffer>;
   cues: CueOptions;
@@ -117,6 +119,8 @@ export interface Settings {
   shape: FrameShape;
   cues: CueOptions;
   style: SubtitleStyle;
+  /** Verses of the Qur'an get their reference after them. */
+  cite: boolean;
 }
 
 export function loadSettings(): Settings {
@@ -132,6 +136,7 @@ export function loadSettings(): Settings {
     shape: saved.shape ?? "16:9",
     cues: { ...CUE_DEFAULTS, ...saved.cues },
     style: { ...STYLE_DEFAULTS, ...saved.style },
+    cite: saved.cite !== false,
   };
 }
 

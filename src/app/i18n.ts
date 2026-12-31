@@ -195,6 +195,24 @@ const id = {
   selectedWords: (count: number) => `${count} kata dipilih`,
   playFromHere: "Putar dari sini",
 
+  // Verses of the Qur'an
+  versesFound: (count: number) => `${count} kutipan Al-Qur’an ditemukan`,
+  reviewVerses: "Tinjau",
+  verseRegion: "Tinjau kutipan Al-Qur’an",
+  versePlace: "Surah dan ayat",
+  versePlaces: (count: number) => `Kalimat ini ada di ${count} tempat. Pilih yang dimaksud.`,
+  prevVerse: "Kutipan sebelumnya",
+  nextVerse: "Kutipan berikutnya",
+  closeVerses: "Tutup tinjauan",
+  playVerse: "Dengarkan kutipan ini",
+  citeVerse: "Tambahkan rujukan",
+  ignoreVerse: "Abaikan",
+  versesReviewed: "Semua kutipan sudah ditinjau",
+  findVerse: "Cari ayat Al-Qur’an",
+  noVerseTitle: "Tidak ada ayat yang cocok",
+  noVerseDesc: "Coba pilih kata-kata ayatnya saja, atau dengarkan ulang sebagai bahasa Arab terlebih dahulu.",
+  verseFailedTitle: "Ayat tidak dapat dicari",
+
   // Actions & toasts
   listeningAgainAs: (lang: string) => `Mendengarkan ulang sebagai bahasa ${lang}…`,
   heardAgainAs: (lang: string) => `Didengarkan ulang sebagai bahasa ${lang}`,
@@ -585,6 +603,24 @@ const en: Messages = {
   selectedOneWord: "Selected word",
   selectedWords: (count: number) => `${count} selected words`,
   playFromHere: "Play from here",
+
+  // Verses of the Qur'an
+  versesFound: (count: number) => (count === 1 ? "1 Qur’an quotation found" : `${count} Qur’an quotations found`),
+  reviewVerses: "Review",
+  verseRegion: "Review Qur’an quotations",
+  versePlace: "Surah and ayah",
+  versePlaces: (count: number) => `These words occur in ${count} places. Choose the one that is meant.`,
+  prevVerse: "Previous quotation",
+  nextVerse: "Next quotation",
+  closeVerses: "Close review",
+  playVerse: "Listen to this quotation",
+  citeVerse: "Add reference",
+  ignoreVerse: "Ignore",
+  versesReviewed: "All quotations reviewed",
+  findVerse: "Find Qur’an verse",
+  noVerseTitle: "No matching verse",
+  noVerseDesc: "Try to select only the words of the verse, or have them heard again as Arabic first.",
+  verseFailedTitle: "Could not look for the verse",
 
   // Actions & toasts
   listeningAgainAs: (lang: string) => `Listening again as ${lang}…`,

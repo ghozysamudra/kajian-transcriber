@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useLayoutEffect, useRef } from "react";
+import { tokensOf } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { directionOf } from "./Words.tsx";
 
@@ -54,7 +55,7 @@ export function Editor({
     done.current = true;
     // Inside a word, the cut goes to the nearer end of it.
     const [start, end] = selectionStart === selectionEnd ? [nearestGap(value, selectionStart), nearestGap(value, selectionStart)] : [selectionStart, selectionEnd];
-    onEnter(`${value.slice(0, start)} ${value.slice(end)}`, value.slice(0, start).split(/\s+/).filter(Boolean).length);
+    onEnter(`${value.slice(0, start)} ${value.slice(end)}`, tokensOf(value.slice(0, start)).length);
   };
 
   return (

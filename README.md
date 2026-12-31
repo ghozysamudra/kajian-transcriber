@@ -4,7 +4,7 @@
 
 [![Kajian Transcriber: kajian jadi teks dan subtitle. Bahasa Indonesia, Arab, dan Inggris; tidak ada yang diunggah; koreksi, cari, dan ganti teks; atur gaya subtitle; ekspor video, SRT, VTT, ASS, dan TXT.](public/og.png)](https://srt.syameela.id/)
 
-**[Buka aplikasinya](https://srt.syameela.id/)** · Versi 1.0.2 ([riwayat versi](https://srt.syameela.id/changelog))
+**[Buka aplikasinya](https://srt.syameela.id/)** · Versi 1.1 ([riwayat versi](https://srt.syameela.id/changelog))
 
 Mengubah rekaman panjang yang mencampur bahasa Indonesia, Arab, dan Inggris menjadi transkrip dan subtitle. Semuanya
 berjalan di browser dengan WebAssembly: rekaman tidak pernah meninggalkan perangkat Anda.
@@ -33,6 +33,9 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
 - **Memperbaiki teks.** Klik sebuah kata untuk mendengarnya. Pilih beberapa kata untuk mengeditnya, atau agar
   didengarkan ulang sebagai bahasa lain. Kata yang kurang diyakini model diberi garis bawah titik-titik. Cari dan ganti
   berlaku untuk seluruh transkrip, dan semuanya bisa diurungkan.
+- **Mengenali kutipan Al-Qur'an.** Aplikasi mengusulkan surah dan ayat dari bacaan yang ditemukannya. Setelah Anda
+  setujui, kata-katanya diganti dengan teks Tanzil lengkap dengan harakat, beserta rujukannya jika diinginkan. Ayat juga
+  bisa dicari dari kata-kata yang Anda pilih. Pencariannya berjalan di browser.
 - **Membuat subtitle sepanjang yang Anda mau.** Atur jumlah kata atau karakter maksimal yang ditampilkan sekaligus, satu
   atau dua baris, dan di mana subtitle baru dimulai. Setiap subtitle bisa dipisah, digabung, dan diedit.
 - **Melihat pratinjau dan mengatur gayanya** langsung di atas video: font untuk huruf Latin dan Arab, ukuran, warna, garis
@@ -82,7 +85,11 @@ Karena itu ketiganya mendengarkan seluruh rekaman, lalu [`src/pipeline`](src/pip
   kajian untuk dijadikan pembanding. Nama, judul kitab, dan kutipan hadis paling banyak perlu diperbaiki. Cocokkan ayat
   Al-Qur'an dan hadis dengan sumbernya sebelum diterbitkan.
 - **Browser.** Diuji di Chromium, Firefox, dan WebKit, mesin yang dipakai Safari, di Linux. Belum diuji di Safari sendiri.
-- **Harakat.** Teks Arab ditulis tanpa harakat.
+- **Kutipan Al-Qur'an.** Dalam uji dengan ayat yang hurufnya sengaja dirusak 6%, ayatnya ditemukan pada 97% kutipan
+  sepanjang 6 sampai 9 kata, 77% kutipan 4 sampai 5 kata, dan 26% kutipan 3 kata. Batas kutipan kadang meleset satu atau
+  dua kata, dan hadis yang kalimatnya mirip ayat bisa ikut diusulkan. Karena itu setiap usulan perlu Anda periksa. Teksnya
+  mengikuti riwayat Hafs dari Ashim.
+- **Harakat.** Teks Arab ditulis tanpa harakat, kecuali ayat yang diganti dengan teks Al-Qur'an.
 
 ## Memasang di server
 
@@ -106,6 +113,7 @@ tidak pernah dikirim ke mana pun.
 | `src/state`                          | Transkrip yang terbuka, urungkan, pemutaran, transkrip tersimpan          |
 | `src/pipeline`                       | Penggabungan bahasa, subtitle, pencarian                                  |
 | `src/asr`, `src/media`, `src/models` | Worker pengenal suara, pembacaan file, pengunduhan model                  |
+| `src/quran`                          | Teks Al-Qur'an dan pencarian kutipannya dalam transkrip                   |
 | `src/translate`                      | Segmentasi kalimat, klien REST Gemini (BYOK), dan konfigurasi terjemahan  |
 | `src/style`, `src/export`            | Gaya dan font subtitle, format file                                       |
 | `engine`                             | Mesin WebAssembly: kode Rust TinyASR dengan sebuah patch dan pembungkus   |
@@ -123,5 +131,6 @@ Mesin yang sudah dibangun termasuk dalam proyek ini (`public/engine`). Untuk mem
 
 TinyASR berada di bawah Apache License 2.0. Daftar kata di `src/pipeline` berasal dari
 [wordfreq](https://github.com/rspeer/wordfreq) dan berada di bawah CC BY-SA 4.0
-([rincian](src/pipeline/words.LICENSE.md)). Semua karya lain yang dimuat aplikasi ini tercantum di
-[`src/app/works.ts`](src/app/works.ts) dan ditampilkan di [halaman lisensi](https://srt.syameela.id/licenses).
+([rincian](src/pipeline/words.LICENSE.md)). Teks Al-Qur'an di `src/quran/quran-simple.txt` berasal dari
+[Tanzil Project](https://tanzil.net), berada di bawah CC BY 3.0, dan tidak boleh diubah. Semua karya lain
+yang dimuat aplikasi ini tercantum di [`src/app/works.ts`](src/app/works.ts) dan ditampilkan di [halaman lisensi](https://srt.syameela.id/licenses).

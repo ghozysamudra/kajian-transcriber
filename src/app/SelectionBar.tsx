@@ -1,6 +1,7 @@
 import { Button } from "@cloudflare/kumo";
-import { EarIcon, PencilSimpleIcon, PlayIcon } from "@phosphor-icons/react";
+import { BookOpenTextIcon, EarIcon, PencilSimpleIcon, PlayIcon } from "@phosphor-icons/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { isArabic } from "../pipeline/text.ts";
 import { LANGS } from "../pipeline/types.ts";
 import { activeWordsOf, useActiveTrack } from "../state/cues.ts";
 import { seek } from "../state/playback.ts";
@@ -65,8 +66,10 @@ function useSelectedWords(list: RefObject<HTMLElement | null>): [Selected | null
   ];
 }
 
+type Action = (from: number, to: number) => void;
+
 /** What can be done with the selected words, right below them. */
-export function SelectionBar({ list, onEdit }: { list: RefObject<HTMLElement | null>; onEdit: (from: number, to: number) => void }) {
+export function SelectionBar({ list, onEdit, onFindVerse }: { list: RefObject<HTMLElement | null>; onEdit: Action; onFindVerse: Action }) {
   const [selected, clear] = useSelectedWords(list);
   const playable = useSession((s) => s.source !== null);
   const track = useActiveTrack();
@@ -82,6 +85,7 @@ export function SelectionBar({ list, onEdit }: { list: RefObject<HTMLElement | n
   }, [selected]);
   if (!selected) return null;
   const { from, to } = selected;
+  const arabic = track === "original" && activeWordsOf(session.get().project).slice(from, to).some((w) => isArabic(w.text));
 
   return (
     <div
@@ -112,6 +116,20 @@ export function SelectionBar({ list, onEdit }: { list: RefObject<HTMLElement | n
           onEdit(from, to);
         }}
       />
+      {arabic && (
+        <Button
+          size="sm"
+          variant="ghost"
+          shape="square"
+          icon={BookOpenTextIcon}
+          aria-label={m.findVerse}
+          title={m.findVerse}
+          onClick={() => {
+            clear();
+            onFindVerse(from, to);
+          }}
+        />
+      )}
       {track === "original" && (
         <>
           <span className="ms-1 flex items-center gap-1.5 border-s border-kumo-hairline ps-2 text-xs text-kumo-subtle">

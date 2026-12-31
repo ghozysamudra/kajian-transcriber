@@ -16,6 +16,8 @@ export interface Word {
   para?: boolean;
   /** Set by hand: this word starts a new subtitle, or stays with the one before it. */
   cue?: "new" | "same";
+  /** Taken from the text of the Qur'an, or the reference to it: the surah and the verse, as "2:183". */
+  quran?: string;
 }
 
 /** What each model heard over the same audio. */

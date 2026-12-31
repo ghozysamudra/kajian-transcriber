@@ -11,6 +11,24 @@ export interface Release {
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.1",
+    date: "2027-01-01",
+    changes: {
+      id: [
+        "Mengenali kutipan Al-Qur’an dalam transkrip dan mengusulkan surah serta ayatnya. Setelah Anda setujui, kata-katanya diganti dengan teks Tanzil lengkap dengan harakat, beserta rujukannya jika diinginkan.",
+        "Jika kalimatnya ada di beberapa ayat, Anda memilih sendiri ayat yang dimaksud. Tidak ada yang diganti tanpa persetujuan Anda, dan setiap penggantian bisa diurungkan.",
+        "Cari ayat dari kata-kata Arab yang Anda pilih sendiri, untuk kutipan yang pendek atau kurang jelas terdengar.",
+        "Pencarian ayat berjalan di perangkat Anda. Teksnya tidak dikirim ke mana pun.",
+      ],
+      en: [
+        "Recognizes quotations of the Qur’an in the transcript and suggests the surah and ayah. Once you agree, the words are replaced with the Tanzil text with all its vowel signs, and a reference if you want one.",
+        "When the same words occur in several verses, you choose the one that is meant. Nothing is replaced without your say, and every replacement can be undone.",
+        "Look up the verse for Arabic words you select yourself, for quotations that are short or hard to hear.",
+        "The search runs on your device. The text is not sent anywhere.",
+      ],
+    },
+  },
+  {
     version: "1.0.2",
     date: "2027-01-01",
     changes: {

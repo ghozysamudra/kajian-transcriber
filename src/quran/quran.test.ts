@@ -1,0 +1,209 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import { STYLE_DEFAULTS } from "../style/style.ts";
+import { type Placed, toAss } from "../export/ass.ts";
+import { buildCues, CUE_DEFAULTS, cueWords, readingSpeed } from "../pipeline/cues.ts";
+import { retime } from "../pipeline/retime.ts";
+import { search } from "../pipeline/search.ts";
+import { isArabic, isReference, readsRightToLeft } from "../pipeline/text.ts";
+import type { Word } from "../pipeline/types.ts";
+import { readCorpus } from "./corpus.ts";
+import { findVerses, findVersesIn, type Verse } from "./find.ts";
+import { citationLang, quote } from "./quote.ts";
+import { citation, nameOf, SURAH_NAMES } from "./surahs.ts";
+
+const source = readFileSync(new URL("./quran-simple.txt", import.meta.url));
+const corpus = readCorpus(source.toString("utf8"));
+
+/** Words of 0.35 s, one every 0.4 s; "|" is a pause of five seconds. */
+function say(text: string): Word[] {
+  let at = 0;
+  return text.split(" ").flatMap((t): Word[] => {
+    if (t === "|") {
+      at += 5;
+      return [];
+    }
+    at += 0.4;
+    return [{ text: t, start: at - 0.4, end: at - 0.05, lang: isArabic(t) ? "ar" : "id", conf: -0.05 }];
+  });
+}
+const texts = (words: { text: string }[]) => words.map((w) => w.text).join(" ");
+const names = (verses: Verse[]) => verses.map((v) => nameOf(v.places[0]));
+/** The text without vowel signs, as it is heard. */
+const bare = (text: string) => text.replace(/\p{M}/gu, "");
+const verse = (surah: number, ayah: number) => corpus.words.filter((_, i) => corpus.surah[i] === surah && corpus.ayah[i] === ayah).join(" ");
+
+describe("the text of the Qur'an", () => {
+  test("is Tanzil's, to the letter", () => {
+    expect(createHash("sha256").update(source).digest("hex")).toBe("f3268cfe7a400add8a8024fe23368d66f58cc8baa51773fe94e323625c66344b");
+  });
+
+  test("is read completely", () => {
+    const verses = new Set(corpus.words.map((_, i) => `${corpus.surah[i]}:${corpus.ayah[i]}`));
+    expect(verses.size).toBe(6236);
+    expect(SURAH_NAMES).toHaveLength(114);
+    // The basmalah is a verse of the first surah only.
+    expect(verse(1, 1)).toBe(source.toString("utf8").split("\n")[0].split("|")[2]);
+    expect(bare(verse(112, 1))).toBe("قل هو الله أحد");
+  });
+});
+
+describe("finding quotations", () => {
+  test("in the middle of a talk, with the words that were heard wrong", () => {
+    const words = say("Allah berfirman: يا أيها الذين آمنوا كتب عليكم الصيام كما كتب على الذين من قبلكم لعلكم تتقون. Jadi puasa itu wajib.");
+    const [found, ...more] = findVerses(corpus, words);
+    expect(more).toEqual([]);
+    expect(nameOf(found.places[0])).toBe("Al-Baqarah: 183");
+    expect(texts(words.slice(found.from, found.to))).toMatch(/^يا أيها .* تتقون\.$/);
+    expect(texts(found.places[0].words)).toBe(verse(2, 183));
+
+    const misheard = findVerses(corpus, say("kata Allah, وقليل من عبادي يا الشكور. Sedikit sekali"));
+    expect(names(misheard)).toEqual(["Saba’: 13"]);
+    expect(bare(texts(misheard[0].places[0].words))).toBe("وقليل من عبادي الشكور");
+  });
+
+  test("with a word in Latin letters in it, if that sounds like the verse", () => {
+    const found = findVerses(corpus, say("firman Allah ولله الأسماء husna فادعوه بها،"));
+    expect(names(found)).toEqual(["Al-A‘raf: 180"]);
+    expect(bare(texts(found[0].places[0].words))).toBe("ولله الأسماء الحسنى فادعوه بها");
+  });
+
+  test("over several verses, however long the reciter pauses", () => {
+    const found = findVerses(corpus, say(`${bare(verse(97, 1))} | ${bare(verse(97, 2))} | ${bare(verse(97, 3))}`));
+    expect(names(found)).toEqual(["Al-Qadr: 1–3"]);
+  });
+
+  test("but no greetings, no other Arabic and no Indonesian", () => {
+    for (const text of [
+      "السلام عليكم ورحمة الله وبركاته",
+      "بسم الله الرحمن الرحيم الحمد لله رب العالمين",
+      "أعوذ بالله من الشيطان الرجيم",
+      "رضي الله عنها قالت قال رسول الله صلى الله عليه وسلم",
+      "يا أيها الذين آمنوا",
+      "jadi puasa itu wajib bagi orang yang beriman",
+    ]) {
+      expect(names(findVerses(corpus, say(text)))).toEqual([]);
+    }
+  });
+
+  test("names every place where the words occur, the one near the other quotations first", () => {
+    const alone = findVerses(corpus, say("ولكن أكثر الناس لا يشكرون."))[0];
+    expect(alone.places.map(nameOf)).toEqual(["Al-Baqarah: 243", "Yusuf: 38", "Gafir: 61"]);
+
+    const near = say(`${bare(verse(12, 37))} lalu | ولكن أكثر الناس لا يشكرون`);
+    const found = findVerses(corpus, near);
+    expect(names(found)).toEqual(["Yusuf: 37", "Yusuf: 38"]);
+    expect(found[1].places).toHaveLength(3);
+
+    // That stays so when the other one has been put in place, and is not looked for any more.
+    const placed = [...quote(near, found[0]), ...near.slice(found[0].to)];
+    expect(names(findVerses(corpus, placed))).toEqual(["Yusuf: 38"]);
+  });
+
+  test("finds shorter ones in selected words, also where a verse is in place already", () => {
+    const words = say("beliau membaca قل هو الله أحد kemudian");
+    expect(names(findVersesIn(corpus, words, 2, 6))).toEqual(["Al-Ikhlas: 1"]);
+    const [short] = findVersesIn(corpus, say("yaitu إياك نعبد saja"), 0, 4);
+    expect(nameOf(short.places[0])).toBe("Al-Fatihah: 5");
+
+    const placed = [...words.slice(0, 2), ...quote(words, findVersesIn(corpus, words, 2, 6)[0], undefined, "id"), ...words.slice(6)];
+    expect(findVerses(corpus, placed)).toEqual([]);
+    const [again] = findVersesIn(corpus, placed, 2, 6);
+    expect([again.from, again.to, nameOf(again.places[0])]).toEqual([2, 6, "Al-Ikhlas: 1"]);
+  });
+});
+
+describe("putting a verse in place", () => {
+  const words = say("Allah berfirman, ولكن أكثر الناس لا يشكرون. | Dan akan tetapi");
+  const [found] = findVerses(corpus, words);
+
+  test("every word gets the time at which it was said", () => {
+    const next = quote(words, found);
+    expect(verse(2, 243).endsWith(` ${texts(next)}`)).toBe(true);
+    expect(bare(texts(next))).toBe("ولكن أكثر الناس لا يشكرون");
+    expect(next.map((w) => [w.start, w.end])).toEqual(words.slice(2, 7).map((w) => [w.start, w.end]));
+    expect(next.every((w) => w.lang === "ar" && w.quran === "2:243")).toBe(true);
+  });
+
+  test("words that nobody heard fit in between", () => {
+    const heard = say("شهر رمضان الذي أنزل القرآن هدى للناس");
+    const [v] = findVerses(corpus, heard);
+    const next = quote(heard, v);
+    expect(bare(texts(next))).toBe("شهر رمضان الذي أنزل فيه القرآن هدى للناس");
+    next.forEach((w, i) => {
+      expect(w.end).toBeGreaterThan(w.start);
+      if (i > 0) expect(w.start).toBeGreaterThanOrEqual(next[i - 1].end - 1e-9);
+    });
+  });
+
+  test("the reference is one word after it, with the full stop that ended the sentence", () => {
+    const next = quote(words, found, found.places[1], "id");
+    const reference = next[next.length - 1];
+    expect(reference.text).toBe("(QS\u00a0Yusuf:\u00a038).");
+    expect(isReference(reference)).toBe(true);
+    expect(reference.end - reference.start).toBeCloseTo(1.5);
+    expect(citation({ surah: 2, ayah: 183, last: 185 }, "en")).toBe("(Qur’an\u00a02:183–185)");
+  });
+
+  test("a paragraph or subtitle that started there still does", () => {
+    const marked = words.map((w, i) => (i === found.from ? { ...w, para: true } : i === found.from + 2 ? { ...w, cue: "new" as const } : w));
+    const next = quote(marked, found);
+    expect(next.map((w) => [w.para, w.cue])).toEqual([[true, undefined], [undefined, undefined], [undefined, "new"], [undefined, undefined], [undefined, undefined]]);
+  });
+
+  test("references are in the language of the talk", () => {
+    expect(citationLang(words, "en")).toBe("id");
+    expect(citationLang(say("قل هو الله"), "en")).toBe("en");
+  });
+
+  test("editing the text around it leaves it as it is", () => {
+    const placed = [...words.slice(0, 2), ...quote(words, found, undefined, "id"), ...words.slice(7)];
+    const edited = retime(placed, texts(placed).replace("berfirman", "bersabda"));
+    expect(edited).toHaveLength(placed.length);
+    expect(edited.slice(2, 8)).toEqual(placed.slice(2, 8));
+  });
+});
+
+describe("verses in what is made from the transcript", () => {
+  const words = say("Allah berfirman ولكن أكثر الناس لا يشكرون. Dan akan tetapi");
+  const [found] = findVerses(corpus, words);
+  const placed = [...words.slice(0, 2), ...quote(words, found, undefined, "id"), ...words.slice(7)];
+
+  test("a verse is a subtitle of its own, that reads from right to left and holds the reference", () => {
+    const linesOf = (maxWords: number) => buildCues(placed, { ...CUE_DEFAULTS, maxWords }).map((c) => cueWords(placed, c)[0]);
+    const lines = linesOf(7);
+    expect(lines.map((line) => bare(texts(line)))).toEqual(["Allah berfirman", "ولكن أكثر الناس لا يشكرون (QS\u00a0Al-Baqarah:\u00a0243).", "Dan akan tetapi"]);
+    expect(lines.map(readsRightToLeft)).toEqual([false, true, false]);
+    // However short they are, no subtitle starts with it.
+    for (const most of [1, 2, 3, 5]) expect(linesOf(most).some(([first]) => isReference(first))).toBe(false);
+  });
+
+  test("vowel signs don't make it longer to read", () => {
+    const next = quote(words, found);
+    const cue = { from: 0, to: next.length, start: 0, end: 2 };
+    expect(readingSpeed(next, cue)).toBe(readingSpeed(next.map((w) => ({ ...w, text: bare(w.text) })), cue));
+  });
+
+  test("subtitles break between two verses rather than within one", () => {
+    const heard = say(`${bare(verse(112, 1))} ${bare(verse(112, 2))} ${bare(verse(112, 3))}`);
+    const next = quote(heard, findVerses(corpus, heard)[0]);
+    for (const { to } of buildCues(next, CUE_DEFAULTS).slice(0, -1)) expect(next[to - 1].quran).not.toBe(next[to].quran);
+  });
+
+  test("search finds it without its vowel signs", () => {
+    expect(search(placed, "أكثر الناس")).toEqual([{ from: 3, to: 5 }]);
+    expect(search(placed, "أَكْثَرَ")).toEqual([{ from: 3, to: 4 }]);
+    expect(search(placed, "أُكثر")).toEqual([]);
+  });
+
+  test("in a styled subtitle, the reference keeps its brackets, and what follows them stands on its left", () => {
+    const line = placed.slice(2, 8);
+    const at: Placed = {
+      box: { x: 0, y: 0, width: 300, height: 40 },
+      lines: [{ left: 0, right: 300, baseline: 30, rtl: true, words: line.map((w, i) => ({ index: i, arabic: isArabic(w.text), rect: { x: 250 - i * 50, y: 0, width: 45, height: 40 } })).reverse() }],
+    };
+    const ass = toAss(line, [{ from: 0, to: 6, start: 0, end: 3 }], [at], STYLE_DEFAULTS, { width: 1280, height: 720 }, "t");
+    expect(ass).toContain("}.(QS\u00a0Al-Baqarah:\u00a0243) {");
+  });
+});

@@ -1,10 +1,11 @@
 import type { CSSProperties } from "react";
-import { readsRightToLeft, scriptRuns } from "../pipeline/text.ts";
+import { isReference, readsRightToLeft, scriptRuns } from "../pipeline/text.ts";
 import { arabicFont, latinFont, nearestWeight } from "../style/fonts.ts";
 import { readableOn, type SubtitleStyle } from "../style/style.ts";
 
 interface Shown {
   text: string;
+  quran?: string;
 }
 
 /** The lines of one subtitle in its style, without a position. Has to be inside a `.frame`, which it takes its size from. */
@@ -40,7 +41,7 @@ export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: Su
         <span key={l} dir={readsRightToLeft(line) ? "rtl" : "ltr"}>
           {scriptRuns(line).map((run, r) => {
             const words = run.words.map((w, i) => (
-              <span key={i} data-word>
+              <span key={i} data-word style={isReference(w) ? { whiteSpace: "nowrap" } : undefined}>
                 {i > 0 && " "}
                 {w === spoken && style.highlight !== "none" ? <mark>{w.text}</mark> : w.text}
               </span>

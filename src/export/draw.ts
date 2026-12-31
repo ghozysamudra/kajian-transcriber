@@ -279,6 +279,8 @@ export function drawSubtitle(
 
       const rtl = word.arabic || line.rtl;
       ctx.font = word.arabic ? arabicCss : latinCss;
+      // Otherwise that of the page, for which Scheherazade New puts the vowel signs of a lam-alif in the wrong place.
+      ctx.lang = word.arabic ? "ar" : "inherit";
       ctx.direction = rtl ? "rtl" : "ltr";
       ctx.textAlign = rtl ? "right" : "left";
       const x = rtl ? word.rect.x + word.rect.width : word.rect.x;

@@ -1,4 +1,4 @@
-import { endsClause, endsSentence, plain, scriptRuns } from "./text.ts";
+import { endsClause, endsSentence, isReference, lengthOf, plain, scriptRuns } from "./text.ts";
 import type { Word } from "./types.ts";
 
 export interface CueOptions {
@@ -64,12 +64,14 @@ function breakCost(words: Word[], i: number): number {
   else if (endsClause(w.text)) cost -= 0.5;
   else if (LEANS_ON_NEXT.has(plain(w.text))) cost += 0.4;
   if (w.lang !== next.lang) cost -= 0.35;
+  // Between two verses of the Qur'an, which have no full stops.
+  if (w.quran && next.quran && w.quran !== next.quran) cost -= 0.8;
   return cost;
 }
 
 const letters = (words: Word[], from: number, to: number) => {
   let n = Math.max(0, to - from - 1);
-  for (let i = from; i < to; i++) n += words[i].text.length;
+  for (let i = from; i < to; i++) n += lengthOf(words[i].text);
   return n;
 };
 
@@ -95,6 +97,10 @@ function phraseEdges(words: Word[]): Set<number> {
     if (run.arabic && run.words.length >= PHRASE) edges.add(at).add(end);
     at = end;
   }
+  // A verse is a phrase of its own, together with its reference.
+  words.forEach((w, i) => {
+    if (i > 0 && (w.quran === undefined) !== (words[i - 1].quran === undefined)) edges.add(i);
+  });
   return edges;
 }
 
@@ -102,6 +108,7 @@ function phraseEdges(words: Word[]): Set<number> {
 function mustBreak(words: Word[], i: number, phrases: Set<number>, o: CueOptions): boolean {
   const [last, w] = [words[i - 1], words[i]];
   if (w.cue) return w.cue === "new";
+  if (isReference(w)) return false;
   return (
     w.para === true ||
     (o.sentences && endsSentence(last.text)) ||
@@ -121,12 +128,12 @@ function divide(words: Word[], from: number, to: number, o: CueOptions): Cue[] {
     let characters = -1;
     let held = false;
     for (let i = j - 1; i >= 0; i--) {
-      characters += words[from + i].text.length + 1;
+      characters += lengthOf(words[from + i].text) + 1;
       const size = o.limit === "words" ? j - i : characters;
       const duration = words[from + j - 1].end - words[from + i].start;
-      // Words kept together by hand may go over the limits.
+      // Words kept together by hand may go over the limits, and so may a verse with its reference.
       if (j - i > 1 && !held && (size > limit || duration > MAX_DURATION)) break;
-      held = words[from + i].cue === "same";
+      held = words[from + i].cue === "same" || isReference(words[from + i]);
       if (held && i > 0) continue;
       let cost = 1 + 0.7 * (1 - Math.min(1, size / limit)) ** 2;
       if (duration < Math.min(0.6, o.minDuration)) cost += 0.3;

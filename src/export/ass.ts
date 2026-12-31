@@ -45,6 +45,7 @@ type Script = "Latin" | "Arabic";
 
 const RIGHT_TO_LEFT = ["\u202B", "\u202C"] as const;
 const TRAILING = /[^\p{L}\p{M}\p{N}]+$/u;
+const AFTER_BRACKET = /[^\p{L}\p{M}\p{N})]+$/u;
 
 /** 3723.456 → "1:02:03.46" */
 function assTime(seconds: number): string {
@@ -138,7 +139,9 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
         if (line.rtl && !run[0].arabic) {
           // In a line that reads from right to left, what ends a Latin phrase stands on its left.
           const last = read[read.length - 1];
-          const end = TRAILING.exec(texts.get(last) as string)?.[0] ?? "";
+          // Brackets around all of it stay where they are, as in the reference after a verse.
+          const enclosed = (texts.get(read[0]) as string).startsWith("(");
+          const end = (enclosed ? AFTER_BRACKET : TRAILING).exec(texts.get(last) as string)?.[0] ?? "";
           texts.set(last, (texts.get(last) as string).slice(0, -end.length || undefined));
           texts.set(read[0], [...end].reverse().join("") + texts.get(read[0]));
         }

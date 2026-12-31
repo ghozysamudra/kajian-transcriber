@@ -1,6 +1,10 @@
 import type { Word } from "./types.ts";
 
-const pattern = (query: string) => new RegExp(query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"), "giu");
+/** Arabic letters are found with or without vowel signs, unless the query has some. */
+const pattern = (query: string) => {
+  const escaped = query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  return new RegExp(/\p{M}/u.test(query) ? escaped : escaped.replace(/\p{Script=Arabic}/gu, "$&\\p{M}*"), "giu");
+};
 
 /** Where `query` occurs in the transcript, also inside words and across them, as ranges of whole words. */
 export function search(words: Word[], query: string): { from: number; to: number }[] {

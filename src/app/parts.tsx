@@ -1,6 +1,6 @@
 import { Button, type ButtonProps, createKumoToastManager, Switch, Tooltip } from "@cloudflare/kumo";
 import { MoonIcon, SunIcon, TranslateIcon } from "@phosphor-icons/react";
-import { type ReactNode, useSyncExternalStore } from "react";
+import { type ReactNode, type Ref, useSyncExternalStore } from "react";
 import { setLocale, t, useLocale, useT } from "./i18n.ts";
 import { setMode, useMode } from "./theme.ts";
 
@@ -24,7 +24,7 @@ export async function copyText(text: string, done: string) {
 }
 
 /** A button that is only an icon: its name shows as a tooltip. */
-export function IconButton({ label, ...props }: Omit<ButtonProps, "children" | "aria-label" | "shape"> & { label: string }) {
+export function IconButton({ label, ...props }: Omit<ButtonProps, "children" | "aria-label" | "shape"> & { label: string; ref?: Ref<HTMLButtonElement> }) {
   return <Tooltip content={label} render={<Button shape="square" variant="ghost" aria-label={label} {...(props as object)} />} />;
 }
 

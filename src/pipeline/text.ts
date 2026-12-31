@@ -1,5 +1,8 @@
 import type { HypWord, Lang, Word } from "./types.ts";
 
+/** The words of a text. No-break spaces hold a word together, as in the reference after a verse. */
+export const tokensOf = (text: string) => text.split(/[^\S\u00A0]+/).filter(Boolean);
+
 /** A word without case and punctuation, for comparing. */
 export const plain = (text: string) =>
   text
@@ -65,11 +68,21 @@ export const isArabic = (text: string) => /\p{Script=Arabic}/u.test(text);
 export const endsSentence = (text: string) => /[.?!…؟۔]["”’»)\]]*$/.test(text);
 export const endsClause = (text: string) => /[.?!…؟۔,;:،؛]["”’»)\]]*$/.test(text);
 
+/** Whether a word is the reference after a verse of the Qur'an: "(QS Al-Baqarah: 183)". It belongs to the verse. */
+export const isReference = (w: { text: string; quran?: string }) => w.quran !== undefined && !isArabic(w.text);
+
+/** How many letters somebody has to read: the vowel signs above and below them don't take any room or time. */
+export const lengthOf = (text: string) => text.replace(/\p{M}/gu, "").length;
+
 /** Whether a line of these words reads from right to left. */
-export function readsRightToLeft(words: { text: string }[]): boolean {
-  let arabic = 0;
-  for (const w of words) if (isArabic(w.text)) arabic += w.text.length;
-  return arabic * 2 > words.reduce((sum, w) => sum + w.text.length, 0);
+export function readsRightToLeft(words: { text: string; quran?: string }[]): boolean {
+  let [arabic, all] = [0, 0];
+  for (const w of words) {
+    if (isReference(w)) continue;
+    all += w.text.length;
+    if (isArabic(w.text)) arabic += w.text.length;
+  }
+  return arabic * 2 > all;
 }
 
 /** Runs of neighbouring words in Arabic script or not. */

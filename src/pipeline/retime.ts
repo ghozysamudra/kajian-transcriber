@@ -1,4 +1,4 @@
-import { isArabic, plain } from "./text.ts";
+import { isArabic, plain, tokensOf } from "./text.ts";
 import type { Lang, Word } from "./types.ts";
 
 /**
@@ -6,7 +6,7 @@ import type { Lang, Word } from "./types.ts";
  * time of what they replaced (or the pause they were typed into) by length.
  */
 export function retime(old: Word[], text: string): Word[] {
-  const tokens = text.split(/\s+/).filter(Boolean);
+  const tokens = tokensOf(text);
   if (tokens.length === 0 || old.length === 0) return [];
 
   // longest common subsequence of old words and tokens

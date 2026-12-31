@@ -6,13 +6,15 @@ import { LANGS } from "../pipeline/types.ts";
 import { useActiveTrack, useWords } from "../state/cues.ts";
 import type { TrackId } from "../state/library.ts";
 import { seek } from "../state/playback.ts";
+import { pickVerses, useVerses } from "../state/quran.ts";
 import { isUnfinished, setActiveTrack, useSession } from "../state/session.ts";
 import { FindBar } from "./FindBar.tsx";
-import { useT } from "./i18n.ts";
-import { IconButton } from "./parts.tsx";
+import { t, useT } from "./i18n.ts";
+import { IconButton, showError, toasts } from "./parts.tsx";
 import { SelectionBar } from "./SelectionBar.tsx";
 import { SubtitleList } from "./SubtitleList.tsx";
 import { type Editing, Transcript } from "./Transcript.tsx";
+import { VerseCard, VerseStrip } from "./VerseCard.tsx";
 import { follow, type Found, reveal, useLeftBehind, useSpokenWord } from "./Words.tsx";
 
 export type TextView = "transcript" | "subtitles";
@@ -48,7 +50,42 @@ export function TextPanel({
   const ranges = useMemo(() => search(words, wanted), [words, wanted]);
   const at = Math.min(current, Math.max(0, ranges.length - 1));
   const found = useMemo<Found | null>(() => (ranges.length ? { ranges, current: at } : null), [ranges, at]);
-  const place = found?.ranges[at].from;
+
+  // Quotations from the Qur'an are reviewed one after the other, by the time at which they start.
+  const [review, setReview] = useState<"found" | "picked" | null>(null);
+  const [since, setSince] = useState(0);
+  const suggested = useVerses("found");
+  const picked = useVerses("picked");
+  const verses = activeTrack !== "original" ? [] : review === "picked" ? picked : suggested;
+  const next = verses.findIndex((v) => words[v.from].start >= since);
+  const verseAt = Math.max(0, next);
+  const verse = review ? verses[verseAt] : undefined;
+  const reviewed = useMemo<Found | null>(() => (verse ? { ranges: [verse], current: 0 } : null), [verse]);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  const startReview = (which: "found" | "picked") => {
+    setQuery(null);
+    setEditing(null);
+    setSince(0);
+    setReview(which);
+  };
+  const endReview = () => {
+    setReview(null);
+    // The strip with the button takes the place of the card, if there is anything left to review.
+    setTimeout(() => (reviewButton.current ?? searchButton.current)?.focus());
+  };
+  const findVerse = async (from: number, to: number) => {
+    const m = t();
+    try {
+      if (await pickVerses(from, to)) startReview("picked");
+      else toasts.add({ title: m.noVerseTitle, description: m.noVerseDesc });
+    } catch (error) {
+      showError(m.verseFailedTitle, error);
+    }
+  };
+
+  const marked = reviewed ?? found;
+  const place = marked?.ranges[marked.current].from;
   useEffect(() => {
     const word = place !== undefined && list.current?.querySelector(`[data-i="${place}"]`);
     if (word && list.current) reveal(list.current, word);
@@ -79,12 +116,16 @@ export function TextPanel({
         ) : null}
         <span className={cn("flex-1 text-xs text-kumo-subtle", onView && "text-end")}>{words.length > 0 && m.selectWordsHint}</span>
         <IconButton
+          ref={searchButton}
           size="sm"
           label={m.findAndReplace}
           icon={MagnifyingGlassIcon}
           aria-expanded={query !== null}
           disabled={words.length === 0}
-          onClick={() => setQuery(query === null ? "" : null)}
+          onClick={() => {
+            setReview(null);
+            setQuery(query === null ? "" : null);
+          }}
         />
       </div>
       {translatedLangs.length > 0 && (
@@ -107,6 +148,17 @@ export function TextPanel({
           )}
         </div>
       )}
+      {verse ? (
+        <VerseCard
+          verses={verses}
+          at={verseAt}
+          picked={review === "picked"}
+          onStep={(by) => setSince(words[verses[(verseAt + by + verses.length) % verses.length].from].start)}
+          onClose={endReview}
+        />
+      ) : (
+        query === null && activeTrack === "original" && suggested.length > 0 && <VerseStrip count={suggested.length} button={reviewButton} onReview={() => startReview("found")} />
+      )}
       {query !== null && (
         <FindBar
           query={query}
@@ -123,12 +175,12 @@ export function TextPanel({
         {words.length === 0 ? (
           <NoWords />
         ) : shown === "transcript" ? (
-          <Transcript found={found} editing={editing} onEdit={onEdit} />
+          <Transcript found={marked} editing={editing} onEdit={onEdit} />
         ) : (
-          <SubtitleList found={found} editing={editing} onEdit={onEdit} />
+          <SubtitleList found={marked} editing={editing} onEdit={onEdit} />
         )}
       </div>
-      <SelectionBar list={list} onEdit={(from, to) => setEditing({ from, selected: [from, to] })} />
+      <SelectionBar list={list} onEdit={(from, to) => setEditing({ from, selected: [from, to] })} onFindVerse={(from, to) => void findVerse(from, to)} />
       {leftBehind && (
         <Button size="sm" icon={ArrowDownIcon} className="absolute bottom-4 left-1/2 -translate-x-1/2 shadow-lg" onClick={follow}>
           {m.backToPlayback}

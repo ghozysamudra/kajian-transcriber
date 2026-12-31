@@ -2,7 +2,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import type { Frame, Placed, PlacedLine } from "../export/ass.ts";
 import { type Cue, cueWords } from "../pipeline/cues.ts";
-import { isArabic } from "../pipeline/text.ts";
+import { isArabic, isReference } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { arabicFont, latinFont, nearestWeight } from "../style/fonts.ts";
 import { placeOf, type SubtitleStyle } from "../style/style.ts";
@@ -43,6 +43,11 @@ async function loadFonts(words: Word[], style: SubtitleStyle): Promise<void> {
     document.fonts.load(`${nearestWeight(latin, style.weight)} 20px "${latin.css}"`, `A0${letters(false)}`),
     document.fonts.load(`${nearestWeight(arabic, style.weight)} 20px "${arabic.css}"`, `ب0${letters(true)}`),
   ]);
+}
+
+function around(rects: DOMRect[]): DOMRect {
+  const [left, top] = [Math.min(...rects.map((r) => r.left)), Math.min(...rects.map((r) => r.top))];
+  return new DOMRect(left, top, Math.max(...rects.map((r) => r.right)) - left, Math.max(...rects.map((r) => r.bottom)) - top);
 }
 
 export interface LayOutOptions {
@@ -140,10 +145,11 @@ export async function layOut(
           for (const word of wordsIn(part)) {
             const arabic = word.parentElement?.lang === "ar";
             const rects = rectsOf(word);
-            // Punctuation can stand apart from its word where the direction of the text changes.
-            const main = rects.reduce((a, r) => (r.width > a.width ? r : a), rects[0]);
             const at = index++;
-            if (!main) continue;
+            if (rects.length === 0) continue;
+            // Punctuation can stand apart from its word where the direction of the text changes. The brackets around the
+            // reference of a verse do so too, but are drawn together with it.
+            const main = isReference(words[at]) ? around(rects) : rects.reduce((a, r) => (r.width > a.width ? r : a));
             const baseline = main.top - origin.top + ascents[arabic ? 1 : 0];
             let line = lines.find((l) => Math.abs(l.baseline - baseline) < em / 2);
             if (!line) lines.push((line = { left: Infinity, right: -Infinity, baseline, rtl: (part as HTMLElement).dir === "rtl", words: [] }));
