@@ -1,12 +1,14 @@
 # Kajian Transcriber
 
+**[Open the app](https://kajian-transcriber.pages.dev)**
+
 Turns a long recording that mixes Indonesian, Arabic and English into a transcript and subtitles. Everything runs in the
 browser with WebAssembly: the recording never leaves the device.
 
 Speech recognition is by [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR), the interface is
 [Kumo UI](https://kumo-ui.com).
 
-## Start
+## Run it on your computer
 
 ```sh
 npm install
@@ -71,13 +73,13 @@ recording, and [`src/pipeline`](src/pipeline) decides what to believe:
 
 ## Put it on a server
 
-```sh
-npm run build
-```
+The [site](https://kajian-transcriber.pages.dev) is on Cloudflare Pages, which builds and publishes every push to
+`main`. To do the same with a copy of this repository, set the build command to `npm run build` and the output directory
+to `dist`.
 
-This writes a static site to `dist/` (100 MB, nearly all of it the models) that any web server can host, at the root of a
-domain. No file is larger than 16 MB. Serve it over https: without it, browsers do not keep the models and only decode
-some formats.
+`npm run build` writes a static site to `dist/` (100 MB, nearly all of it the models) that any other web server can host
+too, at the root of a domain. No file is larger than 17 MB. Serve it over https: without it, browsers do not keep the
+models and only decode some formats.
 
 The built page has a Content Security Policy that only lets it talk to its own server.
 
