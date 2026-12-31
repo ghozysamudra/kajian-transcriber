@@ -3,9 +3,10 @@ import manifest from "./manifest.json" with { type: "json" };
 
 // The speech models are served by the app itself (npm run models puts them in public/models) and kept in the browser's
 // cache storage, so they are downloaded once. Everything here also works without cache storage, which browsers only
-// offer on https and localhost; the models are then downloaded again on every visit.
+// offer on https and localhost; the models are then downloaded again on every visit. The one that times the verses of the
+// Qur'an was made for this app (scripts/build-aligner.mjs), so it is among its own files.
 
-export type ModelName = Lang | "vad";
+export type ModelName = Lang | "vad" | "aligner";
 
 const CACHE = "kajian-models";
 const base = import.meta.env.BASE_URL;
@@ -16,6 +17,10 @@ interface Part {
 }
 
 function parts(name: ModelName): Part[] {
+  if (name === "aligner") {
+    const { file, size, sha256 } = manifest.own.aligner;
+    return [{ url: `${base}${file}?${sha256.slice(0, 12)}`, size }];
+  }
   const { size, sha256 } = manifest.files[name];
   return Array.from({ length: Math.ceil(size / manifest.partSize) }, (_, i) => ({
     url: `${base}models/${name}.${i}.bin?${sha256.slice(0, 12)}`,
@@ -52,11 +57,11 @@ async function fetchPart(part: Part, onBytes?: (n: number) => void, signal?: Abo
 }
 
 /** Puts these models into the browser's cache, reporting the bytes that arrive. */
-export async function downloadModels(names: readonly ModelName[], onBytes: (n: number) => void, signal?: AbortSignal): Promise<void> {
+export async function downloadModels(names: readonly ModelName[], onBytes?: (n: number) => void, signal?: AbortSignal): Promise<void> {
   const cache = await openCache();
   if (!cache) return;
   const wanted = names.flatMap(parts);
-  const current = new Set((["id", "ar", "en", "vad"] as const).flatMap(parts).map((p) => new URL(p.url, location.href).href));
+  const current = new Set((["id", "ar", "en", "vad", "aligner"] as const).flatMap(parts).map((p) => new URL(p.url, location.href).href));
   for (const request of await cache.keys()) if (!current.has(request.url)) await cache.delete(request);
 
   const queue: Part[] = [];

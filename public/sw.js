@@ -42,8 +42,8 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  // Let src/models/models.ts manage the 98 MB speech model cache directly.
-  if (url.pathname.startsWith("/models/")) return;
+  // Let src/models/models.ts manage the 105 MB model cache directly.
+  if (url.pathname.startsWith("/models/") || url.pathname.startsWith("/quran/")) return;
   if (isDevPath(url.pathname, url.search)) return;
 
   // HTML navigations: network-first so updates arrive immediately, with offline cache fallback.

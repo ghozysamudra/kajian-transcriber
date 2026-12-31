@@ -7,6 +7,7 @@ import { clock, toSrt, toText, toVtt } from "../export/plain.ts";
 import { activeTrackOf, activeWordsOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
 import { subtitlesReady } from "../state/quran.ts";
 import { session, useSession } from "../state/session.ts";
+import { versesTimed } from "../state/timing.ts";
 import { ExportVideoDialog } from "./ExportVideo.tsx";
 import { t, useT } from "./i18n.ts";
 import { layOut } from "./layout.tsx";
@@ -15,12 +16,17 @@ import { copyText, showError, toasts } from "./parts.tsx";
 type Kind = "srt" | "txt" | "times" | "vtt" | "ass";
 
 async function save(kind: Kind) {
+  const id = session.get().project?.id;
+  if (kind !== "txt") {
+    const mention = setTimeout(() => toasts.add({ title: t().exportWaits }), 1000);
+    await versesTimed().finally(() => clearTimeout(mention));
+  }
+  if (kind !== "txt" && kind !== "times") await subtitlesReady();
   const { project, progress } = session.get();
-  if (!project) return;
+  if (!project || project.id !== id) return;
   const m = t();
   const track = activeTrackOf(project);
   const { name, style } = project;
-  if (kind !== "txt" && kind !== "times") await subtitlesReady();
   const { words, cues } = subtitlesOf(project);
   const write = {
     srt: () => toSrt(words, cues),

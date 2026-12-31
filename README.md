@@ -22,7 +22,8 @@ npm run dev
 Lalu buka <http://localhost:5173>. Diperlukan Node 22.12 atau yang lebih baru.
 
 Saat pertama kali dijalankan, tiga model TinyASR dan satu pendeteksi suara (98 MB) diunduh ke `public/models/` dan
-dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan internet.
+dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan internet. Model yang menemukan waktu ayat
+(7 MB) sudah ada di repositori ini, di `public/quran`.
 
 ## Yang bisa dilakukan
 
@@ -39,8 +40,8 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
 - **Membuat subtitle sepanjang yang Anda mau.** Atur jumlah kata atau karakter maksimal yang ditampilkan sekaligus, satu
   atau dua baris, dan di mana subtitle baru dimulai. Setiap subtitle bisa dipisah, digabung, dan diedit.
 - **Menampilkan ayat seperti dalam mushaf.** Setiap ayat mendapat satu subtitle dengan nomornya, terjemahan Indonesia atau
-  Inggris, dan rujukannya; masing-masing bisa dimatikan. Subtitle muncul begitu suara qari terdengar, tidak terpotong jeda
-  napas, dan tampil sampai suaranya berhenti.
+  Inggris, dan rujukannya; masing-masing bisa dimatikan. Waktu setiap katanya dicari langsung dalam suara bacaan, sehingga
+  subtitle muncul begitu suara qari terdengar, tidak terpotong jeda napas, dan tampil sampai suaranya berhenti.
 - **Melihat pratinjau dan mengatur gayanya** langsung di atas video: font untuk huruf Latin dan Arab, ukuran, warna, garis
   tepi, bayangan, kotak, dan penanda pada kata yang sedang diucapkan. Seret subtitle untuk memindahkannya.
 - **Menerjemahkan dengan kunci API Gemini sendiri (BYOK).** Terjemahkan transkrip Arab, Indonesia, atau Inggris ke bahasa
@@ -92,6 +93,12 @@ Karena itu ketiganya mendengarkan seluruh rekaman, lalu [`src/pipeline`](src/pip
   sepanjang 6 sampai 9 kata, 77% kutipan 4 sampai 5 kata, dan 26% kutipan 3 kata. Batas kutipan kadang meleset satu atau
   dua kata, dan hadis yang kalimatnya mirip ayat bisa ikut diusulkan. Karena itu setiap usulan perlu Anda periksa. Teksnya
   mengikuti riwayat Hafs dari Ashim.
+- **Waktu ayat.** Dalam enam bacaan murattal dengan waktu kata yang sudah dipublikasikan, separuh dari 532 kata meleset
+  paling banyak 0,03 detik, dan sembilan dari sepuluh paling banyak 0,13 detik, setelah dikurangi selisih tetap waktu
+  terbitan setiap qari (0,02 sampai 0,2 detik). Dengan gema buatan yang kuat, sekitar tiga perempat kata berada dalam
+  0,2 detik. Bacaan yang sangat lambat dan bergema bisa meleset lebih dari satu detik. Modelnya dibuat untuk riwayat Hafs;
+  riwayat Ad-Duri baru dicoba pada dua potongan bacaan. Dua menit bacaan memerlukan sekitar lima detik di server 4 inti.
+  Ini hanya bekerja jika filenya terbuka dan ayatnya sudah dipasang.
 - **Harakat.** Teks Arab ditulis tanpa harakat, kecuali ayat yang diganti dengan teks Al-Qur'an.
 
 ## Memasang di server
@@ -100,7 +107,7 @@ Karena itu ketiganya mendengarkan seluruh rekaman, lalu [`src/pipeline`](src/pip
 Untuk melakukan hal yang sama dengan salinan repositori ini, isi perintah build dengan `npm run build` dan direktori
 keluaran dengan `dist`.
 
-`npm run build` menulis situs statis ke `dist/` (100 MB, hampir semuanya model) yang juga bisa dipasang di server web lain,
+`npm run build` menulis situs statis ke `dist/` (115 MB, hampir semuanya model) yang juga bisa dipasang di server web lain,
 di akar sebuah domain. Tidak ada file yang lebih besar dari 17 MB. Sajikan lewat https: tanpanya, browser tidak menyimpan
 model dan hanya bisa membaca sebagian format.
 
@@ -117,6 +124,7 @@ tidak pernah dikirim ke mana pun.
 | `src/pipeline`                       | Penggabungan bahasa, subtitle, pencarian                                  |
 | `src/asr`, `src/media`, `src/models` | Worker pengenal suara, pembacaan file, pengunduhan model                  |
 | `src/quran`                          | Teks Al-Qur'an, terjemahannya, dan pencarian kutipannya dalam transkrip   |
+| `src/timing`                         | Pencarian waktu setiap kata ayat dalam suara bacaannya                    |
 | `src/translate`                      | Segmentasi kalimat, klien REST Gemini (BYOK), dan konfigurasi terjemahan  |
 | `src/style`, `src/export`            | Gaya dan font subtitle, format file                                       |
 | `engine`                             | Mesin WebAssembly: kode Rust TinyASR dengan sebuah patch dan pembungkus   |
@@ -128,11 +136,14 @@ atas [`src/app/releases.ts`](src/app/releases.ts), dalam kedua bahasa. Situs men
 memastikan nomornya cocok.
 
 Mesin yang sudah dibangun termasuk dalam proyek ini (`public/engine`). Untuk membangunnya lagi, pasang
-[Rust](https://rustup.rs), jalankan `rustup target add wasm32-unknown-unknown`, lalu `engine/build.sh`.
+[Rust](https://rustup.rs), jalankan `rustup target add wasm32-unknown-unknown`, lalu `engine/build.sh`. Model waktu ayat
+(`public/quran/aligner.bin`) dibuat oleh [`scripts/build-aligner.mjs`](scripts/build-aligner.mjs); file yang diperlukannya
+disebutkan di bagian atasnya.
 
 ## Lisensi
 
-TinyASR berada di bawah Apache License 2.0. Daftar kata di `src/pipeline` berasal dari
+TinyASR berada di bawah Apache License 2.0, begitu juga
+[mfa-quran-hafs](https://huggingface.co/Quran-Lab/mfa-quran-hafs) dari Quran-Lab, asal model waktu ayat. Daftar kata di `src/pipeline` berasal dari
 [wordfreq](https://github.com/rspeer/wordfreq) dan berada di bawah CC BY-SA 4.0
 ([rincian](src/pipeline/words.LICENSE.md)). Teks Al-Qur'an di `src/quran/quran-simple.txt` berasal dari
 [Tanzil Project](https://tanzil.net), berada di bawah CC BY 3.0, dan tidak boleh diubah. Kedua terjemahannya, dari

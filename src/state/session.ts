@@ -476,20 +476,30 @@ export function resetBreaks() {
   setActiveWords(words.map((w) => (w.cue ? { ...w, cue: undefined } : w)));
 }
 
+/** The sound between two times (s), at 16 kHz; null without the file. */
+export async function soundBetween(from: number, to: number): Promise<Int16Array<ArrayBuffer> | null> {
+  if (recording) return recording.slice(from, to);
+  if (!file) return null;
+  const part = new Recording(to - from);
+  await readMedia(file, { onAudio: (pcm) => part.push(pcm) }, { from, to, vad: false });
+  return part.slice(0, part.seconds);
+}
+
+/** Puts others in the place of these words of the original. That isn't a step to undo: only their times were found out. */
+export function setTimes(timed: { get(word: Word): Word | undefined }) {
+  const { project } = session.get();
+  if (project) change({ words: project.words.map((w) => timed.get(w) ?? w) });
+}
+
 /** Hears original words[from..to) again as another language. */
 export async function changeLanguage(from: number, to: number, lang: Lang) {
   const { project } = session.get();
-  if (!project || !file) throw new Error("Choose the recording first.");
+  if (!project) return;
   if (activeTrackOf(project) !== "original") return;
   const old = project.words.slice(from, to);
   const [start, end] = [Math.max(old[0].start - 0.15, project.words[from - 1]?.end ?? 0), old[old.length - 1].end + 0.1];
-  let sound: Int16Array<ArrayBuffer>;
-  if (recording) sound = recording.slice(start, end);
-  else {
-    const part = new Recording(end - start);
-    await readMedia(file, { onAudio: (pcm) => part.push(pcm) }, { from: start, to: end, vad: false });
-    sound = part.slice(0, part.seconds);
-  }
+  const sound = await soundBetween(start, end);
+  if (!sound) throw new Error("Choose the recording first.");
   const heard = await listenAgain(sound, start, lang);
   if (heard.length === 0) throw new Error("Nothing was understood in that language.");
   // The transcript may have grown or been edited in the meantime.

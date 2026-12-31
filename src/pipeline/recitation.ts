@@ -60,6 +60,15 @@ function voiceEnd(peaks: Uint8Array, word: Stretch, limit: number): number {
   return Math.min(limit, Math.max(word.end, end / PEAKS_PER_SECOND));
 }
 
+/** When the voice falls silent within the time of `word`, which may go on into the echo; without that, when the word ends. */
+export function voiceUntil(peaks: Uint8Array, word: Stretch): number {
+  const [from, to] = [Math.floor(word.start * PEAKS_PER_SECOND), Math.ceil(word.end * PEAKS_PER_SECOND)];
+  if (to > peaks.length) return word.end;
+  const level = voiceLevel(peaks, from, to);
+  for (let i = to - 1; i >= from; i--) if (peaks[i] > level) return Math.min(word.end, (i + 1) / PEAKS_PER_SECOND);
+  return word.end;
+}
+
 /** When the voice that says `word` sets in after a silence, which is after `limit`; without one, when the word starts. */
 function voiceStart(peaks: Uint8Array, word: Stretch, limit: number): number {
   const [from, to] = [Math.round(word.start * PEAKS_PER_SECOND), Math.round(word.end * PEAKS_PER_SECOND)];

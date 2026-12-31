@@ -14,6 +14,9 @@ const MARKS: Record<string, string> = { "،": ",", "؛": ";", "؟": "?", "۔": "
 /** A reference takes this long to read, where there is a pause for it (s). */
 const READING = 1.5;
 
+/** The time of a reference after a verse that ends at `end`, when something else is said at `next`. */
+export const readingTime = (end: number, next = Infinity) => ({ start: end, end: Math.max(end, Math.min(next, end + READING)) });
+
 /**
  * The words that take the place of words[verse.from..verse.to): the text of the Qur'an as it is written, with the
  * times at which it was said, and the reference if one is wanted.
@@ -32,11 +35,9 @@ export function quote(words: Word[], verse: Verse, place = verse.places[0], cite
   if (cite) {
     const last = result[result.length - 1];
     const marks = /[.,!?،؛؟۔]*$/.exec(old[old.length - 1].text)?.[0] ?? "";
-    const next = words[verse.to]?.start ?? Infinity;
     result.push({
       text: citation(place, cite) + [...marks].map((mark) => MARKS[mark] ?? mark).join(""),
-      start: last.end,
-      end: Math.max(last.end, Math.min(next, last.end + READING)),
+      ...readingTime(last.end, words[verse.to]?.start),
       lang: cite,
       conf: 0,
       quran: last.quran,

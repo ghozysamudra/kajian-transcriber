@@ -16,11 +16,12 @@ import { useSubtitles } from "../state/cues.ts";
 import type { FrameShape } from "../state/library.ts";
 import { attach, attachSound, currentTime, seek, setMuted, setRate, togglePlay, usePlayback, useTime } from "../state/playback.ts";
 import { decodeSound, useSession } from "../state/session.ts";
+import { useTiming, versesTimed } from "../state/timing.ts";
 import { STYLE_DEFAULTS } from "../style/style.ts";
 import { Overlay } from "./Overlay.tsx";
 import { Relink } from "./Relink.tsx";
-import { useT } from "./i18n.ts";
-import { IconButton } from "./parts.tsx";
+import { t, useT } from "./i18n.ts";
+import { IconButton, toasts } from "./parts.tsx";
 
 export const SHAPES: Record<FrameShape, [number, number]> = { "16:9": [16, 9], "9:16": [9, 16], "1:1": [1, 1] };
 
@@ -41,7 +42,10 @@ export function Stage() {
         {source && !failed && picture ? <video key={source} ref={attach} src={source} playsInline preload="auto" onClick={togglePlay} /> : null}
         {source && !failed && !picture ? <audio key={source} ref={attach} src={source} preload="auto" /> : null}
         {sound && (failed || silent) ? <audio key={sound} ref={failed ? attach : attachSound} src={sound} preload="auto" /> : null}
-        {(failed || silent) && !unusable ? <OwnSound /> : null}
+        <div className="absolute inset-x-0 top-0">
+          {(failed || silent) && !unusable ? <OwnSound /> : null}
+          <Timing />
+        </div>
         {!source && <ChooseAgain />}
         <Overlay style={style} />
       </div>
@@ -65,10 +69,35 @@ function OwnSound() {
   const problem = !failed ? m.ownSoundNoAudioCodec : picture ? m.ownSoundNoVideo : m.ownSoundNoFile;
   const next = ready ? m.ownSoundOnlyAudio : gaveUp ? m.ownSoundStillWorks : busy ? m.ownSoundWaitTranscript : m.ownSoundPreparing;
   return (
-    <p className="absolute inset-x-0 top-0 flex items-center gap-2 bg-black/60 p-3 text-sm text-pretty text-white/80">
+    <p className="flex items-center gap-2 bg-black/60 p-3 text-sm text-pretty text-white/80">
       {!ready && !gaveUp && !busy && <Loader size={14} />}
       {problem} {next}
     </p>
+  );
+}
+
+/** Verses are getting their times from the sound, which takes a while in long recitations. */
+function Timing() {
+  const progress = useTiming((s) => s.progress);
+  const failed = useTiming((s) => s.failed);
+  const m = useT();
+  useEffect(() => {
+    if (!failed) return;
+    const { timingFailedTitle: title, timingFailedDesc: description, tryAgain } = t();
+    toasts.add({ variant: "error", title, description, actions: [{ children: tryAgain, size: "sm", variant: "secondary", onClick: () => void versesTimed() }] });
+  }, [failed]);
+  return (
+    <div role="status">
+      {progress !== null && (
+        <p className="flex items-center gap-2 bg-black/60 p-3 text-sm text-pretty text-white/80">
+          <Loader size={14} />
+          {m.timingVerses}
+          <span className="ms-auto tabular-nums" aria-hidden>
+            {Math.floor(progress * 100)}%
+          </span>
+        </p>
+      )}
+    </div>
   );
 }
 

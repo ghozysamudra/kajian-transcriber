@@ -1,3 +1,4 @@
 # The texts of others stay as they were published, to the byte.
 src/quran/*.csv -text
 src/quran/quran-simple.txt -text
+public/quran/aligner.bin binary

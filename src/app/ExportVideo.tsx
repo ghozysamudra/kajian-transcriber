@@ -8,6 +8,7 @@ import { activeTrackOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
 import { subtitlesReady } from "../state/quran.ts";
 import { currentTime } from "../state/playback.ts";
 import { currentFile, session, useSession } from "../state/session.ts";
+import { versesTimed } from "../state/timing.ts";
 import { Relink } from "./Relink.tsx";
 import { t, useT } from "./i18n.ts";
 import { minutes, Row, showError, toasts } from "./parts.tsx";
@@ -20,6 +21,9 @@ interface SavePickerWindow {
 }
 
 const safeName = (name: string, suffix = "") => `${name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "video"}${suffix}.mp4`;
+
+const cancelled = (signal: AbortSignal) =>
+  new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
 
 /** Dialog for burning the styled subtitles into an MP4 video locally in the browser. */
 export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -123,8 +127,10 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
     controller.current = abort;
     setProgress({ phase: "layout", done: 0 });
     try {
-      await subtitlesReady();
-      const { words, cues } = subtitlesOf(latest);
+      await Promise.race([versesTimed().then(subtitlesReady), cancelled(abort.signal)]);
+      const { project: ready } = session.get();
+      if (ready?.id !== latest.id) return;
+      const { words, cues } = subtitlesOf(ready);
       const { exportVideo } = await import("../export/video.ts");
       const blob = await exportVideo({
         file,

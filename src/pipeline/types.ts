@@ -18,6 +18,8 @@ export interface Word {
   cue?: "new" | "same";
   /** Belongs to a verse of the Qur'an, or is the reference to it: the surah and the verse, as "2:183". */
   quran?: string;
+  /** Whether its times were found in the sound, as those of verses are; false: they couldn't be. */
+  timed?: boolean;
 }
 
 /** What each model heard over the same audio. */

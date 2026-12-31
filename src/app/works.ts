@@ -1,6 +1,7 @@
 import ffmpeg from "../licenses/ffmpeg.txt?raw";
 import fonts from "../licenses/fonts.txt?raw";
 import kumo from "../licenses/kumo.txt?raw";
+import aligner from "../licenses/mfa-quran-hafs.txt?raw";
 import mediabunny from "../licenses/mediabunny.txt?raw";
 import phosphor from "../licenses/phosphor-icons.txt?raw";
 import quranenc from "../licenses/quranenc.txt?raw";
@@ -50,6 +51,16 @@ export const WORKS: Work[] = [
     },
     links: ["https://tanzil.net", "https://creativecommons.org/licenses/by/3.0/"],
     text: tanzil,
+  },
+  {
+    name: "mfa-quran-hafs",
+    license: "Apache 2.0",
+    about: {
+      id: "Model suara bacaan Al-Qur’an riwayat Hafs dari Quran-Lab, untuk menemukan kapan setiap kata ayat dibaca. Modelnya diubah: angkanya dibulatkan agar filenya kecil, dan daftar pengucapannya disusun ulang serta ditambah bentuk saat berhenti.",
+      en: "Acoustic model of the recitation of the Qur’an in the reading of Hafs by Quran-Lab, which finds when each word of a verse is recited. The model is changed: its numbers are rounded to make the file small, and its pronunciations are rearranged, with the forms before a pause added.",
+    },
+    links: ["https://huggingface.co/Quran-Lab/mfa-quran-hafs"],
+    text: aligner,
   },
   {
     name: "QuranEnc.com",

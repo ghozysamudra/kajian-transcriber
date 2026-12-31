@@ -22,7 +22,8 @@ npm run dev
 Then open <http://localhost:5173>. This needs Node 22.12 or newer.
 
 The first start downloads the three TinyASR models and a speech detector (98 MB) to `public/models/` and checks them
-against their checksums. From then on nothing needs the internet.
+against their checksums. From then on nothing needs the internet. The model that finds the times of verses (7 MB) is
+already in this repository, in `public/quran`.
 
 ## What it does
 
@@ -38,8 +39,8 @@ against their checksums. From then on nothing needs the internet.
 - **Makes subtitles of the length you want.** Set the most words or the most characters shown at a time, one or two
   lines, and where a new subtitle starts. Single subtitles can be split, joined and edited.
 - **Shows verses as a mushaf does.** Every verse has one subtitle with its number, an Indonesian or English translation
-  and its reference; each can be turned off. The subtitle appears as soon as the reciter's voice is heard, is not cut up
-  by breaths, and stays until the voice ends.
+  and its reference; each can be turned off. The time of each word is found in the sound of the recitation itself, so the
+  subtitle appears as soon as the reciter's voice is heard, is not cut up by breaths, and stays until the voice ends.
 - **Previews and styles them** on the video itself: fonts for Latin and Arabic letters, size, colors, outline, shadow,
   box, and a mark on the word being spoken. Drag the subtitle to place it.
 - **Translates with your own Gemini API key (BYOK).** Translate Arabic, Indonesian or English transcripts into any of
@@ -88,6 +89,12 @@ recording, and [`src/pipeline`](src/pipeline) decides what to believe:
   97 % of quotations of 6 to 9 words, 77 % of those of 4 to 5 words and 26 % of those of 3 words. The ends of a quotation
   are sometimes off by a word or two, and hadith worded like a verse can be suggested too. So check every suggestion. The
   text follows the reading of Hafs from Asim.
+- **Times of verses.** In six measured recitations with published word times, half of 532 words were off by at most 0.03
+  seconds, and nine out of ten by at most 0.13 seconds, after taking off the constant shift in the published times of each
+  reciter (0.02 to 0.2 seconds). With strong artificial echo, about three quarters of the words were within 0.2 seconds.
+  Very slow recitation with echo can be off by more than a second. The model was made for the reading of Hafs; that of
+  Ad-Duri was only tried on two short pieces. Two minutes of recitation take about five seconds on a 4-core server. It
+  only works while the file is open and the verse has been placed.
 - **Harakat.** Arabic is written without vowel signs, except verses replaced with the text of the Quran.
 
 ## Put it on a server
@@ -96,7 +103,7 @@ The [site](https://srt.syameela.id/) is on Cloudflare Pages, which builds and pu
 `main`. To do the same with a copy of this repository, set the build command to `npm run build` and the output directory
 to `dist`.
 
-`npm run build` writes a static site to `dist/` (100 MB, nearly all of it the models) that any other web server can host
+`npm run build` writes a static site to `dist/` (115 MB, nearly all of it the models) that any other web server can host
 too, at the root of a domain. No file is larger than 17 MB. Serve it over https: without it, browsers do not keep the
 models and only decode some formats.
 
@@ -112,6 +119,7 @@ with your own API key, Google's Gemini API (`generativelanguage.googleapis.com`)
 | `src/pipeline`                                               | Combining languages, subtitles, search                                |
 | `src/asr`, `src/media`, `src/models`                         | Speech workers, reading files, downloading models                     |
 | `src/quran`                                                  | The Quran, its translations, and finding quotations in a transcript   |
+| `src/timing`                                                 | Finding the time of every word of a verse in its recitation           |
 | `src/translate`                                              | Sentence segmentation, Gemini BYOK REST client, translation config    |
 | `src/style`, `src/export`                                    | Subtitle styles and fonts, file formats                               |
 | `engine`                                                     | The WebAssembly engine: TinyASR's Rust code with a patch and a wrapper |
@@ -122,11 +130,15 @@ For a new version, change it in `package.json` (`npm version --no-git-tag-versio
 [`src/app/releases.ts`](src/app/releases.ts), in both languages. The site shows both; a test checks that they match.
 
 The built engine is part of the project (`public/engine`). To build it again, install [Rust](https://rustup.rs), run
-`rustup target add wasm32-unknown-unknown`, then `engine/build.sh`.
+`rustup target add wasm32-unknown-unknown`, then `engine/build.sh`. The model for the times of verses
+(`public/quran/aligner.bin`) is made by [`scripts/build-aligner.mjs`](scripts/build-aligner.mjs), which lists the files it
+needs at the top.
 
 ## Licenses
 
-TinyASR is under the Apache License 2.0. The word lists in `src/pipeline` come from
+TinyASR is under the Apache License 2.0, and so is
+[mfa-quran-hafs](https://huggingface.co/Quran-Lab/mfa-quran-hafs) by Quran-Lab, from which the model for the times of
+verses is made. The word lists in `src/pipeline` come from
 [wordfreq](https://github.com/rspeer/wordfreq) and are under CC BY-SA 4.0
 ([details](src/pipeline/words.LICENSE.md)). The text of the Quran in `src/quran/quran-simple.txt` comes from the
 [Tanzil Project](https://tanzil.net), is under CC BY 3.0 and must not be changed. Its two translations, by the
