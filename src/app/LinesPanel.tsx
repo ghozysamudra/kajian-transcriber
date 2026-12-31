@@ -2,7 +2,7 @@ import { Button, Slider, Tabs } from "@cloudflare/kumo";
 import { GaugeIcon } from "@phosphor-icons/react";
 import { useDeferredValue, useMemo } from "react";
 import { cueStats, FAST, readingSpeed } from "../pipeline/cues.ts";
-import { useCueOptions, useSubtitles } from "../state/cues.ts";
+import { useCueOptions, useSubtitles, useWords } from "../state/cues.ts";
 import { currentTime, seek } from "../state/playback.ts";
 import { resetBreaks, setCueOptions } from "../state/session.ts";
 import { useT } from "./i18n.ts";
@@ -14,6 +14,8 @@ const seconds = { style: "unit", unit: "second", unitDisplay: "narrow", minimumF
 export function LinesPanel() {
   const options = useCueOptions();
   const byWords = options.limit === "words";
+  const words = useWords();
+  const verses = useMemo(() => words.some((w) => w.quran), [words]);
   const m = useT();
   return (
     <>
@@ -49,6 +51,7 @@ export function LinesPanel() {
         <Toggle label={m.afterEverySentence} checked={options.sentences} onChange={(sentences) => setCueOptions({ sentences })} />
         <Toggle label={m.forArabicPhrases} checked={options.arabic} onChange={(arabic) => setCueOptions({ arabic })} />
         <Slider label={m.afterPauseOf} min={0.2} max={3} step={0.1} value={options.pause} format={seconds} getAriaLabel={() => m.afterPauseAria} onValueChange={(pause) => setCueOptions({ pause })} />
+        {verses && <p className="text-sm text-pretty text-kumo-subtle">{m.pauseInVerse}</p>}
       </Section>
       <Section title={m.timeOnScreen}>
         <Slider label={m.atLeast} min={0.3} max={3} step={0.1} value={options.minDuration} format={seconds} getAriaLabel={() => m.atLeastAria} onValueChange={(minDuration) => setCueOptions({ minDuration })} />

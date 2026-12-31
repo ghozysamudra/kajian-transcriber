@@ -6,6 +6,7 @@ import { type Placed, toAss } from "../export/ass.ts";
 import { buildCues, CUE_DEFAULTS, cueWords, readingSpeed } from "../pipeline/cues.ts";
 import { retime } from "../pipeline/retime.ts";
 import { search } from "../pipeline/search.ts";
+import { findRecitation, PEAKS_PER_SECOND } from "../pipeline/recitation.ts";
 import { isArabic, isReference, readsRightToLeft } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { readCorpus } from "./corpus.ts";
@@ -205,5 +206,79 @@ describe("verses in what is made from the transcript", () => {
     };
     const ass = toAss(line, [{ from: 0, to: 6, start: 0, end: 3 }], [at], STYLE_DEFAULTS, { width: 1280, height: 720 }, "t");
     expect(ass).toContain("}.(QS\u00a0Al-Baqarah:\u00a0243) {");
+  });
+});
+
+describe("subtitles of a recitation", () => {
+  /** Every word takes half a second, and its last note goes on for `hold`; then the reciter breathes for `breath`. */
+  function recite(text: string, { hold = 1, breath = 1.5, every = 4 } = {}) {
+    const words: Word[] = [];
+    const peaks: number[] = [];
+    const sound = (seconds: number, level: number) => peaks.push(...new Array<number>(Math.round(seconds * PEAKS_PER_SECOND)).fill(level));
+    sound(2, 40);
+    text.split(" ").forEach((t, i) => {
+      const start = peaks.length / PEAKS_PER_SECOND;
+      words.push({ text: t, start, end: start + 0.5, lang: "ar", conf: -0.05 });
+      sound(0.5, 220);
+      sound(hold, 170);
+      // The room echoes.
+      if ((i + 1) % every === 0) sound(breath, 70);
+    });
+    sound(4, 40);
+    return { words, peaks: Uint8Array.from(peaks) };
+  }
+  const [first, second] = [verse(20, 125), verse(20, 126)];
+  const { words, peaks } = recite(bare(`${first} ${second}`));
+  const placed = quote(words, findVerses(corpus, words)[0]);
+  const recitation = findRecitation(placed, peaks);
+  const cuesOf = (o: Partial<typeof CUE_DEFAULTS> = {}) => buildCues(placed, { ...CUE_DEFAULTS, limit: "characters", maxCharacters: 100, ...o }, recitation);
+
+  test("hold as much as is set, however slow the reciter is", () => {
+    expect(cuesOf().map((c) => texts(placed.slice(c.from, c.to)))).toEqual([first, second]);
+    // Without the recording, every held note looks like a pause.
+    expect(buildCues(placed, CUE_DEFAULTS).length).toBeGreaterThan(5);
+    for (const maxWords of [1, 2, 3, 5]) {
+      const sizes = cuesOf({ limit: "words", maxWords }).map((c) => c.to - c.from);
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(maxWords);
+      // Both verses have eight words.
+      expect(sizes).toHaveLength(2 * Math.ceil(8 / maxWords));
+    }
+  });
+
+  test("stay until the voice ends, and never leave a gap within a verse", () => {
+    for (const cue of cuesOf()) {
+      const last = placed[cue.to - 1];
+      expect(cue.end).toBeGreaterThanOrEqual(last.end + 1);
+      expect(cue.end).toBeLessThan(last.end + 1.6);
+    }
+    const cues = cuesOf({ limit: "words", maxWords: 3 });
+    cues.forEach((cue, i) => {
+      const next = cues[i + 1];
+      if (next && placed[cue.to - 1].quran === placed[next.from].quran) expect(next.start - cue.end).toBeLessThan(0.05);
+    });
+  });
+
+  test("also hold together what is recited before a verse, but not after a silence", () => {
+    const opening = "بسم الله الرحمن الرحيم";
+    const held = recite(opening);
+    const cues = (o: ReturnType<typeof recite>) => buildCues(o.words, CUE_DEFAULTS, findRecitation(o.words, o.peaks));
+    expect(cues(held)).toHaveLength(1);
+    expect(cues(held)[0].end).toBeGreaterThan(held.words[3].end + 0.9);
+    expect(cues(recite(opening, { hold: 0.1, every: 2 }))).toHaveLength(2);
+  });
+
+  test("a translation of it follows the recitation too", () => {
+    const [start, end] = [placed[0].start, placed.filter((w) => w.quran === "20:125").at(-1)?.end ?? 0];
+    const said = "He will say, my Lord, why have you raised me blind while I was seeing".split(" ");
+    const step = (end - start) / said.length;
+    const translated: Word[] = said.map((text, i) => ({ text, start: start + i * step, end: start + (i + 1) * step, lang: "en", conf: 0 }));
+    const cues = buildCues(translated, { ...CUE_DEFAULTS, maxWords: 16 }, recitation);
+    expect(cues).toHaveLength(1);
+    expect(cues[0].end).toBeGreaterThan(end + 0.9);
+  });
+
+  test("breaks set by hand still win", () => {
+    const marked = placed.map((w, i) => (i === 3 ? { ...w, cue: "new" as const } : w));
+    expect(buildCues(marked, { ...CUE_DEFAULTS, maxWords: 16 }, recitation)[1].from).toBe(3);
   });
 });

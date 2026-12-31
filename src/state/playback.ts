@@ -35,26 +35,45 @@ function loop() {
   frame = requestAnimationFrame(loop);
 }
 
-/** Whether the video that is playing should be heard, but is not. Every browser has its own way to tell. */
-function isSilent(): boolean {
-  if (!(media instanceof HTMLVideoElement)) return false;
+/** Whether the browser plays the sound of the video; undefined while it is not certain. Every browser has its own way to tell. */
+function isHeard(): boolean | undefined {
+  if (!(media instanceof HTMLVideoElement)) return true;
   const { mozHasAudio, audioTracks, webkitAudioDecodedByteCount: decoded } = media as HTMLVideoElement & {
     mozHasAudio?: boolean;
     audioTracks?: { length: number };
     webkitAudioDecodedByteCount?: number;
   };
-  return mozHasAudio === false || audioTracks?.length === 0 || (decoded === 0 && !media.paused && media.currentTime - since > 0.4);
+  if (mozHasAudio !== undefined) return mozHasAudio;
+  if (decoded || audioTracks?.length) return true;
+  const played = media.paused ? 0 : media.currentTime - since;
+  // Safari only fills its list of tracks some time after it knows the rest about a file: an empty one means nothing yet.
+  return (decoded === 0 && played > 0.4) || (audioTracks && played > 1.5) ? false : undefined;
 }
 
-const keepInStep = () => {
-  if (sound && media && Math.abs(sound.currentTime - media.currentTime) > 0.12) sound.currentTime = media.currentTime;
-};
+/** Puts the added sound where the video is, unless it is nearly there. */
+function keepInStep(within = 0.02) {
+  if (sound && media && Math.abs(sound.currentTime - media.currentTime) > within) sound.currentTime = media.currentTime;
+}
+
+/** The video is muted only while the added sound really plays. */
+function mute() {
+  const { muted, silent } = playback.get();
+  if (media) media.muted = muted || (silent && sound !== null && !sound.paused);
+  if (sound) sound.muted = muted;
+}
+
+/** Starts the added sound. Safari can refuse that outside of a click. */
+async function playSound() {
+  if (!sound || !media || media.paused || !playback.get().silent) return;
+  keepInStep();
+  await sound.play().catch(() => {});
+  mute();
+}
 
 const syncLoaded = () => {
   if (!media) return;
-  const { rate, muted, silent } = playback.get();
-  media.playbackRate = rate;
-  media.muted = muted || silent;
+  media.playbackRate = playback.get().rate;
+  mute();
   if (Number.isFinite(media.duration)) now = Math.min(now, media.duration);
   media.currentTime = now;
   if (resume) {
@@ -66,8 +85,7 @@ const syncLoaded = () => {
 const events: Record<string, () => void> = {
   play: () => {
     since = media?.currentTime ?? 0;
-    keepInStep();
-    void sound?.play().catch(() => {});
+    void playSound();
     playback.set({ playing: true });
     cancelAnimationFrame(frame);
     loop();
@@ -90,10 +108,14 @@ const events: Record<string, () => void> = {
   },
   timeupdate: () => {
     tick();
-    if (sound) keepInStep();
-    else if (!playback.get().silent && isSilent()) {
-      playback.set({ silent: true });
-      if (media) media.muted = true;
+    const heard = isHeard();
+    if (heard === playback.get().silent) {
+      playback.set({ silent: !heard });
+      if (heard) sound?.pause();
+      mute();
+    } else if (!sound?.seeking) {
+      // Every jump is heard, so small differences are left alone.
+      keepInStep(0.2);
     }
   },
   loadedmetadata: syncLoaded,
@@ -119,12 +141,12 @@ export function attach(element: HTMLMediaElement | null) {
 /** For the ref of the element that adds the sound to a silent video. */
 export function attachSound(element: HTMLMediaElement | null) {
   sound = element;
-  if (!sound) return;
-  const { playing, rate, muted } = playback.get();
-  sound.playbackRate = rate;
-  sound.muted = muted;
-  sound.currentTime = now;
-  if (playing) void sound.play().catch(() => {});
+  if (sound) {
+    sound.playbackRate = playback.get().rate;
+    sound.currentTime = now;
+  }
+  mute();
+  void playSound();
 }
 
 export function preservePlayback() {
@@ -152,14 +174,20 @@ export function seek(time: number, play = false) {
   if (media) {
     if (Number.isFinite(media.duration)) now = Math.min(now, media.duration);
     media.currentTime = now;
-    if (play) void media.play().catch(() => {});
+    if (play) start(media);
   }
   for (const listener of ticks) listener();
 }
 
+/** Plays the video, and in the same click the sound that is added to it. */
+function start(element: HTMLMediaElement) {
+  void element.play().catch(() => {});
+  void playSound();
+}
+
 export function togglePlay() {
   if (!media) return;
-  if (media.paused) void media.play().catch(() => {});
+  if (media.paused) start(media);
   else media.pause();
 }
 
@@ -170,8 +198,7 @@ export function setRate(rate: number) {
 
 export function setMuted(muted: boolean) {
   playback.set({ muted });
-  if (media) media.muted = muted || playback.get().silent;
-  if (sound) sound.muted = muted;
+  mute();
 }
 
 export function onTick(listener: () => void) {

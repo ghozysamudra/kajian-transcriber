@@ -36,7 +36,8 @@ against their checksums. From then on nothing needs the internet.
   the words are replaced with the Tanzil text with all its vowel signs, and a reference if you want one. You can also look
   up the verse for words you select. The search runs in the browser.
 - **Makes subtitles of the length you want.** Set the most words or the most characters shown at a time, one or two
-  lines, and where a new subtitle starts. Single subtitles can be split, joined and edited.
+  lines, and where a new subtitle starts. Single subtitles can be split, joined and edited. Subtitles of verses follow
+  the recitation: a breath does not cut them up, and they stay until the reciter's voice ends.
 - **Previews and styles them** on the video itself: fonts for Latin and Arabic letters, size, colors, outline, shadow,
   box, and a mark on the word being spoken. Drag the subtitle to place it.
 - **Translates with your own Gemini API key (BYOK).** Translate Arabic, Indonesian or English transcripts into any of

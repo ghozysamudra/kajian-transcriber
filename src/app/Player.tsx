@@ -40,7 +40,7 @@ export function Stage() {
       <div className="frame rounded-lg">
         {source && !failed && picture ? <video key={source} ref={attach} src={source} playsInline preload="auto" onClick={togglePlay} /> : null}
         {source && !failed && !picture ? <audio key={source} ref={attach} src={source} preload="auto" /> : null}
-        {sound ? <audio key={sound} ref={failed ? attach : attachSound} src={sound} preload="auto" /> : null}
+        {sound && (failed || silent) ? <audio key={sound} ref={failed ? attach : attachSound} src={sound} preload="auto" /> : null}
         {(failed || silent) && !unusable ? <OwnSound /> : null}
         {!source && <ChooseAgain />}
         <Overlay style={style} />

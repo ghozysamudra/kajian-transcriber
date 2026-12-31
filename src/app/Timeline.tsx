@@ -1,11 +1,12 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef } from "react";
 import { clock } from "../export/plain.ts";
 import { type Cue, cueAt } from "../pipeline/cues.ts";
+import { PEAKS_PER_SECOND } from "../pipeline/recitation.ts";
 import { lineText, readsRightToLeft } from "../pipeline/text.ts";
 import { LANGS, type Word } from "../pipeline/types.ts";
 import { useOriginalWords, useSubtitles } from "../state/cues.ts";
 import { currentTime, onTick, seek, useTime } from "../state/playback.ts";
-import { PEAKS_PER_SECOND, useSession } from "../state/session.ts";
+import { useSession } from "../state/session.ts";
 import { useT } from "./i18n.ts";
 import { useMode } from "./theme.ts";
 

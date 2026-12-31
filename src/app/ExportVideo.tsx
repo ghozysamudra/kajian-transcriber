@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { type ExportResolution, outputDimensions, parseClock } from "../export/draw.ts";
 import { clock } from "../export/plain.ts";
 import type { SaveFileHandleLike, VideoExportProgress, VideoExportQuality } from "../export/video.ts";
-import { activeTrackOf, activeWordsOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
+import { activeTrackOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
 import { currentTime } from "../state/playback.ts";
 import { currentFile, session, useSession } from "../state/session.ts";
 import { Relink } from "./Relink.tsx";
@@ -103,7 +103,6 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
     setError(null);
 
     const activeTrack = activeTrackOf(latest);
-    const words = activeWordsOf(latest);
     const filename = safeName(latest.name, activeTrack === "original" ? "" : `.${activeTrack}`);
     let fileHandle: SaveFileHandleLike | undefined;
     const picker = (window as unknown as SavePickerWindow).showSaveFilePicker;
@@ -123,7 +122,8 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
     controller.current = abort;
     setProgress({ phase: "layout", done: 0 });
     try {
-      const [{ exportVideo }, { cues }] = await Promise.all([import("../export/video.ts"), Promise.resolve(subtitlesOf(words, latest.cues))]);
+      const { words, cues } = subtitlesOf(latest);
+      const { exportVideo } = await import("../export/video.ts");
       const blob = await exportVideo({
         file,
         words,

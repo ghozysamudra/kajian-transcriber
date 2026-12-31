@@ -2,6 +2,7 @@ import type { Progress } from "../asr/transcribe.ts";
 import { listenAgain, transcribe } from "../asr/transcribe.ts";
 import { FileError, indexMedia, readMedia, Recording } from "../media/read.ts";
 import type { CueOptions } from "../pipeline/cues.ts";
+import { PEAKS_PER_SECOND } from "../pipeline/recitation.ts";
 import { retime } from "../pipeline/retime.ts";
 import { tokensOf, withPunctuationOf } from "../pipeline/text.ts";
 import type { Lang, Word } from "../pipeline/types.ts";
@@ -74,7 +75,6 @@ let wantWav = false;
 
 export const currentFile = () => file;
 
-export const PEAKS_PER_SECOND = 20;
 const UNDO_STEPS = 100;
 
 // Saving

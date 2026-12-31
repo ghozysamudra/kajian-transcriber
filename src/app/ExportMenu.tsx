@@ -18,9 +18,8 @@ async function save(kind: Kind) {
   if (!project) return;
   const m = t();
   const track = activeTrackOf(project);
-  const words = activeWordsOf(project);
   const { name, style } = project;
-  const { cues } = subtitlesOf(words, project.cues);
+  const { words, cues } = subtitlesOf(project);
   const write = {
     srt: () => toSrt(words, cues),
     vtt: () => toVtt(words, cues),
