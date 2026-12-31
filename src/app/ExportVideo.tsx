@@ -1,10 +1,9 @@
 import { Banner, Button, Dialog, Input, Meter, Tabs } from "@cloudflare/kumo";
 import { FileVideoIcon, WarningIcon } from "@phosphor-icons/react";
-import type { StreamTargetChunk } from "mediabunny";
 import { useEffect, useRef, useState } from "react";
 import { type ExportResolution, outputDimensions, parseClock } from "../export/draw.ts";
 import { clock } from "../export/plain.ts";
-import type { VideoExportProgress, VideoExportQuality } from "../export/video.ts";
+import type { SaveFileHandleLike, VideoExportProgress, VideoExportQuality } from "../export/video.ts";
 import { subtitlesOf } from "../state/cues.ts";
 import { currentTime } from "../state/playback.ts";
 import { currentFile, session, useSession } from "../state/session.ts";
@@ -16,7 +15,7 @@ interface SavePickerWindow {
   showSaveFilePicker?: (options?: {
     suggestedName?: string;
     types?: { description?: string; accept: Record<string, string[]> }[];
-  }) => Promise<{ createWritable: () => Promise<WritableStream<StreamTargetChunk> & { abort: () => Promise<void> }> }>;
+  }) => Promise<SaveFileHandleLike>;
 }
 
 const safeName = (name: string) => `${name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "video"}.mp4`;
@@ -30,6 +29,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
 
   const [resolution, setResolution] = useState<ExportResolution>("original");
   const [quality, setQuality] = useState<VideoExportQuality>("high");
+  const [fpsCap, setFpsCap] = useState<"original" | "30">("original");
   const [mode, setMode] = useState<"full" | "clip">("full");
   const [fromText, setFromText] = useState("0:00");
   const [toText, setToText] = useState("1:00");
@@ -49,6 +49,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
     if (!open) return;
     setError(null);
     setMode("full");
+    setFpsCap("original");
     setResolution(picture ? "original" : "1080p");
     const at = Math.floor(currentTime());
     const start = at > 0 && at < duration - 2 ? at : 0;
@@ -101,15 +102,14 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
     setError(null);
 
     const filename = safeName(latest.name);
-    let writable: (WritableStream<StreamTargetChunk> & { abort: () => Promise<void> }) | undefined;
+    let fileHandle: SaveFileHandleLike | undefined;
     const picker = (window as unknown as SavePickerWindow).showSaveFilePicker;
     if (picker) {
       try {
-        const handle = await picker({
+        fileHandle = await picker({
           suggestedName: filename,
           types: [{ description: "MP4 video", accept: { "video/mp4": [".mp4"] } }],
         });
-        writable = await handle.createWritable();
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         // If the picker failed for another reason, fall back to in-memory Blob download.
@@ -131,8 +131,9 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
         duration: latest.duration,
         resolution: effectiveRes,
         quality,
+        maxFrameRate: picture && fpsCap === "30" ? 30 : undefined,
         range: mode === "clip" && parsedFrom !== null && parsedTo !== null ? { from: parsedFrom, to: parsedTo } : undefined,
-        writable,
+        fileHandle,
         signal: abort.signal,
         onProgress: setProgress,
       });
@@ -149,7 +150,6 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
       });
       onOpenChange(false);
     } catch (err) {
-      if (writable && !writable.locked) void writable.abort().catch(() => {});
       if (abort.signal.aborted) return;
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
@@ -248,6 +248,21 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
                   tabs={resTabs}
                   value={effectiveRes}
                   onValueChange={(value) => setResolution(value as ExportResolution)}
+                />
+              </Row>
+            )}
+
+            {picture && (
+              <Row label={m.fpsLabel}>
+                <Tabs
+                  size="sm"
+                  aria-label={m.fpsAria}
+                  tabs={[
+                    { value: "original", label: m.fpsOriginal },
+                    { value: "30", label: m.fps30 },
+                  ]}
+                  value={fpsCap}
+                  onValueChange={(value) => setFpsCap(value as "original" | "30")}
                 />
               </Row>
             )}

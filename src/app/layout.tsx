@@ -13,7 +13,12 @@ const wordsIn = (el: Element) => el.querySelectorAll<HTMLElement>("[data-word]")
 /** Narrows subtitles that wrap to their longest line, which CSS alone cannot do. */
 export function tighten(subtitles: Iterable<HTMLElement>): void {
   const all = [...subtitles];
+  if (all.length === 0) return;
   for (const subtitle of all) subtitle.style.width = "";
+  // All subtitles in a render share the same style, padding and fontSize: read computed style once.
+  const css = getComputedStyle(all[0]);
+  const padding = Number.parseFloat(css.paddingLeft) + Number.parseFloat(css.paddingRight);
+  const fontSize = Number.parseFloat(css.fontSize);
   const widths = all.map((subtitle) => {
     let [left, right] = [Infinity, -Infinity];
     for (const word of wordsIn(subtitle)) {
@@ -22,10 +27,8 @@ export function tighten(subtitles: Iterable<HTMLElement>): void {
         right = Math.max(right, rect.right);
       }
     }
-    const css = getComputedStyle(subtitle);
-    const padding = Number.parseFloat(css.paddingLeft) + Number.parseFloat(css.paddingRight);
     const free = subtitle.clientWidth - padding - (right - left);
-    return free > 1 ? `${(right - left + padding) / Number.parseFloat(css.fontSize) + 0.02}em` : "";
+    return free > 1 ? `${(right - left + padding) / fontSize + 0.02}em` : "";
   });
   all.forEach((subtitle, i) => {
     subtitle.style.width = widths[i];
@@ -42,71 +45,124 @@ async function loadFonts(words: Word[], style: SubtitleStyle): Promise<void> {
   ]);
 }
 
+export interface LayOutOptions {
+  signal?: AbortSignal;
+  onProgress?: (done: number) => void;
+}
+
+const BATCH = 120;
+const PROBE_WORDS: Word[] = [
+  { text: "Ag", start: 0, end: 0, lang: "id", conf: 0 },
+  { text: "بج", start: 0, end: 0, lang: "ar", conf: 0 },
+];
+const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 /** Where the preview puts every subtitle and its words, for a picture of this size: lays them all out, out of sight. */
-export async function layOut(words: Word[], cues: Cue[], style: SubtitleStyle, frame: Frame): Promise<Placed[]> {
+export async function layOut(
+  words: Word[],
+  cues: Cue[],
+  style: SubtitleStyle,
+  frame: Frame,
+  options: LayOutOptions = {},
+): Promise<Placed[]> {
+  if (cues.length === 0) return [];
   await loadFonts(words, style);
+  options.signal?.throwIfAborted();
+
   const host = document.createElement("div");
   host.className = "frame";
   host.ariaHidden = "true";
-  Object.assign(host.style, { position: "fixed", inset: "0 auto auto 0", width: `${frame.width}px`, height: `${frame.height}px`, visibility: "hidden", contain: "strict" });
+  Object.assign(host.style, {
+    position: "fixed",
+    inset: "0 auto auto 0",
+    width: `${frame.width}px`,
+    height: `${frame.height}px`,
+    visibility: "hidden",
+    contain: "strict",
+  });
   document.body.append(host);
   const root = createRoot(host);
   try {
-    flushSync(() =>
-      root.render(
-        cues.map((cue) => (
-          <div key={cue.from} style={placeOf(style)}>
-            <Subtitle lines={cueWords(words, cue)} style={style} />
-          </div>
-        )),
-      ),
-    );
-    const subtitles = [...host.querySelectorAll<HTMLElement>(".subtitle")];
-    tighten(subtitles);
-
     const range = document.createRange();
     const rectsOf = (word: Element) => {
       range.selectNodeContents(word.lastChild as Node);
       return [...range.getClientRects()].filter((r) => r.width > 0);
     };
-    // Something without height stands on the baseline.
+
+    // Measure Latin & Arabic baseline ascents once on a tiny 2-word probe instead of mutating a 1000-cue DOM tree.
+    flushSync(() =>
+      root.render(
+        <div style={placeOf(style)}>
+          <Subtitle lines={[PROBE_WORDS]} style={style} />
+        </div>,
+      ),
+    );
     const ascents = [":not([lang])", "[lang]"].map((script) => {
       const word = host.querySelector(`.subtitle span${script} > [data-word]`);
       if (!word) return 0;
+      const rect = rectsOf(word)[0];
+      if (!rect) return 0;
       const mark = document.createElement("i");
       mark.style.display = "inline-block";
-      const top = rectsOf(word)[0].top;
       word.append(mark);
-      const ascent = mark.getBoundingClientRect().bottom - top;
+      const ascent = mark.getBoundingClientRect().bottom - rect.top;
       mark.remove();
       return ascent;
     });
 
     const em = (style.size / 100) * Math.min(frame.width, frame.height);
     const origin = host.getBoundingClientRect();
-    return subtitles.map((subtitle, n) => {
-      const lines: PlacedLine[] = [];
-      let index = cues[n].from;
-      for (const part of subtitle.children) {
-        for (const word of wordsIn(part)) {
-          const arabic = word.parentElement?.lang === "ar";
-          const rects = rectsOf(word);
-          // Punctuation can stand apart from its word where the direction of the text changes.
-          const main = rects.reduce((a, b) => (b.width > a.width ? b : a), rects[0]);
-          const at = index++;
-          if (!main) continue;
-          const baseline = main.top - origin.top + ascents[arabic ? 1 : 0];
-          let line = lines.find((l) => Math.abs(l.baseline - baseline) < em / 2);
-          if (!line) lines.push((line = { left: Infinity, right: -Infinity, baseline, rtl: (part as HTMLElement).dir === "rtl", words: [] }));
-          line.left = Math.min(line.left, ...rects.map((r) => r.left - origin.left));
-          line.right = Math.max(line.right, ...rects.map((r) => r.right - origin.left));
-          line.words.push({ index: at, arabic, rect: { x: main.left - origin.left, y: main.top - origin.top, width: main.width, height: main.height } });
+    const placed: Placed[] = new Array(cues.length);
+
+    // Lay out cues in bounded batches so hour-long transcripts stay responsive and cancelable.
+    for (let start = 0; start < cues.length; start += BATCH) {
+      options.signal?.throwIfAborted();
+      const end = Math.min(cues.length, start + BATCH);
+      const batch = cues.slice(start, end);
+      flushSync(() =>
+        root.render(
+          batch.map((cue) => (
+            <div key={cue.from} style={placeOf(style)}>
+              <Subtitle lines={cueWords(words, cue)} style={style} />
+            </div>
+          )),
+        ),
+      );
+      const subtitles = [...host.querySelectorAll<HTMLElement>(".subtitle")];
+      tighten(subtitles);
+
+      for (let b = 0; b < subtitles.length; b++) {
+        const subtitle = subtitles[b];
+        const cue = batch[b];
+        const lines: PlacedLine[] = [];
+        let index = cue.from;
+        for (const part of subtitle.children) {
+          for (const word of wordsIn(part)) {
+            const arabic = word.parentElement?.lang === "ar";
+            const rects = rectsOf(word);
+            // Punctuation can stand apart from its word where the direction of the text changes.
+            const main = rects.reduce((a, r) => (r.width > a.width ? r : a), rects[0]);
+            const at = index++;
+            if (!main) continue;
+            const baseline = main.top - origin.top + ascents[arabic ? 1 : 0];
+            let line = lines.find((l) => Math.abs(l.baseline - baseline) < em / 2);
+            if (!line) lines.push((line = { left: Infinity, right: -Infinity, baseline, rtl: (part as HTMLElement).dir === "rtl", words: [] }));
+            line.left = Math.min(line.left, ...rects.map((r) => r.left - origin.left));
+            line.right = Math.max(line.right, ...rects.map((r) => r.right - origin.left));
+            line.words.push({ index: at, arabic, rect: { x: main.left - origin.left, y: main.top - origin.top, width: main.width, height: main.height } });
+          }
         }
+        for (const line of lines) line.words.sort((a, bWord) => a.rect.x - bWord.rect.x);
+        const box = subtitle.getBoundingClientRect();
+        placed[start + b] = {
+          box: { x: box.left - origin.left, y: box.top - origin.top, width: box.width, height: box.height },
+          lines,
+        };
       }
-      for (const line of lines) line.words.sort((a, b) => a.rect.x - b.rect.x);
-      const box = subtitle.getBoundingClientRect();
-      return { box: { x: box.left - origin.left, y: box.top - origin.top, width: box.width, height: box.height }, lines };
-    });
+      options.onProgress?.(end / cues.length);
+      if (end < cues.length) await yieldFrame();
+    }
+    return placed;
   } finally {
     root.unmount();
     host.remove();

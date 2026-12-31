@@ -4,7 +4,7 @@ import { isArabic } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { STYLE_DEFAULTS } from "../style/style.ts";
 import { type Placed, toAss } from "./ass.ts";
-import { audioFrameTimes, outputDimensions, parseClock, spokenWordAt } from "./draw.ts";
+import { audioFrameTimes, containRect, cueBounds, outputDimensions, parseClock, spokenWordAt } from "./draw.ts";
 import { toSrt, toText, toVtt } from "./plain.ts";
 
 /** One word a second. */
@@ -124,5 +124,38 @@ describe("video export helpers", () => {
     expect(marked).toContain(2);
     expect(spokenWordAt(words, cues[0], 1.2, "color")).toBe(1);
     expect(spokenWordAt(words, cues[0], 1.2, "none")).toBe(-1);
+
+    // Default maxStep=2 produces significantly fewer redundant heartbeat frames on steady stretches.
+    const defaultSteps = audioFrameTimes(words, cues, "none", 0, 10);
+    const fineSteps = audioFrameTimes(words, cues, "none", 0, 10, 0.5);
+    expect(defaultSteps.length).toBeLessThan(fineSteps.length);
+  });
+
+  test("containRect preserves aspect ratio, snaps 1px rounding, and flags letterboxing accurately", () => {
+    expect(containRect(1920, 1080, 1920, 1080)).toEqual({ x: 0, y: 0, width: 1920, height: 1080, letterboxed: false });
+    expect(containRect(3840, 2160, 1280, 720)).toEqual({ x: 0, y: 0, width: 1280, height: 720, letterboxed: false });
+    // Odd source dimensions rounded to even output snap cleanly without 1-px bars.
+    expect(containRect(853, 481, 854, 482)).toEqual({ x: 0, y: 0, width: 854, height: 482, letterboxed: false });
+    // 4:3 inside 16:9 gets centered pillarboxes.
+    const pillar = containRect(1440, 1080, 1920, 1080);
+    expect(pillar).toEqual({ x: 240, y: 0, width: 1440, height: 1080, letterboxed: true });
+    // Ultrawide inside 16:9 gets centered letterboxes.
+    const letter = containRect(2560, 1080, 1920, 1080);
+    expect(letter).toEqual({ x: 0, y: 135, width: 1920, height: 810, letterboxed: true });
+  });
+
+  test("cueBounds encloses box, words, outline/shadow margins and stays clamped inside the frame", () => {
+    const words = say("baca قل هو الله");
+    const [p] = place(words, [0, 3, 2, 1], false);
+    const b = cueBounds(p, { ...STYLE_DEFAULTS, outline: 12, shadow: 60 }, frame);
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.y).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(frame.width);
+    expect(b.y + b.height).toBeLessThanOrEqual(frame.height);
+    // Covers both box and line words.
+    expect(b.x).toBeLessThanOrEqual(p.box.x);
+    expect(b.y).toBeLessThanOrEqual(p.box.y);
+    expect(b.x + b.width).toBeGreaterThanOrEqual(p.lines[0].right);
+    expect(b.y + b.height).toBeGreaterThanOrEqual(710);
   });
 });

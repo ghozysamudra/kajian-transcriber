@@ -52,10 +52,14 @@ function saveNow() {
   clearTimeout(timer);
   const { project } = session.get();
   if (!project?.words.length) return;
+  const toSave =
+    project.peaks.byteOffset === 0 && project.peaks.byteLength === project.peaks.buffer.byteLength
+      ? project
+      : { ...project, peaks: project.peaks.slice() };
   const report = (unsaved: boolean) => {
     if (session.get().unsaved !== unsaved) session.set({ unsaved });
   };
-  saveProject(project).then(
+  saveProject(toSave).then(
     () => report(false),
     () => report(true),
   );
@@ -134,10 +138,10 @@ export function closeProject() {
   session.set(EMPTY);
 }
 
-export async function startTranscription(chosen: File, langs: Lang[]) {
+export async function startTranscription(chosen: File, langs: Lang[], fast = loadSettings().fast) {
   closeProject();
   const settings = loadSettings();
-  saveSettings({ langs });
+  saveSettings({ langs, fast });
   // Asks the browser not to clear the transcripts and the models when the disk fills up.
   void navigator.storage?.persist?.().catch(() => {});
   file = chosen;
@@ -157,8 +161,7 @@ export async function startTranscription(chosen: File, langs: Lang[]) {
   };
   session.set({ project, progress: { phase: "start" } });
   setSource(chosen);
-  void preparePlayback(chosen);
-  await run(chosen, project.id, langs);
+  await run(chosen, project.id, langs, true, fast ? 2 : 4);
 }
 
 /** Whether a transcript stops before its recording does. */
@@ -169,10 +172,10 @@ export async function continueTranscription() {
   const { project, progress } = session.get();
   if (!project || !file || progress) return;
   session.set({ progress: { phase: "start" }, error: null });
-  await run(file, project.id, project.langs);
+  await run(file, project.id, project.langs, false, loadSettings().fast ? 2 : 4);
 }
 
-async function run(chosen: File, id: string, langs: Lang[]) {
+async function run(chosen: File, id: string, langs: Lang[], indexAfterDecode: boolean, beam: number) {
   const controller = new AbortController();
   running = controller;
   const current = () => running === controller && session.get().project?.id === id;
@@ -181,12 +184,34 @@ async function run(chosen: File, id: string, langs: Lang[]) {
     if (project && current()) session.set({ project: { ...project, ...part } });
   };
   const awake = await navigator.wakeLock?.request("screen").catch(() => null);
-  const { words = [], heard = 0 } = session.get().project ?? {};
+  const initialProject = session.get().project;
+  const { words = [], heard = 0 } = initialProject ?? {};
+  // Grow peaks geometrically instead of reallocating and copying the whole array on every 8 s audio chunk.
+  let peaksBuf = initialProject?.peaks.length ? initialProject.peaks.slice() : new Uint8Array(0);
+  let peaksLen = peaksBuf.length;
+  let lastPeaksUi = 0;
+  let playbackPrepared = !indexAfterDecode;
+  const ensurePeaksCap = (needed: number) => {
+    if (needed <= peaksBuf.length) return;
+    const grown = new Uint8Array(Math.max(needed, Math.ceil(peaksBuf.length * 1.5), 2048));
+    if (peaksLen > 0) grown.set(peaksBuf.subarray(0, peaksLen));
+    peaksBuf = grown;
+  };
+  const flushPeaks = (compact: boolean) => {
+    if (compact) {
+      peaksBuf = peaksBuf.slice(0, peaksLen);
+      update({ peaks: peaksBuf });
+    } else {
+      update({ peaks: peaksBuf.subarray(0, peaksLen) });
+    }
+    lastPeaksUi = performance.now();
+  };
   /** How much of the loudness has come in, this time. */
   let peaksRead = 0;
   try {
     recording = await transcribe(chosen, {
       langs,
+      beam,
       after: heard > 0 ? { words, heard } : undefined,
       signal: controller.signal,
       onProgress: (progress) => {
@@ -194,16 +219,31 @@ async function run(chosen: File, id: string, langs: Lang[]) {
         session.set({ progress });
         if (progress.phase === "listen") update({ heard: progress.heard });
       },
-      onInfo: (info) => update(info),
+      onInfo: (info) => {
+        if (info.duration && Number.isFinite(info.duration)) {
+          ensurePeaksCap(Math.ceil((info.duration + 2) * PEAKS_PER_SECOND));
+        }
+        update(info);
+      },
       onSound: (peaks) => {
-        const known = session.get().project?.peaks;
-        const fresh = peaks.slice(Math.max(0, (known?.length ?? 0) - peaksRead));
+        const skip = Math.max(0, peaksLen - peaksRead);
         peaksRead += peaks.length;
-        if (fresh.length) update({ peaks: append(known, fresh) });
+        if (skip >= peaks.length) return;
+        const fresh = skip > 0 ? peaks.subarray(skip) : peaks;
+        ensurePeaksCap(peaksLen + fresh.length);
+        peaksBuf.set(fresh, peaksLen);
+        peaksLen += fresh.length;
+        if (performance.now() - lastPeaksUi >= 350) flushPeaks(false);
       },
       onDecoded: (decoded) => {
         if (!current()) return;
         recording = decoded;
+        flushPeaks(true);
+        // Defer MP3/ADTS seek indexing until decoding finishes so it doesn't compete with audio decode & worker startup.
+        if (!playbackPrepared) {
+          playbackPrepared = true;
+          void preparePlayback(chosen);
+        }
         const project = session.get().project;
         const playerDur = mediaDuration();
         const drifted = !project?.picture && Number.isFinite(playerDur) && Math.abs(playerDur - decoded.seconds) > 1;
@@ -222,19 +262,16 @@ async function run(chosen: File, id: string, langs: Lang[]) {
   } finally {
     void awake?.release();
     if (current()) {
+      if (peaksLen > 0) flushPeaks(true);
+      if (!playbackPrepared && file === chosen) {
+        playbackPrepared = true;
+        void preparePlayback(chosen);
+      }
       running = null;
       session.set({ progress: null });
       saveNow();
     }
   }
-}
-
-function append(a: Uint8Array<ArrayBuffer> | undefined, b: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
-  if (!a?.length) return b;
-  const all = new Uint8Array(a.length + b.length);
-  all.set(a);
-  all.set(b, a.length);
-  return all;
 }
 
 /** Stops the transcription and keeps what is there. */

@@ -1,5 +1,5 @@
 import type { Lexicon, Origin } from "./lexicon.ts";
-import { ALIKE, consonants, type Echo, echoes } from "./sound.ts";
+import { ALIKE, consonants, type Echo, echoPairs } from "./sound.ts";
 import { isArabic, plain, spokenEnd } from "./text.ts";
 import { type Hypotheses, type HypWord, LANGS, type Lang, type Span } from "./types.ts";
 
@@ -167,14 +167,22 @@ function agreement(words: HypWord[], heard: Echo[], lexicon: Lexicon, o: FuseOpt
 }
 
 /** Which language is spoken when: consecutive spans that together cover [from, to). */
-export function languageTrack(h: Hypotheses, lexicon: Lexicon, from: number, to: number, options: Partial<FuseOptions> = {}): Span[] {
+export function languageTrack(
+  h: Hypotheses,
+  lexicon: Lexicon,
+  from: number,
+  to: number,
+  options: Partial<FuseOptions> = {},
+  precomputedEchoes?: [Echo[], Echo[]],
+): Span[] {
   const o = { ...FUSE_DEFAULTS, ...options };
   const langs = LANGS.filter((l) => h[l]);
   if (langs.length === 0) return [];
   const frames = Math.max(1, Math.ceil((to - from) / STEP));
   const tracks = langs.map((l) => track(h[l] as HypWord[], l, lexicon, o, from, frames));
   const [id, ar] = [langs.indexOf("id"), langs.indexOf("ar")];
-  const heard: Partial<Record<Lang, Echo[]>> = h.id && h.ar ? { id: echoes(h.id, h.ar), ar: echoes(h.ar, h.id) } : {};
+  const pair = h.id && h.ar ? (precomputedEchoes ?? echoPairs(h.id, h.ar)) : undefined;
+  const heard: Partial<Record<Lang, Echo[]>> = pair ? { id: pair[0], ar: pair[1] } : {};
   const same = (echo?: Echo) => echo !== undefined && echo.same >= ALIKE;
   /** Whether the Indonesian and the Arabic model both wrote this word of one of them. */
   const bothWrote = (lang: Lang, word: number) =>

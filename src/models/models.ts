@@ -69,7 +69,7 @@ export async function downloadModels(names: readonly ModelName[], onBytes: (n: n
 }
 
 /** A model, unpacked. */
-export async function loadModel(name: ModelName): Promise<Uint8Array> {
+export async function loadModel(name: ModelName): Promise<Uint8Array<ArrayBuffer>> {
   const cache = await openCache();
   const list = parts(name);
   const responses = await Promise.all(list.map(async (part) => (await cache?.match(part.url)) ?? fetchPart(part)));
@@ -83,11 +83,31 @@ export async function loadModel(name: ModelName): Promise<Uint8Array> {
   }
 }
 
-/** The WebAssembly engine: the faster build where the browser can run it. */
-export async function loadEngine(): Promise<WebAssembly.Module> {
+let cachedEngine: Promise<WebAssembly.Module> | undefined;
+
+/** The WebAssembly engine: the faster build where the browser can run it, compiled once per context. */
+export function loadEngine(): Promise<WebAssembly.Module> {
+  cachedEngine ??= compileEngine().catch((error) => {
+    cachedEngine = undefined;
+    throw error;
+  });
+  return cachedEngine;
+}
+
+async function compileEngine(): Promise<WebAssembly.Module> {
   for (const build of ["relaxed", "simd"]) {
-    const response = await fetch(`${base}engine/kajian-engine.${build}.wasm`);
+    const url = `${base}engine/kajian-engine.${build}.wasm`;
+    const response = await fetch(url);
     if (!response.ok) throw new Error("The speech engine is missing on this server.");
+    if (typeof WebAssembly.compileStreaming === "function") {
+      try {
+        return await WebAssembly.compileStreaming(response.clone());
+      } catch (error) {
+        // CompileError means this browser lacks relaxed SIMD; try the plain SIMD build.
+        if (error instanceof WebAssembly.CompileError) continue;
+        // Other errors (e.g. missing application/wasm MIME type) fall through to arrayBuffer validation.
+      }
+    }
     const bytes = await response.arrayBuffer();
     if (WebAssembly.validate(bytes)) return WebAssembly.compile(bytes);
   }

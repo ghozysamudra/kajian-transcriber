@@ -23,7 +23,7 @@ const REASONS: Record<string, string> = {
 export async function readMedia(
   file: Blob,
   events: MediaEvents,
-  range: { from?: number; to?: number; vad?: boolean } = {},
+  range: { from?: number; to?: number; vad?: boolean; wasm?: WebAssembly.Module; vadModel?: Uint8Array } = {},
 ): Promise<void> {
   const worker = new Worker(new URL("./media.worker.ts", import.meta.url), { type: "module", name: "media" });
   const send = (request: MediaRequest, transfer: Transferable[] = []) => worker.postMessage(request, transfer);
@@ -40,7 +40,7 @@ export async function readMedia(
         else if (data.type === "error" && data.reason === "codec") {
           // Browsers without WebCodecs, and pages that are not on https, can still decode a file as a whole.
           decodeWhole(file, range).then(
-            (samples) => send({ type: "samples", samples, last: true, vad: range.vad }, [samples.buffer]),
+            (samples) => send({ type: "samples", samples, last: true, vad: range.vad, wasm: range.wasm, vadModel: range.vadModel }, [samples.buffer]),
             () => reject(new FileError(`This browser can’t decode the sound of this file (${data.message}). Try Chrome or Edge, or convert it to MP3.`)),
           );
         } else if (data.type === "error") {

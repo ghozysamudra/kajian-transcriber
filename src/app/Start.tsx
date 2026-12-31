@@ -1,4 +1,4 @@
-import { Button, Checkbox, cn, LayerCard, Link, Loader } from "@cloudflare/kumo";
+import { Button, Checkbox, cn, LayerCard, Link, Loader, Tabs } from "@cloudflare/kumo";
 import { FileAudioIcon, FileVideoIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { type DragEvent, useEffect, useState } from "react";
 import { clock } from "../export/plain.ts";
@@ -7,7 +7,7 @@ import { LANGS, type Lang } from "../pipeline/types.ts";
 import { deleteProject, listProjects, loadSettings, openProject, saveProject, type Summary } from "../state/library.ts";
 import { isUnfinished, openSaved, startTranscription } from "../state/session.ts";
 import { useT } from "./i18n.ts";
-import { IconButton, LocaleButton, megabytes, ModeButton, showError, toasts } from "./parts.tsx";
+import { IconButton, LocaleButton, megabytes, ModeButton, Row, showError, toasts } from "./parts.tsx";
 import { chooseFile, problemWith } from "./pick.ts";
 
 export function Start() {
@@ -46,6 +46,7 @@ export function Start() {
 function NewTranscript() {
   const [file, setFile] = useState<File | null>(null);
   const [langs, setLangs] = useState<Lang[]>(() => loadSettings().langs);
+  const [fast, setFast] = useState<boolean>(() => loadSettings().fast);
   const [over, setOver] = useState(false);
   const missing = useMissingModels(langs);
   const m = useT();
@@ -119,12 +120,24 @@ function NewTranscript() {
             <Checkbox.Item key={lang} value={lang} label={m.langs[lang]} />
           ))}
         </Checkbox.Group>
+        <Row label={m.transcribeModeLabel}>
+          <Tabs
+            size="sm"
+            aria-label={m.transcribeModeAria}
+            tabs={[
+              { value: "accurate", label: m.transcribeModeAccurate },
+              { value: "fast", label: m.transcribeModeFast },
+            ]}
+            value={fast ? "fast" : "accurate"}
+            onValueChange={(value) => setFast(value === "fast")}
+          />
+        </Row>
       </LayerCard.Primary>
       <LayerCard.Secondary className="my-0 flex items-center justify-between gap-4 px-4 py-3 sm:px-5">
         <p className="text-sm font-normal text-pretty text-kumo-subtle">
           {missing === null ? "" : missing > 0 ? m.modelsDownloadOnce(megabytes(missing)) : m.modelsReady}
         </p>
-        <Button variant="primary" className="shrink-0" disabled={!file || langs.length === 0} onClick={() => file && void startTranscription(file, langs)}>
+        <Button variant="primary" className="shrink-0" disabled={!file || langs.length === 0} onClick={() => file && void startTranscription(file, langs, fast)}>
           {m.transcribe}
         </Button>
       </LayerCard.Secondary>

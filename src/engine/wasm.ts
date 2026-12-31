@@ -35,9 +35,15 @@ interface Exports {
 }
 
 const ERR = 512;
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
 
 export class Engine {
   private readonly x: Exports;
+  private scratchPtr: Ptr = 0;
+  private scratchCap = 0;
+  private vadOutPtr: Ptr = 0;
+  private vadOutCap = 0;
 
   private constructor(x: Exports) {
     this.x = x;
@@ -55,6 +61,30 @@ export class Engine {
     return this.x.memory.buffer.byteLength;
   }
 
+  private ensureScratch(bytes: number): Ptr {
+    if (bytes > this.scratchCap) {
+      if (this.scratchPtr) this.x.kt_dealloc(this.scratchPtr, this.scratchCap);
+      const next = Math.max(bytes, this.scratchCap * 2, 16 * SAMPLE_RATE * 4);
+      const p = this.x.kt_alloc(next);
+      if (!p) throw new Error("Out of memory");
+      this.scratchPtr = p;
+      this.scratchCap = next;
+    }
+    return this.scratchPtr;
+  }
+
+  private ensureVadOut(bytes: number): Ptr {
+    if (bytes > this.vadOutCap) {
+      if (this.vadOutPtr) this.x.kt_dealloc(this.vadOutPtr, this.vadOutCap);
+      const next = Math.max(bytes, this.vadOutCap * 2, 1024 * 4);
+      const p = this.x.kt_alloc(next);
+      if (!p) throw new Error("Out of memory");
+      this.vadOutPtr = p;
+      this.vadOutCap = next;
+    }
+    return this.vadOutPtr;
+  }
+
   private bytes<T>(data: Uint8Array, use: (p: Ptr, n: number) => T): T {
     const p = this.x.kt_alloc(data.length);
     if (!p) throw new Error("Out of memory");
@@ -67,18 +97,20 @@ export class Engine {
   }
 
   private cstr<T>(s: string, use: (p: Ptr) => T): T {
-    return this.bytes(new TextEncoder().encode(`${s}\0`), use);
+    return this.bytes(textEncoder.encode(`${s}\0`), use);
   }
 
   private floats<T>(data: Float32Array, use: (p: Ptr, n: number) => T): T {
-    return this.bytes(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), (p) => use(p, data.length));
+    const p = this.ensureScratch(data.byteLength);
+    new Uint8Array(this.x.memory.buffer, p, data.byteLength).set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+    return use(p, data.length);
   }
 
   private text(p: Ptr): string {
     const m = new Uint8Array(this.x.memory.buffer);
     let e = p;
     while (m[e]) e++;
-    return new TextDecoder().decode(m.slice(p, e));
+    return textDecoder.decode(m.subarray(p, e));
   }
 
   /** Runs a call that returns null on failure and writes why into an error buffer. */
@@ -137,11 +169,9 @@ export class Engine {
     return {
       run: (pcm) =>
         this.floats(pcm, (a, n) => {
-          const out = this.x.kt_alloc((n / VAD_CHUNK) * 4);
+          const out = this.ensureVadOut(Math.ceil(n / VAD_CHUNK) * 4);
           const k = this.x.kt_vad_run(v, a, n, out);
-          const probs = new Float32Array(this.x.memory.buffer, out, k).slice();
-          this.x.kt_dealloc(out, (n / VAD_CHUNK) * 4);
-          return probs;
+          return new Float32Array(this.x.memory.buffer, out, k).slice();
         }),
       reset: () => this.x.kt_vad_reset(v),
     };

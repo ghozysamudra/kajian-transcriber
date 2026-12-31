@@ -21,34 +21,57 @@ const LATIN: readonly [RegExp, string][] = [
   [/q/g, "k"],
   [/v/g, "f"],
 ];
-/** Consonants that are easily taken for each other. */
+/** Consonants that are easily taken for each other, indexed by ASCII char code pairs. */
 const CLOSE = new Set(["xh", "xk", "kg", "sz", "dt", "dz", "bf", "mn", "jg", "jz", "js", "lr", "ln"].flatMap((p) => [p, p[1] + p[0]]));
+
+/** Precomputed 128x128 similarity lookup table (1 = same, 0.5 = close, 0 = different) for ASCII consonant codes. */
+const SIM = new Float32Array(128 * 128);
+for (let c = 0; c < 128; c++) SIM[(c << 7) | c] = 1;
+for (const pair of CLOSE) SIM[(pair.charCodeAt(0) << 7) | pair.charCodeAt(1)] = 0.5;
 
 /** The consonants of a word: "zilluhu" and ظله are both "zlh". */
 export function consonants(text: string): string {
-  if (isArabic(text)) return [...text].map((c) => ARABIC[c] ?? "").join("");
+  if (isArabic(text)) {
+    let out = "";
+    for (let i = 0; i < text.length; i++) {
+      const mapped = ARABIC[text[i]];
+      if (mapped) out += mapped;
+    }
+    return out;
+  }
   const single = text.toLowerCase().replace(/(.)\1+/g, "$1");
   return LATIN.reduce((t, [spelling, sound]) => t.replace(spelling, sound), single).replace(/[^bdfghjklmnrstxz]/g, "");
 }
 
 interface Sound {
-  is: string;
+  code: number;
   time: number;
   word: number;
 }
 
-const sounds = (words: HypWord[]): Sound[] =>
-  words.flatMap((w, word) => {
+function sounds(words: HypWord[]): { items: Sound[]; counts: Int32Array } {
+  const items: Sound[] = [];
+  const counts = new Int32Array(words.length);
+  for (let word = 0; word < words.length; word++) {
+    const w = words[word];
     const all = consonants(w.text);
+    counts[word] = all.length;
+    if (all.length === 0) continue;
     const length = spokenEnd(w, words[word + 1]) - w.start;
-    return [...all].map((is, i) => ({ is, time: w.start + ((i + 0.5) / all.length) * length, word }));
-  });
+    const inv = length / all.length;
+    for (let i = 0; i < all.length; i++) {
+      items.push({ code: all.charCodeAt(i), time: w.start + (i + 0.5) * inv, word });
+    }
+  }
+  return { items, counts };
+}
 
 /** Price of a sound that only one of the two has, and of one second between two that belong together. */
 const ALONE = 0.7;
 const APART = 0.3;
 /** The models time words up to this differently (s). */
 const NEAR = 0.8;
+const PAIR_BASE = 2 * ALONE - 1; // 0.4: net savings over leaving both unmatched when alike=0, apart=0
 
 /** Two words that share this much of their sounds are the same one. */
 export const ALIKE = 0.6;
@@ -64,46 +87,171 @@ export interface Echo {
   part: number;
 }
 
-/** For each of these words, what the other model heard at that time. */
-export function echoes(words: HypWord[], others: HypWord[]): Echo[] {
-  const [a, b] = [sounds(words), sounds(others)];
-  const width = b.length + 1;
-  const best = new Float32Array((a.length + 1) * width);
-  const step = new Uint8Array(best.length);
-  const alike = (i: number, j: number) => (a[i].is === b[j].is ? 1 : CLOSE.has(a[i].is + b[j].is) ? 0.5 : 0);
-  for (let i = 0; i <= a.length; i++) {
-    for (let j = 0; j <= b.length; j++) {
-      if (i === 0 && j === 0) continue;
-      let [price, from] = [Infinity, 0];
-      if (i > 0) [price, from] = [best[(i - 1) * width + j] + ALONE, 1];
-      if (j > 0 && best[i * width + j - 1] + ALONE < price) [price, from] = [best[i * width + j - 1] + ALONE, 2];
-      const apart = i > 0 && j > 0 ? Math.abs(a[i - 1].time - b[j - 1].time) : Infinity;
-      if (apart < NEAR) {
-        const together = best[(i - 1) * width + j - 1] + 1 - alike(i - 1, j - 1) + APART * apart;
-        if (together < price) [price, from] = [together, 3];
+function summarize(
+  words: HypWord[],
+  counts: Int32Array,
+  others: HypWord[],
+  otherItems: Sound[],
+  matched: { with: number; alike: number }[][],
+): Echo[] {
+  const result: Echo[] = new Array(words.length);
+  for (let i = 0; i < words.length; i++) {
+    const m = matched[i];
+    if (m.length === 0) {
+      result[i] = { same: 0, conf: 0, as: -1, part: 0 };
+      continue;
+    }
+    let minAt = Infinity;
+    let maxAt = -Infinity;
+    let total = 0;
+    let confSum = 0;
+    const share = new Map<number, number>();
+    for (let k = 0; k < m.length; k++) {
+      const { with: pos, alike: al } = m[k];
+      if (pos < minAt) minAt = pos;
+      if (pos > maxAt) maxAt = pos;
+      total += al;
+      const otherWord = otherItems[pos].word;
+      confSum += others[otherWord].conf;
+      share.set(otherWord, (share.get(otherWord) ?? 0) + al);
+    }
+    let as = -1;
+    let most = -1;
+    for (const [wIdx, val] of share) {
+      if (val > most) {
+        most = val;
+        as = wIdx;
       }
-      best[i * width + j] = price;
-      step[i * width + j] = from;
+    }
+    const all = counts[i];
+    result[i] = {
+      same: total / Math.max(all, maxAt - minAt + 1),
+      conf: confSum / m.length,
+      as,
+      part: most / all,
+    };
+  }
+  return result;
+}
+
+function isNonDecreasing(items: Sound[]): boolean {
+  for (let i = 1; i < items.length; i++) if (items[i].time < items[i - 1].time) return false;
+  return true;
+}
+
+/**
+ * Computes both directions `[echoes(wordsA, wordsB), echoes(wordsB, wordsA)]` in a single sparse alignment pass.
+ *
+ * Minimizing deletion+match cost where matches are only allowed for `|t_a - t_b| < NEAR` is mathematically identical
+ * to maximizing `sum(2*ALONE - (1 - alike + APART*|t_a - t_b|))` over monotonic matchings (every allowed pair has
+ * strictly positive net weight > 0.16). Using a Fenwick tree over `b` lets us visit only pairs within the `NEAR` time
+ * window instead of an `O(|a|*|b|)` grid.
+ */
+export function echoPairs(wordsA: HypWord[], wordsB: HypWord[]): [Echo[], Echo[]] {
+  const { items: a, counts: countsA } = sounds(wordsA);
+  const { items: b, counts: countsB } = sounds(wordsB);
+  const matchedA: { with: number; alike: number }[][] = Array.from({ length: wordsA.length }, () => []);
+  const matchedB: { with: number; alike: number }[][] = Array.from({ length: wordsB.length }, () => []);
+
+  const nA = a.length;
+  const nB = b.length;
+  if (nA > 0 && nB > 0) {
+    const bitVal = new Float64Array(nB + 1);
+    const bitNode = new Int32Array(nB + 1).fill(-1);
+
+    let cap = Math.max(64, nA * 8);
+    let nodeI = new Int32Array(cap);
+    let nodeJ = new Int32Array(cap);
+    let nodePrev = new Int32Array(cap);
+    let nodeAlike = new Float32Array(cap);
+    let nodeCount = 0;
+
+    const pushNode = (i: number, j: number, prev: number, al: number): number => {
+      if (nodeCount === cap) {
+        cap *= 2;
+        const nextI = new Int32Array(cap);
+        const nextJ = new Int32Array(cap);
+        const nextPrev = new Int32Array(cap);
+        const nextAlike = new Float32Array(cap);
+        nextI.set(nodeI);
+        nextJ.set(nodeJ);
+        nextPrev.set(nodePrev);
+        nextAlike.set(nodeAlike);
+        nodeI = nextI;
+        nodeJ = nextJ;
+        nodePrev = nextPrev;
+        nodeAlike = nextAlike;
+      }
+      const id = nodeCount++;
+      nodeI[id] = i;
+      nodeJ[id] = j;
+      nodePrev[id] = prev;
+      nodeAlike[id] = al;
+      return id;
+    };
+
+    const sorted = isNonDecreasing(a) && isNonDecreasing(b);
+    let jLo = 0;
+    let jHi = 0;
+    let bestScore = 0;
+    let bestNode = -1;
+
+    for (let i = 0; i < nA; i++) {
+      const ta = a[i].time;
+      const ca = a[i].code << 7;
+      let startJ: number;
+      let endJ: number;
+      if (sorted) {
+        while (jLo < nB && b[jLo].time <= ta - NEAR) jLo++;
+        while (jHi < nB && b[jHi].time < ta + NEAR) jHi++;
+        startJ = jLo;
+        endJ = jHi - 1;
+      } else {
+        startJ = 0;
+        endJ = nB - 1;
+      }
+      // Iterate j descending so Fenwick prefix queries over [0..j-1] only read rows < i.
+      for (let j = endJ; j >= startJ; j--) {
+        const apart = Math.abs(ta - b[j].time);
+        if (apart >= NEAR) continue;
+        const al = SIM[ca | b[j].code];
+        const gain = PAIR_BASE + al - APART * apart;
+        let prevScore = 0;
+        let prevNode = -1;
+        for (let idx = j; idx > 0; idx -= idx & -idx) {
+          if (bitVal[idx] > prevScore) {
+            prevScore = bitVal[idx];
+            prevNode = bitNode[idx];
+          }
+        }
+        const score = prevScore + gain;
+        const id = pushNode(i, j, prevNode, al);
+        for (let idx = j + 1; idx <= nB; idx += idx & -idx) {
+          if (score > bitVal[idx]) {
+            bitVal[idx] = score;
+            bitNode[idx] = id;
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestNode = id;
+        }
+      }
+    }
+
+    for (let id = bestNode; id >= 0; id = nodePrev[id]) {
+      const i = nodeI[id];
+      const j = nodeJ[id];
+      const al = nodeAlike[id];
+      matchedA[a[i].word].push({ with: j, alike: al });
+      matchedB[b[j].word].push({ with: i, alike: al });
     }
   }
 
-  const matched: { with: number; alike: number }[][] = words.map(() => []);
-  for (let i = a.length, j = b.length; i > 0 || j > 0; ) {
-    const from = step[i * width + j];
-    if (from !== 2) i--;
-    if (from !== 1) j--;
-    if (from === 3) matched[a[i].word].push({ with: j, alike: alike(i, j) });
-  }
-  return words.map((w, i) => {
-    const m = matched[i];
-    if (m.length === 0) return { same: 0, conf: 0, as: -1, part: 0 };
-    const at = m.map((x) => x.with);
-    const share = new Map<number, number>();
-    for (const x of m) share.set(b[x.with].word, (share.get(b[x.with].word) ?? 0) + x.alike);
-    const [as, most] = [...share].reduce((a, x) => (x[1] > a[1] ? x : a));
-    const all = consonants(w.text).length;
-    const total = m.reduce((sum, x) => sum + x.alike, 0);
-    const conf = m.reduce((sum, x) => sum + others[b[x.with].word].conf, 0) / m.length;
-    return { same: total / Math.max(all, Math.max(...at) - Math.min(...at) + 1), conf, as, part: most / all };
-  });
+  return [summarize(wordsA, countsA, wordsB, b, matchedA), summarize(wordsB, countsB, wordsA, a, matchedB)];
+}
+
+/** For each of these words, what the other model heard at that time. */
+export function echoes(words: HypWord[], others: HypWord[]): Echo[] {
+  return echoPairs(words, others)[0];
 }

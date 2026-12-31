@@ -9,15 +9,22 @@ const QUIET = 0.35;
  * Where the block that starts at value `from` of the speech probabilities ends; null: cannot be said before more of the
  * recording is known.
  */
-export function blockEnd(speech: ArrayLike<number>, from: number, known: number, final: boolean): number | null {
+export function blockEnd(
+  speech: ArrayLike<number>,
+  from: number,
+  known: number,
+  final: boolean,
+  shortest = SHORTEST,
+  longest = LONGEST,
+): number | null {
   const frames = (seconds: number) => Math.round(seconds / SPEECH_STEP);
-  if (final && known - from <= frames(LONGEST)) return known;
-  if (known - from < frames(LONGEST)) return null;
+  if (final && known - from <= frames(longest)) return known;
+  if (known - from < frames(longest)) return null;
 
   // the longest pause in the window, or at least its quietest moment
-  let [cut, best] = [from + frames(LONGEST), -Infinity];
+  let [cut, best] = [from + frames(longest), -Infinity];
   let run = 0;
-  for (let i = from + frames(SHORTEST); i < from + frames(LONGEST); i++) {
+  for (let i = from + frames(shortest); i < from + frames(longest); i++) {
     run = speech[i] < QUIET ? run + 1 : 0;
     const score = run > 0 ? run * SPEECH_STEP : -speech[i];
     if (score > best) [cut, best] = [run > 0 ? i - Math.floor(run / 2) : i, score];

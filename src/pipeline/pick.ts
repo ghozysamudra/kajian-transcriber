@@ -1,5 +1,5 @@
 import type { Lexicon } from "./lexicon.ts";
-import { ALIKE, consonants, echoes } from "./sound.ts";
+import { ALIKE, consonants, type Echo, echoPairs } from "./sound.ts";
 import { endsClause, endsSentence, isArabic, middle, spokenEnd, usualLength, withPunctuationOf } from "./text.ts";
 import { type Hypotheses, type HypWord, LANGS, type Lang, type Span, type Word } from "./types.ts";
 
@@ -19,7 +19,7 @@ interface Pick {
 }
 
 /** The transcript: the words of each span from the model of its language. */
-export function pickWords(h: Hypotheses, spans: Span[], lexicon: Lexicon): Word[] {
+export function pickWords(h: Hypotheses, spans: Span[], lexicon: Lexicon, precomputedEchoes?: [Echo[], Echo[]]): Word[] {
   const { id = [], ar = [] } = h;
   const pick = (lang: Lang, at: number, w: HypWord): Pick => ({
     word: { text: w.text, start: w.start, end: w.end, conf: w.conf, lang },
@@ -28,7 +28,7 @@ export function pickWords(h: Hypotheses, spans: Span[], lexicon: Lexicon): Word[
   const picked = spans.flatMap(({ lang, start, end }) =>
     (h[lang] ?? []).flatMap((w, at) => (middle(w) >= start && middle(w) < end ? [pick(lang, at, w)] : [])),
   );
-  const [inArabic, inIndonesian] = [echoes(id, ar), echoes(ar, id)];
+  const [inArabic, inIndonesian] = precomputedEchoes ?? echoPairs(id, ar);
 
   // Changes of language are only roughly timed, and models keep quiet about words that they take for another language:
   // "Amin" before يا رب العالمين. So words that fit between the picked ones, and are not there in the other script, are
@@ -78,7 +78,7 @@ export function pickWords(h: Hypotheses, spans: Span[], lexicon: Lexicon): Word[
       arabicToo = inX.as === x.at && inX.part >= ALIKE;
     } else if (lexicon.origin(latin.text, "en") === "neutral") {
       // Of the English words, only borrowed ones can be the same: "Allah".
-      latinToo = arabicToo = [echoes([latin], [arabic]), echoes([arabic], [latin])].every(([echo]) => echo.part >= ALIKE);
+      latinToo = arabicToo = echoPairs([latin], [arabic]).every(([echo]) => echo.part >= ALIKE);
     }
     if (latinToo && arabicToo) {
       // A single consonant is easily alike by chance, so such words must also be spoken at the same time.

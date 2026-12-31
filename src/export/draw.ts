@@ -3,7 +3,10 @@ import type { Word } from "../pipeline/types.ts";
 import type { FrameShape } from "../state/library.ts";
 import { arabicFont, latinFont, nearestWeight } from "../style/fonts.ts";
 import { readableOn, type SubtitleStyle } from "../style/style.ts";
-import type { Frame, Placed } from "./ass.ts";
+import type { Frame, Placed, Rect } from "./ass.ts";
+
+export type Canvas2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+export type ExportCanvas = HTMLCanvasElement | OffscreenCanvas;
 
 export const SHAPE_SIZES: Record<FrameShape, Record<"1080p" | "720p", Frame>> = {
   "16:9": { "1080p": { width: 1920, height: 1080 }, "720p": { width: 1280, height: 720 } },
@@ -24,6 +27,26 @@ export function outputDimensions(picture: Frame | undefined, shape: FrameShape, 
   if (shorter <= cap) return { width: even(picture.width), height: even(picture.height) };
   const scale = cap / shorter;
   return { width: even(picture.width * scale), height: even(picture.height * scale) };
+}
+
+/** Computes the aspect-ratio-preserving destination rectangle to draw `src` into `dst` (contain fit). */
+export function containRect(
+  srcWidth: number,
+  srcHeight: number,
+  dstWidth: number,
+  dstHeight: number,
+): Rect & { letterboxed: boolean } {
+  if (srcWidth <= 0 || srcHeight <= 0) return { x: 0, y: 0, width: dstWidth, height: dstHeight, letterboxed: false };
+  const scale = Math.min(dstWidth / srcWidth, dstHeight / srcHeight);
+  const width = Math.min(dstWidth, Math.round(srcWidth * scale));
+  const height = Math.min(dstHeight, Math.round(srcHeight * scale));
+  // Snap 1-px rounding mismatches (e.g. from even() rounding on odd-sized sources) to fill cleanly.
+  if (Math.abs(width - dstWidth) <= 1 && Math.abs(height - dstHeight) <= 1) {
+    return { x: 0, y: 0, width: dstWidth, height: dstHeight, letterboxed: false };
+  }
+  const x = Math.round((dstWidth - width) / 2);
+  const y = Math.round((dstHeight - height) / 2);
+  return { x, y, width, height, letterboxed: x > 0 || y > 0 || width < dstWidth || height < dstHeight };
 }
 
 /** Parses "1:02:03", "24:11", "24:11.5" or "90" into seconds, or null if invalid. */
@@ -57,7 +80,7 @@ export function audioFrameTimes(
   highlight: SubtitleStyle["highlight"],
   from: number,
   to: number,
-  maxStep = 0.5,
+  maxStep = 2,
 ): number[] {
   const length = Math.max(0, to - from);
   if (length <= 0) return [];
@@ -97,23 +120,96 @@ export function audioFrameTimes(
   return times;
 }
 
-/** Draws one laid-out subtitle onto a 2D canvas, matching `Subtitle.tsx` and `index.css`. */
-export function drawSubtitle(
-  ctx: CanvasRenderingContext2D,
-  words: Word[],
-  placed: Placed,
-  style: SubtitleStyle,
-  frame: Frame,
-  spokenIndex: number,
-): void {
+interface DrawMetrics {
+  em: number;
+  arabicEm: number;
+  latinCss: string;
+  arabicCss: string;
+  useOutline: boolean;
+  useShadow: boolean;
+  spokenBoxText: string;
+  shadowColor: string;
+}
+
+function drawMetrics(style: SubtitleStyle, frame: Frame): DrawMetrics {
   const em = (style.size / 100) * Math.min(frame.width, frame.height);
   const latin = latinFont(style.font);
   const arabic = arabicFont(style.arabicFont);
   const latinCss = `${nearestWeight(latin, style.weight)} ${em}px "${latin.css}", "${latin.name}", sans-serif`;
   const arabicEm = em * style.arabicScale;
   const arabicCss = `${nearestWeight(arabic, style.weight)} ${arabicEm}px "${arabic.css}", "${arabic.name}", serif`;
-  const useOutline = !style.box && style.outline > 0;
-  const useShadow = !style.box && style.shadow > 0;
+  return {
+    em,
+    arabicEm,
+    latinCss,
+    arabicCss,
+    useOutline: !style.box && style.outline > 0,
+    useShadow: !style.box && style.shadow > 0,
+    spokenBoxText: readableOn(style.highlightColor),
+    shadowColor: `rgb(0 0 0 / ${style.shadow / 100})`,
+  };
+}
+
+/**
+ * Computes an integer pixel bounding box covering all ink for `placed` (box, highlight pill, outline, drop shadow, and
+ * glyph overhangs including Arabic ascenders/descenders), clamped to `frame`.
+ */
+export function cueBounds(placed: Placed, style: SubtitleStyle, frame: Frame): Rect {
+  const em = (style.size / 100) * Math.min(frame.width, frame.height);
+  const maxEm = Math.max(em, em * style.arabicScale);
+  let left = placed.box.x;
+  let top = placed.box.y;
+  let right = placed.box.x + placed.box.width;
+  let bottom = placed.box.y + placed.box.height;
+
+  for (const line of placed.lines) {
+    if (line.left < left) left = line.left;
+    if (line.right > right) right = line.right;
+    for (const word of line.words) {
+      const r = word.rect;
+      if (r.x < left) left = r.x;
+      if (r.y < top) top = r.y;
+      if (r.x + r.width > right) right = r.x + r.width;
+      if (r.y + r.height > bottom) bottom = r.y + r.height;
+    }
+  }
+
+  const outlinePad = !style.box && style.outline > 0 ? (style.outline / 100) * maxEm : 0;
+  const shadowPad = !style.box && style.shadow > 0 ? 0.35 * maxEm : 0;
+  const pillPadX = style.highlight === "box" ? 0.16 * maxEm : 0;
+  const pillPadY = style.highlight === "box" ? 0.08 * maxEm : 0;
+  // Generous glyph-overhang safety margin so cursive Arabic swashes/dots are never clipped.
+  const padX = Math.ceil(outlinePad + shadowPad + pillPadX + 0.55 * maxEm) + 2;
+  const padY = Math.ceil(outlinePad + shadowPad + pillPadY + 0.65 * maxEm) + 2;
+
+  const x = Math.max(0, Math.floor(left - padX));
+  const y = Math.max(0, Math.floor(top - padY));
+  const x2 = Math.min(frame.width, Math.ceil(right + padX));
+  const y2 = Math.min(frame.height, Math.ceil(bottom + padY));
+  return { x, y, width: Math.max(0, x2 - x), height: Math.max(0, y2 - y) };
+}
+
+function unionRect(a: Rect | null, b: Rect | null): Rect | null {
+  if (!a || a.width <= 0 || a.height <= 0) return b && b.width > 0 && b.height > 0 ? b : null;
+  if (!b || b.width <= 0 || b.height <= 0) return a;
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  const x2 = Math.max(a.x + a.width, b.x + b.width);
+  const y2 = Math.max(a.y + a.height, b.y + b.height);
+  return { x, y, width: x2 - x, height: y2 - y };
+}
+
+/** Draws one laid-out subtitle onto a 2D canvas, matching `Subtitle.tsx` and `index.css`. */
+export function drawSubtitle(
+  ctx: Canvas2D,
+  words: Word[],
+  placed: Placed,
+  style: SubtitleStyle,
+  frame: Frame,
+  spokenIndex: number,
+  metrics: DrawMetrics = drawMetrics(style, frame),
+): void {
+  const { em, arabicEm, latinCss, arabicCss, useOutline, useShadow, spokenBoxText, shadowColor } = metrics;
 
   ctx.save();
   ctx.textBaseline = "alphabetic";
@@ -150,6 +246,23 @@ export function drawSubtitle(
     }
   }
 
+  let shadowActive = false;
+  const setShadow = (on: boolean, wordEm: number) => {
+    if (on) {
+      ctx.shadowColor = shadowColor;
+      ctx.shadowOffsetX = 0.03 * wordEm;
+      ctx.shadowOffsetY = 0.05 * wordEm;
+      ctx.shadowBlur = 0.09 * wordEm;
+      shadowActive = true;
+    } else if (shadowActive) {
+      ctx.shadowColor = "transparent";
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.shadowBlur = 0;
+      shadowActive = false;
+    }
+  };
+
   for (const line of placed.lines) {
     for (const word of line.words) {
       const wordEm = word.arabic ? arabicEm : em;
@@ -158,7 +271,7 @@ export function drawSubtitle(
       const text = !word.arabic && style.uppercase ? raw.toLocaleUpperCase() : raw;
       const fill = isSpoken
         ? style.highlight === "box"
-          ? readableOn(style.highlightColor)
+          ? spokenBoxText
           : style.highlightColor
         : word.arabic
           ? (style.arabicColor ?? style.color)
@@ -172,28 +285,14 @@ export function drawSubtitle(
       const y = line.baseline;
 
       const dropShadow = useShadow && !(isSpoken && style.highlight === "box");
-      const setShadow = (on: boolean) => {
-        if (on) {
-          ctx.shadowColor = `rgb(0 0 0 / ${style.shadow / 100})`;
-          ctx.shadowOffsetX = 0.03 * wordEm;
-          ctx.shadowOffsetY = 0.05 * wordEm;
-          ctx.shadowBlur = 0.09 * wordEm;
-        } else {
-          ctx.shadowColor = "transparent";
-          ctx.shadowOffsetX = 0;
-          ctx.shadowOffsetY = 0;
-          ctx.shadowBlur = 0;
-        }
-      };
-
       if (useOutline) {
-        setShadow(dropShadow);
+        setShadow(dropShadow, wordEm);
         ctx.strokeStyle = style.outlineColor;
         ctx.lineWidth = (style.outline / 100) * wordEm;
         ctx.strokeText(text, x, y);
-        setShadow(false);
+        setShadow(false, wordEm);
       } else {
-        setShadow(dropShadow);
+        setShadow(dropShadow, wordEm);
       }
       ctx.fillStyle = fill;
       ctx.fillText(text, x, y);
@@ -203,28 +302,62 @@ export function drawSubtitle(
   ctx.restore();
 }
 
-/** Caches the rendered subtitle on an off-screen canvas so consecutive video frames with the same cue cost one drawImage. */
+/**
+ * Caches the rendered subtitle on an off-screen canvas with tight dirty-rect tracking so consecutive video frames with
+ * the same cue cost a small cropped `drawImage` instead of blitting the full frame.
+ */
 export class SubtitlePainter {
-  private readonly overlay: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D;
+  private readonly overlay: ExportCanvas | null;
+  private readonly ctx: Canvas2D | null;
   private readonly words: Word[];
   private readonly cues: Cue[];
   private readonly placed: Placed[];
+  private readonly bounds: Rect[];
   private readonly style: SubtitleStyle;
   private readonly frame: Frame;
+  private readonly metrics: DrawMetrics;
   private lastCue = -2;
   private lastSpoken = -2;
+  private dirty: Rect | null = null;
+  private directInitialized = false;
 
-  constructor(words: Word[], cues: Cue[], placed: Placed[], style: SubtitleStyle, frame: Frame) {
+  constructor(
+    words: Word[],
+    cues: Cue[],
+    placed: Placed[],
+    style: SubtitleStyle,
+    frame: Frame,
+    options: { overlay?: ExportCanvas | null } = {},
+  ) {
     this.words = words;
     this.cues = cues;
     this.placed = placed;
     this.style = style;
     this.frame = frame;
-    this.overlay = document.createElement("canvas");
-    this.overlay.width = frame.width;
-    this.overlay.height = frame.height;
-    this.ctx = this.overlay.getContext("2d") as CanvasRenderingContext2D;
+    this.metrics = drawMetrics(style, frame);
+    this.bounds = placed.map((p) => cueBounds(p, style, frame));
+
+    if (options.overlay === null) {
+      this.overlay = null;
+      this.ctx = null;
+    } else if (options.overlay) {
+      this.overlay = options.overlay;
+      this.ctx = options.overlay.getContext("2d") as Canvas2D;
+    } else if (typeof OffscreenCanvas !== "undefined") {
+      this.overlay = new OffscreenCanvas(frame.width, frame.height);
+      this.ctx = this.overlay.getContext("2d") as Canvas2D;
+    } else {
+      const el = document.createElement("canvas");
+      el.width = frame.width;
+      el.height = frame.height;
+      this.overlay = el;
+      this.ctx = el.getContext("2d") as Canvas2D;
+    }
+  }
+
+  /** Bounding rectangle currently occupied by the active subtitle on the overlay, or null if none. */
+  get dirtyRect(): Rect | null {
+    return this.dirty;
   }
 
   /** Returns the active (cue, spoken word) pair at `time`, updating the cached overlay only when it changes. */
@@ -233,21 +366,58 @@ export class SubtitlePainter {
     const spokenIndex = cueIndex >= 0 ? spokenWordAt(this.words, this.cues[cueIndex], time, this.style.highlight) : -1;
     const changed = cueIndex !== this.lastCue || spokenIndex !== this.lastSpoken;
     if (changed) {
+      const prevDirty = this.dirty;
       this.lastCue = cueIndex;
       this.lastSpoken = spokenIndex;
-      this.ctx.clearRect(0, 0, this.frame.width, this.frame.height);
-      if (cueIndex >= 0) {
-        drawSubtitle(this.ctx, this.words, this.placed[cueIndex], this.style, this.frame, spokenIndex);
+      this.dirty = cueIndex >= 0 ? this.bounds[cueIndex] : null;
+      if (this.ctx) {
+        if (prevDirty && prevDirty.width > 0 && prevDirty.height > 0) {
+          this.ctx.clearRect(prevDirty.x, prevDirty.y, prevDirty.width, prevDirty.height);
+        }
+        if (cueIndex >= 0) {
+          drawSubtitle(this.ctx, this.words, this.placed[cueIndex], this.style, this.frame, spokenIndex, this.metrics);
+        }
       }
     }
     return { cueIndex, spokenIndex, changed };
   }
 
-  /** Composites the active subtitle onto `target`. Returns true if anything was drawn. */
-  paint(target: CanvasRenderingContext2D, time: number): boolean {
+  /** Composites only the active subtitle's dirty rectangle onto `target`. Returns true if anything was drawn. */
+  paint(target: Canvas2D, time: number): boolean {
     const { cueIndex } = this.prepare(time);
-    if (cueIndex < 0) return false;
-    target.drawImage(this.overlay, 0, 0);
+    const d = this.dirty;
+    if (cueIndex < 0 || !this.overlay || !d || d.width <= 0 || d.height <= 0) return false;
+    target.drawImage(this.overlay, d.x, d.y, d.width, d.height, d.x, d.y, d.width, d.height);
+    return true;
+  }
+
+  /**
+   * Draws directly onto a solid-background canvas (for audio-only video export), repainting only the union of the
+   * previous and current subtitle dirty rectangles. Returns true if the canvas pixels changed.
+   */
+  paintDirect(target: Canvas2D, time: number, background: string): boolean {
+    const cueIndex = cueAt(this.cues, time, false);
+    const spokenIndex = cueIndex >= 0 ? spokenWordAt(this.words, this.cues[cueIndex], time, this.style.highlight) : -1;
+    const changed = !this.directInitialized || cueIndex !== this.lastCue || spokenIndex !== this.lastSpoken;
+    if (!changed) return false;
+
+    const prevDirty = this.dirty;
+    this.lastCue = cueIndex;
+    this.lastSpoken = spokenIndex;
+    this.dirty = cueIndex >= 0 ? this.bounds[cueIndex] : null;
+
+    target.fillStyle = background;
+    if (!this.directInitialized) {
+      this.directInitialized = true;
+      target.fillRect(0, 0, this.frame.width, this.frame.height);
+    } else {
+      const clearArea = unionRect(prevDirty, this.dirty);
+      if (clearArea) target.fillRect(clearArea.x, clearArea.y, clearArea.width, clearArea.height);
+    }
+
+    if (cueIndex >= 0) {
+      drawSubtitle(target, this.words, this.placed[cueIndex], this.style, this.frame, spokenIndex, this.metrics);
+    }
     return true;
   }
 }

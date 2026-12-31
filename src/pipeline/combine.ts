@@ -3,6 +3,7 @@ import type { Lexicon } from "./lexicon.ts";
 import { pickWords } from "./pick.ts";
 import { polish } from "./polish.ts";
 import { doubtfulStretches, mergeSecondLook, withoutMadeUp } from "./second-look.ts";
+import { echoPairs } from "./sound.ts";
 import { spelledOut } from "./text.ts";
 import type { Hypotheses, HypWord, Lang, Stretch, Word } from "./types.ts";
 
@@ -21,7 +22,8 @@ export async function combine(first: Hypotheses, block: Block, lexicon: Lexicon,
   const langs = Object.keys(first) as Lang[];
   const inFull = (lang: Lang, words: HypWord[] = []) => (lang === "id" ? spelledOut(words) : words);
   let hypotheses: Hypotheses = Object.fromEntries(langs.map((lang) => [lang, withoutMadeUp(inFull(lang, first[lang]))]));
-  let spans = languageTrack(hypotheses, lexicon, block.start, block.end);
+  let pair = hypotheses.id && hypotheses.ar ? echoPairs(hypotheses.id, hypotheses.ar) : undefined;
+  let spans = languageTrack(hypotheses, lexicon, block.start, block.end, undefined, pair);
   const stretches = langs.length > 1 ? doubtfulStretches(hypotheses, spans, block.speech, lexicon, block.start, block.end) : [];
   if (stretches.length > 0) {
     const again = await Promise.all(langs.map((lang) => listen(lang, stretches)));
@@ -29,8 +31,11 @@ export async function combine(first: Hypotheses, block: Block, lexicon: Lexicon,
       stretch,
       words: Object.fromEntries(langs.map((lang, l) => [lang, inFull(lang, again[l][i])])),
     }));
-    hypotheses = mergeSecondLook(hypotheses, looks, lexicon);
-    spans = languageTrack(hypotheses, lexicon, block.start, block.end);
+    const merged = mergeSecondLook(hypotheses, looks, lexicon);
+    const idArChanged = merged.id !== hypotheses.id || merged.ar !== hypotheses.ar;
+    hypotheses = merged;
+    if (idArChanged && hypotheses.id && hypotheses.ar) pair = echoPairs(hypotheses.id, hypotheses.ar);
+    spans = languageTrack(hypotheses, lexicon, block.start, block.end, undefined, pair);
   }
-  return polish(pickWords(hypotheses, spans, lexicon), lexicon);
+  return polish(pickWords(hypotheses, spans, lexicon, pair), lexicon);
 }

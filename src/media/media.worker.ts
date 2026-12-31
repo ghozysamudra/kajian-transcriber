@@ -19,9 +19,9 @@ import { Resampler } from "./resample.ts";
 // file that are needed are in memory, so the size of a video does not matter.
 
 export type MediaRequest =
-  | { type: "file"; file: Blob; from?: number; to?: number; vad?: boolean }
+  | { type: "file"; file: Blob; from?: number; to?: number; vad?: boolean; wasm?: WebAssembly.Module; vadModel?: Uint8Array }
   /** Sound that was decoded elsewhere, at 16 kHz. */
-  | { type: "samples"; samples: Float32Array; last: boolean; vad?: boolean }
+  | { type: "samples"; samples: Float32Array; last: boolean; vad?: boolean; wasm?: WebAssembly.Module; vadModel?: Uint8Array }
   /** Wraps an unindexed audio stream (MP3, ADTS) in an MP4 container so seeking stays in step on long files. */
   | { type: "index"; file: Blob; allowMp3InMp4: boolean; allowAacInMp4: boolean };
 
@@ -124,6 +124,7 @@ async function decode(track: InputAudioTrack, origin: number, listener: Listener
   let sent = 0;
   let mono = new Float32Array(0);
   let plane = new Float32Array(0);
+  let silence = new Float32Array(0);
   for await (const sample of new AudioSampleSink(track).samples(from + origin, to + origin)) {
     const { numberOfFrames: n, numberOfChannels: channels } = sample;
     if (!resampler || rate !== sample.sampleRate) {
@@ -135,10 +136,16 @@ async function decode(track: InputAudioTrack, origin: number, listener: Listener
       resampler = new Resampler(rate, SAMPLE_RATE);
     }
     if (mono.length < n) [mono, plane] = [new Float32Array(n), new Float32Array(n)];
-    mono.fill(0, 0, n);
-    for (let c = 0; c < channels; c++) {
-      sample.copyTo(plane.subarray(0, n), { planeIndex: c, format: "f32-planar" });
-      for (let i = 0; i < n; i++) mono[i] += plane[i] / channels;
+    if (channels === 1) {
+      sample.copyTo(mono.subarray(0, n), { planeIndex: 0, format: "f32-planar" });
+    } else {
+      const invChannels = 1 / channels;
+      sample.copyTo(mono.subarray(0, n), { planeIndex: 0, format: "f32-planar" });
+      for (let i = 0; i < n; i++) mono[i] *= invChannels;
+      for (let c = 1; c < channels; c++) {
+        sample.copyTo(plane.subarray(0, n), { planeIndex: c, format: "f32-planar" });
+        for (let i = 0; i < n; i++) mono[i] += plane[i] * invChannels;
+      }
     }
     // Stay in step with the picture where the file has gaps or overlaps.
     const at = Math.round((sample.timestamp - origin - from) * rate);
@@ -146,15 +153,16 @@ async function decode(track: InputAudioTrack, origin: number, listener: Listener
     let skip = 0;
     if (Math.abs(at - sent) > 0.04 * rate) {
       if (at > sent) {
+        if (silence.length < rate) silence = new Float32Array(rate);
         for (let gap = Math.min(at - sent, MAX_GAP * rate); gap > 0; gap -= rate) {
-          listener.push(resampler.push(new Float32Array(Math.min(gap, rate))));
+          listener.push(resampler.push(silence.subarray(0, Math.min(gap, rate))));
         }
         sent = at;
       } else skip = Math.min(n, sent - at);
     }
     const until = Math.min(n, Math.round((to - from) * rate) - sent + skip);
     if (until > skip) {
-      listener.push(resampler.push(mono.slice(skip, until)));
+      listener.push(resampler.push(mono.subarray(skip, until)));
       sent += until - skip;
     }
   }
@@ -186,9 +194,12 @@ async function indexAudio(file: Blob, allowMp3InMp4: boolean, allowAacInMp4: boo
 let vadListener: Promise<Listener> | undefined;
 let plainListener: Listener | undefined;
 
-function getListener(withVad: boolean): Promise<Listener> {
+function getListener(withVad: boolean, wasm?: WebAssembly.Module, vadModel?: Uint8Array): Promise<Listener> {
   if (!withVad) return Promise.resolve((plainListener ??= new Listener(null)));
-  vadListener ??= Promise.all([loadEngine().then(Engine.create), loadModel("vad")]).then(([engine, vad]) => new Listener(engine.loadVad(vad)));
+  vadListener ??= Promise.all([
+    wasm ? Engine.create(wasm) : loadEngine().then(Engine.create),
+    vadModel ? Promise.resolve(vadModel) : loadModel("vad"),
+  ]).then(([engine, vad]) => new Listener(engine.loadVad(vad)));
   return vadListener;
 }
 
@@ -198,7 +209,7 @@ addEventListener("message", async ({ data }: MessageEvent<MediaRequest>) => {
       await indexAudio(data.file, data.allowMp3InMp4, data.allowAacInMp4);
       return;
     }
-    const listen = await getListener(data.vad ?? true);
+    const listen = await getListener(data.vad ?? true, data.wasm, data.vadModel);
     if (data.type === "file") await readFile(data.file, listen, data.from ?? 0, data.to ?? Infinity);
     else {
       listen.push(data.samples);

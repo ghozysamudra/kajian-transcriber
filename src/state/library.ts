@@ -95,6 +95,7 @@ const KEY = "kajian-settings";
 
 export interface Settings {
   langs: Lang[];
+  fast: boolean;
   shape: FrameShape;
   cues: CueOptions;
   style: SubtitleStyle;
@@ -109,6 +110,7 @@ export function loadSettings(): Settings {
   }
   return {
     langs: saved.langs?.length ? saved.langs : ["id", "ar", "en"],
+    fast: saved.fast === true,
     shape: saved.shape ?? "16:9",
     cues: { ...CUE_DEFAULTS, ...saved.cues },
     style: { ...STYLE_DEFAULTS, ...saved.style },

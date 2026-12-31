@@ -10,7 +10,7 @@ import { markParagraphs, polish } from "./polish.ts";
 import { retime } from "./retime.ts";
 import { doubtfulStretches, mergeSecondLook, SPEECH_STEP, withoutMadeUp } from "./second-look.ts";
 import { replaced, search } from "./search.ts";
-import { consonants, echoes } from "./sound.ts";
+import { consonants, echoPairs, echoes } from "./sound.ts";
 import { lineText, readsRightToLeft, withPunctuationOf } from "./text.ts";
 import type { HypWord, Lang, Span, Stretch, Word } from "./types.ts";
 
@@ -286,6 +286,59 @@ test("words are compared by how they sound, whatever their script", () => {
   expect(heard.slice(0, 2).map((e) => e.same)).toEqual([1, 1]);
   expect(heard[3].same).toBeLessThan(1);
   expect(echoes(hyp("0 ilmu"), hyp("5 علم"))[0]).toMatchObject({ same: 0, as: -1 });
+
+  // Verify sparse Fenwick echoPairs matches the exact unbanded O(N*M) reference DP across gaps & mixed scripts.
+  const idSeq = [
+    ...hyp("0 kita isi dengan man kharaja fi thalabil ilmi"),
+    ...hyp("5.5 tidak ada naungan illa zilluhu selain naungan"),
+    ...hyp("11.2 subhanahu wa taala"),
+  ];
+  const arSeq = [
+    ...hyp("1.1 من خرج في طلب العلم"),
+    ...hyp("6.8 إلا ظله سلاي"),
+    ...hyp("11.3 سبحانه وتعالى"),
+  ];
+  const [ab, ba] = echoPairs(idSeq, arSeq);
+  expect(ab).toEqual(echoes(idSeq, arSeq));
+  expect(ba).toEqual(echoes(arSeq, idSeq));
+  // Reference unbanded O(N*M) DP check for total matched similarity on the same sequences.
+  const CLOSE_REF = new Set(["xh", "xk", "kg", "sz", "dt", "dz", "bf", "mn", "jg", "jz", "js", "lr", "ln"].flatMap((p) => [p, p[1] + p[0]]));
+  const toSounds = (ws: HypWord[]) =>
+    ws.flatMap((w, word) => {
+      const all = consonants(w.text);
+      const len = Math.min(w.end, ws[word + 1]?.start ?? w.end) - w.start;
+      return [...all].map((is, i) => ({ is, time: w.start + ((i + 0.5) / all.length) * len, word }));
+    });
+  const [sa, sb] = [toSounds(idSeq), toSounds(arSeq)];
+  const width = sb.length + 1;
+  const dp = new Float64Array((sa.length + 1) * width);
+  const step = new Uint8Array(dp.length);
+  const alikeRef = (i: number, j: number) => (sa[i].is === sb[j].is ? 1 : CLOSE_REF.has(sa[i].is + sb[j].is) ? 0.5 : 0);
+  for (let i = 0; i <= sa.length; i++) {
+    for (let j = 0; j <= sb.length; j++) {
+      if (i === 0 && j === 0) continue;
+      let [price, from] = [Infinity, 0];
+      if (i > 0) [price, from] = [dp[(i - 1) * width + j] + 0.7, 1];
+      if (j > 0 && dp[i * width + j - 1] + 0.7 < price) [price, from] = [dp[i * width + j - 1] + 0.7, 2];
+      const apart = i > 0 && j > 0 ? Math.abs(sa[i - 1].time - sb[j - 1].time) : Infinity;
+      if (apart < 0.8) {
+        const together = dp[(i - 1) * width + j - 1] + 1 - alikeRef(i - 1, j - 1) + 0.3 * apart;
+        if (together < price) [price, from] = [together, 3];
+      }
+      dp[i * width + j] = price;
+      step[i * width + j] = from;
+    }
+  }
+  const refMatched: number[][] = idSeq.map(() => []);
+  for (let i = sa.length, j = sb.length; i > 0 || j > 0; ) {
+    const f = step[i * width + j];
+    if (f !== 2) i--;
+    if (f !== 1) j--;
+    if (f === 3) refMatched[sa[i].word].push(j);
+  }
+  idSeq.forEach((_, i) => {
+    expect(ab[i].same > 0).toBe(refMatched[i].length > 0);
+  });
 });
 
 test("words that were heard again keep the punctuation around them", () => {

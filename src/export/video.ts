@@ -1,37 +1,18 @@
-import {
-  ALL_FORMATS,
-  BlobSource,
-  BufferTarget,
-  CanvasSource,
-  Conversion,
-  type ConversionAudioOptions,
-  Input,
-  Mp4OutputFormat,
-  Output,
-  QUALITY_HIGH,
-  QUALITY_MEDIUM,
-  StreamTarget,
-  type StreamTargetChunk,
-  canEncodeAudio,
-  getFirstEncodableVideoCodec,
-} from "mediabunny";
+import type { StreamTargetChunk } from "mediabunny";
 import { layOut } from "../app/layout.tsx";
 import type { Cue } from "../pipeline/cues.ts";
+import { isArabic } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import type { FrameShape } from "../state/library.ts";
+import { arabicFont, latinFont } from "../style/fonts.ts";
 import type { SubtitleStyle } from "../style/style.ts";
-import type { Frame } from "./ass.ts";
-import { audioFrameTimes, type ExportResolution, outputDimensions, SubtitlePainter } from "./draw.ts";
+import type { Frame, Placed } from "./ass.ts";
+import { type ExportResolution, outputDimensions } from "./draw.ts";
+import { runVideoEncode, type VideoExportProgress, type VideoExportQuality } from "./video-core.ts";
+import type { SaveFileHandleLike, SerializedFontFace, VideoWorkerReply, VideoWorkerRequest } from "./video.worker.ts";
 
-export type VideoExportQuality = "high" | "medium";
-
-export interface VideoExportProgress {
-  phase: "layout" | "encode";
-  /** 0 to 1. */
-  done: number;
-  /** Estimated seconds remaining, once enough has run to tell. */
-  left?: number;
-}
+export type { VideoExportProgress, VideoExportQuality } from "./video-core.ts";
+export type { SaveFileHandleLike } from "./video.worker.ts";
 
 export interface VideoExportOptions {
   file: Blob;
@@ -43,28 +24,171 @@ export interface VideoExportOptions {
   duration: number;
   resolution: ExportResolution;
   quality: VideoExportQuality;
+  /** Optional frame rate cap in fps (e.g. 30 for faster export of 60 fps recordings). */
+  maxFrameRate?: number;
   /** Optional clip range in seconds of the transcript timeline. */
   range?: { from: number; to: number };
+  /** Preferred over `writable`: passed into the export worker so output streams straight to disk off the main thread. */
+  fileHandle?: SaveFileHandleLike;
   /** When given (from `showSaveFilePicker`), writes straight to disk with low memory usage. */
   writable?: WritableStream<StreamTargetChunk>;
   signal: AbortSignal;
   onProgress: (progress: VideoExportProgress) => void;
 }
 
-const AUDIO_BACKGROUND = "#0c0c0c";
-
 /** Whether this browser can encode video locally with WebCodecs. */
 export const canExportVideo = () => typeof VideoEncoder !== "undefined";
 
+/** Collects `@font-face` rules for the active Latin and Arabic subtitle fonts so a Web Worker can load them into `self.fonts`. */
+function collectFontFaces(style: SubtitleStyle): SerializedFontFace[] {
+  if (typeof document === "undefined") return [];
+  const latinCss = latinFont(style.font).css;
+  const arabicCss = arabicFont(style.arabicFont).css;
+  const wanted = new Set([latinCss, arabicCss]);
+  const found = new Set<string>();
+  const stripQuotes = (s: string) => s.trim().replace(/^['"]|['"]$/g, "");
+  const out: SerializedFontFace[] = [];
+
+  const scan = (sheet: CSSStyleSheet) => {
+    let rules: CSSRuleList;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      return;
+    }
+    const base = sheet.href || document.baseURI;
+    for (const rule of rules) {
+      if (typeof CSSImportRule !== "undefined" && rule instanceof CSSImportRule && rule.styleSheet) {
+        scan(rule.styleSheet);
+        continue;
+      }
+      if (typeof CSSFontFaceRule === "undefined" || !(rule instanceof CSSFontFaceRule)) continue;
+      const decl = rule.style;
+      const family = stripQuotes(decl.getPropertyValue("font-family"));
+      if (!wanted.has(family)) continue;
+      const rawSrc = decl.getPropertyValue("src");
+      if (!rawSrc) continue;
+      found.add(family);
+      // Resolve relative url(...) entries against the stylesheet base URL so they work inside a Worker.
+      const source = rawSrc.replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/g, (_m, _q, url: string) => {
+        try {
+          return `url("${new URL(url, base).href}")`;
+        } catch {
+          return `url("${url}")`;
+        }
+      });
+      const descriptors: FontFaceDescriptors = {};
+      const weight = decl.getPropertyValue("font-weight").trim();
+      const fontStyle = decl.getPropertyValue("font-style").trim();
+      const unicodeRange = decl.getPropertyValue("unicode-range").trim();
+      const stretch = decl.getPropertyValue("font-stretch").trim();
+      if (weight) descriptors.weight = weight;
+      if (fontStyle) descriptors.style = fontStyle;
+      if (unicodeRange) descriptors.unicodeRange = unicodeRange;
+      if (stretch) descriptors.stretch = stretch;
+      out.push({ family, source, descriptors });
+    }
+  };
+
+  for (const sheet of document.styleSheets) scan(sheet);
+  return found.has(latinCss) && found.has(arabicCss) ? out : [];
+}
+
+/** Runs video encoding in a dedicated Web Worker (`OffscreenCanvas`). Returns `undefined` if worker export should fall back to main thread. */
+function encodeInWorker(params: {
+  file: Blob;
+  words: Word[];
+  cues: Cue[];
+  placed: Placed[];
+  style: SubtitleStyle;
+  frame: Frame;
+  from: number;
+  to: number;
+  quality: VideoExportQuality;
+  maxFrameRate?: number;
+  fonts: SerializedFontFace[];
+  fileHandle?: SaveFileHandleLike;
+  signal: AbortSignal;
+  onProgress: (progress: VideoExportProgress) => void;
+}): Promise<{ fallback: true } | { fallback: false; buffer: ArrayBuffer | null }> {
+  const { file, words, cues, placed, style, frame, from, to, quality, maxFrameRate, fonts, fileHandle, signal, onProgress } = params;
+  const worker = new Worker(new URL("./video.worker.ts", import.meta.url), { type: "module", name: "video-export" });
+
+  const letters = (wanted: boolean) => {
+    const chars = new Set<string>();
+    for (const cue of cues) {
+      for (let i = cue.from; i < cue.to; i++) {
+        const text = words[i].text;
+        if (isArabic(text) === wanted) for (const ch of text) chars.add(ch);
+      }
+    }
+    return [...chars].join("");
+  };
+
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      const cancel: VideoWorkerRequest = { type: "cancel" };
+      worker.postMessage(cancel);
+    };
+    const cleanup = () => {
+      signal.removeEventListener("abort", onAbort);
+      worker.terminate();
+    };
+    if (signal.aborted) {
+      cleanup();
+      return reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+
+    worker.onmessage = ({ data }: MessageEvent<VideoWorkerReply>) => {
+      if (data.type === "progress") {
+        onProgress(data.progress);
+      } else if (data.type === "done") {
+        cleanup();
+        resolve({ fallback: false, buffer: data.buffer });
+      } else if (data.type === "fallback") {
+        cleanup();
+        resolve({ fallback: true });
+      } else if (data.type === "error") {
+        cleanup();
+        reject(data.aborted ? (signal.reason ?? new DOMException("Aborted", "AbortError")) : new Error(data.message));
+      }
+    };
+    worker.onerror = (event) => {
+      cleanup();
+      reject(new Error(event.message || "The video export worker stopped unexpectedly."));
+    };
+
+    const request: VideoWorkerRequest = {
+      type: "start",
+      file,
+      words,
+      cues,
+      placed,
+      style,
+      frame,
+      from,
+      to,
+      quality,
+      maxFrameRate,
+      fonts,
+      latinSample: letters(false),
+      arabicSample: letters(true),
+      fileHandle,
+    };
+    worker.postMessage(request);
+  });
+}
+
 /**
  * Exports the recording as an MP4 with the styled subtitles burned in. Works for both video files and audio-only files
- * (rendered onto the chosen aspect ratio). Returns null when streamed to `writable`, or the MP4 Blob otherwise.
+ * (rendered onto the chosen aspect ratio). Returns null when streamed to disk, or the MP4 Blob otherwise.
  */
 export async function exportVideo(options: VideoExportOptions): Promise<Blob | null> {
   if (!canExportVideo()) {
     throw new Error("Video export needs a modern browser over HTTPS (Chrome, Edge, Safari 16.4+ or Firefox 130+).");
   }
-  const { file, words, cues, style, picture, shape, duration, resolution, quality, writable, signal, onProgress } = options;
+  const { file, words, cues, style, picture, shape, duration, resolution, quality, maxFrameRate, fileHandle, writable, signal, onProgress } = options;
   const from = Math.max(0, options.range?.from ?? 0);
   const to = Math.min(duration, options.range?.to ?? duration);
   if (to - from < 0.1) throw new Error("Choose a range of at least a tenth of a second.");
@@ -73,149 +197,78 @@ export async function exportVideo(options: VideoExportOptions): Promise<Blob | n
   const activeCues = cues.filter((c) => c.end > from && c.start < to);
 
   onProgress({ phase: "layout", done: 0 });
-  const placed = await layOut(words, activeCues, style, frame);
-  signal.throwIfAborted();
-
-  const videoCodec = await getFirstEncodableVideoCodec(["avc", "hevc", "vp9", "av1"], {
-    width: frame.width,
-    height: frame.height,
+  const placed = await layOut(words, activeCues, style, frame, {
+    signal,
+    onProgress: (done) => onProgress({ phase: "layout", done }),
   });
-  if (!videoCodec) {
-    throw new Error("This browser has no video encoder available for this size.");
-  }
-
-  using input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
-  if (!(await input.canRead())) throw new Error("This file could not be read.");
-  const videoTrack = await input.getPrimaryVideoTrack().catch(() => null);
-  const audioTrack = await input.getPrimaryAudioTrack().catch(() => null);
-
-  if (audioTrack) {
-    const codec = await audioTrack.getCodec();
-    if (!(await audioTrack.canDecode()) && (codec === "ac3" || codec === "eac3")) {
-      const { registerAc3Decoder } = await import("@mediabunny/ac3");
-      registerAc3Decoder();
-    }
-  }
-
-  const first = await input.getFirstTimestamp();
-  const origin = first > 1 ? first : 0;
-  const trim = { start: origin + from, end: origin + to };
-  const clipDuration = to - from;
-
-  // Prefer AAC in MP4 when re-encoding non-AAC audio (so QuickTime, iOS, WhatsApp, etc. play it cleanly).
-  const audioCodec = audioTrack ? await audioTrack.getCodec() : null;
-  const audioOptions: ConversionAudioOptions =
-    audioCodec && audioCodec !== "aac" && (await canEncodeAudio("aac")) ? { codec: "aac" } : {};
-
-  const target = writable ? new StreamTarget(writable, { chunked: true }) : new BufferTarget();
-  const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target });
-  const painter = new SubtitlePainter(words, activeCues, placed, style, frame);
-  const canvas = document.createElement("canvas");
-  canvas.width = frame.width;
-  canvas.height = frame.height;
-  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-  const preset = quality === "high" ? QUALITY_HIGH : QUALITY_MEDIUM;
-
-  let started = 0;
-  const report = (done: number) => {
-    started ||= performance.now();
-    const clamped = Math.min(1, Math.max(0, done));
-    const spent = (performance.now() - started) / 1000;
-    const left = spent > 2 && clamped > 0.02 ? (spent / clamped) * (1 - clamped) : undefined;
-    onProgress({ phase: "encode", done: clamped, left });
-  };
-  onProgress({ phase: "encode", done: 0 });
-
-  if (videoTrack) {
-    const conversion = await Conversion.init({
-      input,
-      output,
-      tracks: "primary",
-      trim,
-      showWarnings: false,
-      video: {
-        width: frame.width,
-        height: frame.height,
-        fit: "contain",
-        allowTransformationMetadata: false,
-        codec: videoCodec,
-        quality: preset,
-        process: (sample) => {
-          ctx.fillStyle = AUDIO_BACKGROUND;
-          ctx.fillRect(0, 0, frame.width, frame.height);
-          sample.draw(ctx, 0, 0, frame.width, frame.height);
-          painter.paint(ctx, from + sample.timestamp);
-          return canvas;
-        },
-      },
-      audio: audioTrack ? audioOptions : { discard: true },
-    });
-    if (!conversion.isValid) {
-      const reason = conversion.discardedTracks.map((d) => d.reason).join(", ");
-      throw new Error(`Could not export this video${reason ? ` (${reason})` : ""}.`);
-    }
-    conversion.onProgress = (progress) => report(progress);
-    const onAbort = () => void conversion.cancel();
-    signal.addEventListener("abort", onAbort, { once: true });
-    try {
-      await conversion.execute();
-    } finally {
-      signal.removeEventListener("abort", onAbort);
-    }
-  } else {
-    // Audio-only file: render subtitles onto a dark frame in the chosen aspect ratio using event-driven timestamps.
-    const videoSource = new CanvasSource(canvas, { codec: videoCodec, bitrate: preset, keyFrameInterval: 2 });
-    output.addVideoTrack(videoSource);
-    const audioConv = audioTrack
-      ? await Conversion.init({
-          input,
-          output,
-          tracks: "primary",
-          composable: true,
-          trim,
-          showWarnings: false,
-          video: { discard: true },
-          audio: audioOptions,
-        })
-      : null;
-
-    const onAbort = () => {
-      void audioConv?.cancel();
-      void output.cancel();
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    try {
-      await output.start();
-      const audioRun = audioConv ? audioConv.execute() : Promise.resolve();
-      const times = audioFrameTimes(words, activeCues, style.highlight, from, to);
-      let painted = false;
-      for (let i = 0; i < times.length; i++) {
-        signal.throwIfAborted();
-        const timestamp = times[i];
-        const next = i + 1 < times.length ? times[i + 1] : clipDuration;
-        const dur = Math.max(1 / 60, next - timestamp);
-        const { changed } = painter.prepare(from + timestamp);
-        if (!painted || changed) {
-          ctx.fillStyle = AUDIO_BACKGROUND;
-          ctx.fillRect(0, 0, frame.width, frame.height);
-          painter.paint(ctx, from + timestamp);
-          painted = true;
-        }
-        await videoSource.add(timestamp, dur);
-        report((timestamp + dur) / clipDuration);
-      }
-      videoSource.close();
-      await audioRun;
-      signal.throwIfAborted();
-      await output.finalize();
-    } catch (error) {
-      await output.cancel().catch(() => {});
-      throw error;
-    } finally {
-      signal.removeEventListener("abort", onAbort);
-    }
-  }
-
   signal.throwIfAborted();
-  return target instanceof BufferTarget && target.buffer ? new Blob([target.buffer], { type: "video/mp4" }) : null;
+
+  // Prefer encoding in a dedicated Web Worker with OffscreenCanvas so the UI stays responsive and avoids main-thread
+  // contention. Fall back seamlessly to main-thread encoding if worker fonts or fileHandle aren't supported.
+  const canUseWorker =
+    typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" && typeof FontFace !== "undefined" && !writable;
+
+  if (canUseWorker) {
+    const fonts = collectFontFaces(style);
+    if (fonts.length > 0) {
+      const result = await encodeInWorker({
+        file,
+        words,
+        cues: activeCues,
+        placed,
+        style,
+        frame,
+        from,
+        to,
+        quality,
+        maxFrameRate,
+        fonts,
+        fileHandle,
+        signal,
+        onProgress,
+      });
+      if (!result.fallback) {
+        signal.throwIfAborted();
+        return result.buffer ? new Blob([result.buffer], { type: "video/mp4" }) : null;
+      }
+    }
+  }
+
+  let mainWritable = writable;
+  let openedHere = false;
+  if (!mainWritable && fileHandle) {
+    mainWritable = await fileHandle.createWritable();
+    openedHere = true;
+  }
+
+  try {
+    const buffer = await runVideoEncode({
+      file,
+      words,
+      cues: activeCues,
+      placed,
+      style,
+      frame,
+      from,
+      to,
+      quality,
+      maxFrameRate,
+      writable: mainWritable,
+      signal,
+      onProgress,
+      createCanvas: (width, height) => {
+        const el = document.createElement("canvas");
+        el.width = width;
+        el.height = height;
+        return el;
+      },
+    });
+    signal.throwIfAborted();
+    return buffer ? new Blob([buffer], { type: "video/mp4" }) : null;
+  } catch (error) {
+    if (openedHere && mainWritable && !mainWritable.locked) {
+      await (mainWritable as WritableStream<StreamTargetChunk> & { abort?: () => Promise<void> }).abort?.().catch(() => {});
+    }
+    throw error;
+  }
 }

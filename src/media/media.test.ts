@@ -69,6 +69,15 @@ describe("blocks", () => {
     expect(hasSpeech(s, 0, s.length)).toBe(false);
     expect(hasSpeech(speech(10, []), 0, 300)).toBe(true);
   });
+
+  test("custom block windows cut early for faster first-block streaming", () => {
+    const s = speech(60, [
+      [21, 22],
+      [42, 43],
+    ]);
+    const end = blockEnd(s, 0, s.length, false, 18, 30);
+    expect((end ?? 0) * SPEECH_STEP).toBeCloseTo(21.5, 1);
+  });
 });
 
 test("a recording grows, can be cut, and becomes a WAV file", async () => {
