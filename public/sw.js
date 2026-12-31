@@ -36,6 +36,13 @@ function isDevPath(pathname, search) {
   );
 }
 
+/**
+ * Whether this is a page in place of another file. Servers may send one for a file that they don't have, or don't have
+ * yet while a new version is being published. Kept, it would break the app.
+ */
+const isPage = (response) => (response.headers.get("content-type") ?? "").includes("text/html");
+const isUsable = (response) => response.ok && !isPage(response);
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
@@ -70,9 +77,11 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       caches.open(APP_CACHE).then(async (cache) => {
         const hit = await cache.match(request);
-        if (hit) return hit;
-        const response = await fetch(request);
-        if (response.ok) void cache.put(request, response.clone());
+        if (hit && isUsable(hit)) return hit;
+        let response = await fetch(request);
+        // The browser may have kept a wrong answer: this asks the server itself.
+        if (!isUsable(response)) response = await fetch(new Request(request, { cache: "reload" }));
+        if (isUsable(response)) void cache.put(request, response.clone());
         return response;
       }),
     );
@@ -91,11 +100,11 @@ self.addEventListener("fetch", (event) => {
         const hit = await cache.match(request);
         const fresh = fetch(request)
           .then((response) => {
-            if (response.ok) void cache.put(request, response.clone());
+            if (isUsable(response)) void cache.put(request, response.clone());
             return response;
           })
           .catch(() => undefined);
-        return hit ?? (await fresh) ?? Response.error();
+        return (hit && isUsable(hit) ? hit : await fresh) ?? Response.error();
       }),
     );
   }

@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- With this page here, the server answers with status 404 for a file it doesn't have, instead of with the start page. -->
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Halaman tidak ditemukan · Kajian Transcriber</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <style>
+      body {
+        margin: 0;
+        min-height: 100svh;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 0.75rem;
+        padding: 1.5rem;
+        box-sizing: border-box;
+        text-align: center;
+        font: 1rem/1.5 system-ui, sans-serif;
+        background: light-dark(#fbfbfb, #000);
+        color: light-dark(#171717, #f5f5f5);
+      }
+      h1 {
+        margin: 0.5rem 0 0;
+        font-size: 1.5rem;
+        line-height: 1.25;
+      }
+      p {
+        margin: 0;
+        color: light-dark(#5c5c5c, #a3a3a3);
+      }
+      a {
+        margin-top: 0.75rem;
+        padding: 0.625rem 1rem;
+        border-radius: 0.5rem;
+        font-weight: 500;
+        text-decoration: none;
+        background: #0b5fe0;
+        color: #fff;
+      }
+      a:focus-visible {
+        outline: 2px solid light-dark(#0b5fe0, #7fb0ff);
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <img src="/icon.svg" width="48" height="48" alt="" />
+    <h1>Halaman tidak ditemukan</h1>
+    <p>Alamat ini tidak ada di Kajian Transcriber.</p>
+    <p lang="en">There is no page at this address.</p>
+    <a href="/">Buka Kajian Transcriber</a>
+  </body>
+</html>
