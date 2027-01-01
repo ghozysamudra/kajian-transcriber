@@ -17,10 +17,13 @@ export const ARABIC_FUNCTION_WORDS = list(`
   adz ats asy
 `);
 
-/** Religious vocabulary that Indonesian speakers use inside Indonesian sentences: no sign of Arabic speech. */
+/**
+ * Religious vocabulary that Indonesian has borrowed from Arabic: no sign of Arabic speech, and hardly one against it.
+ * Religious words from elsewhere ("dosa", "puasa") don't belong here: nobody says them in Arabic.
+ */
 export const KAJIAN_WORDS = list(`
-  allah allahu rasulullah rasul nabi nabiyullah sahabat tabiin salaf salafus ulama ustaz ustadz ustadzah ustazah kiai
-  kyai syaikh syekh habib imam insyaallah insya masyaallah masya subhanallah alhamdulillah alhamdulillahi bismillah
+  allah allahu rasulullah rasul salam nabi nabiyullah sahabat tabiin salaf salafus ulama ustaz ustadz ustadzah ustazah
+  syaikh syekh habib imam insyaallah insya masyaallah masya subhanallah alhamdulillah alhamdulillahi bismillah
   bismillahirrahmanirrahim astaghfirullah astagfirullah allahuakbar assalamualaikum assalamu'alaikum waalaikumsalam
   wa'alaikumussalam warahmatullahi warahmatullah wabarakatuh wabarakatuhu amin aamiin rabbal alamin 'alamin alaamin
   sallallahu shallallahu sholallahu salallahu alaihi 'alaihi wasallam wassalam sallam subhanahu ta'ala taala azza
@@ -28,44 +31,49 @@ export const KAJIAN_WORDS = list(`
   rahimahumullah rahmatullah hafizhahullah alaihissalam alaihisalam alaihimussalam barakallahu barakallah jazakallah
   jazakumullah khairan katsiran fiikum fikum wallahualam bissawab bishawab audzubillah lillahitaala fisabilillah saw
   swt ra salat shalat sholat solat salawat shalawat selawat wudu wudhu tayamum azan adzan iqamah iqamat zikir dzikir
-  doa puasa saum shaum zakat sedekah infak infaq wakaf haji umrah umroh kurban qurban akikah aqiqah hadis hadits
+  doa saum shaum zakat sedekah infak infaq wakaf haji umrah umroh kurban qurban akikah aqiqah hadis hadits
   hadist sunah sunnah sunat bidah bid'ah fikih fiqih fiqh akidah aqidah tauhid syirik kufur kafir munafik mukmin
   muslim muslimah muslimin muslimat mukminin mukminat iman islam ihsan ikhlas takwa taqwa tawakal sabar syukur
-  istiqamah istikamah istighfar taubat tobat maksiat dosa pahala jariah jariyah halal haram makruh mubah wajib fardu
+  istiqamah istikamah istighfar taubat tobat maksiat jariah jariyah halal haram makruh mubah wajib fardu
   fardhu rukun syarat tartib thaharah najis junub mahram muhrim aurat hijab jilbab khimar nikah talak khulu iddah
   nafkah riba gharar syariah syariat dakwah kajian majelis taklim tausiah tausiyah khotbah khutbah khatib jamaah
   jemaah makmum musala mushola musholla masjid masjidil ka'bah kabah makkah mekah mekkah madinah zuhud zuhdi warak
   wara' qanaah tawadhu tawaduk riya ujub takabur hasad ghibah gibah fitnah namimah jihad mujahid syahid syuhada
-  akhirat kiamat barzakh kubur surga neraka jannah jahanam firdaus malaikat jibril mikail israfil izrail iblis setan
+  akhirat kiamat barzakh kubur jannah jahanam firdaus malaikat jibril mikail israfil izrail iblis setan
   syaitan syetan jin dajjal yakjuj makjuj nuh ibrahim musa isa muhammad ahmad adam hawa yusuf ramadan ramadhan syawal
   zulhijah dzulhijjah muharam muharram rajab syaban sya'ban rabiulawal lailatul qadar tarawih witir tahajud duha
   dhuha subuh zuhur dzuhur asar ashar magrib maghrib isya ayat surah surat juz tafsir tajwid mushaf alquran quran
   al-qur'an al-quran sunan sahih shahih hasan dhaif daif maudhu sanad matan rawi perawi riwayat mutawatir kitab bab
   fatwa ijmak ijma qiyas mazhab madzhab hanafi maliki syafii syafi'i hambali hanbali bukhari tirmidzi tirmizi nasai
   majah dawud daud malik hikmah berkah barakah rahmat rahmah hidayah taufik taufiq ridha rida rido qada takdir ajal
-  rezeki rizki nikmat musibah ujian amal amalan ibadah ibadat umat ummat ukhuwah silaturahmi silaturahim hamba uzur
+  rezeki rizki nikmat musibah amal amalan ibadah ibadat umat ummat ukhuwah silaturahmi silaturahim uzur
   udzur niat hajat mudarat mudharat maslahat manfaat mafhum maksum makna istilah lafaz lafadz fadhilah fadilah fadail
-  fadhail adab akhlak akhlaq zalim dzalim adil aniaya insaf hayat wafat jenazah jahiliah jahiliyah jahiliyyah balig
+  fadhail adab akhlak akhlaq zalim dzalim adil insaf hayat wafat jenazah jahiliah jahiliyah jahiliyyah balig
   baligh mahsyar targhib tarhib rafas rafats nahwu sharaf sarif bahawasanya naudzubillah na'udzubillah nauzubillah
   waliyullah tilawah murojaah murajaah hafiz hafidz hafizh ihram tawaf sa'i wukuf jumrah tarwiah tarwiyah tasyrik
   tasyriq tasrik nahar mabit miqat muhasabah iktikaf itikaf i'tikaf syubhat sakaratul sakratul almarhum almarhumah
   segumpal serapah solek ana antum huda qasim wuduk habil kabil qabil ummi umi abi hadirin hadirat takziah takziyah
   jasad maut mungkar munkar makruf ma'ruf nahi fahsya raudhah raudah arasy wada wada' baitulmaqdis lauhulmahfuz
-  sangkakala sirat zaqqum zuriat hujah hujjah mihrab manasik wirid
+  sangkakala sirat zaqqum zuriat hujah hujjah mihrab manasik wirid fulan fulanah
 
   habaib masyayikh masyaikh asatidz asatidzah murabbi mubaligh muballigh da'i santriwan santriwati halaqah daurah
   liqo talaqqi syarah hasyiyah muhadharah mauizah mau'izah uswah qudwah fuqaha fukaha muhaddits muhadits muhaddis
-  mufassir mujtahid salihin jumhur amri albab
+  mufassir mujtahid salihin jumhur amri albab ikhwah ikhwan akhwat qadi qadhi kadi musannif mushannif halqah
+  mukadimah mukaddimah muqadimah muqaddimah
 
   manhaj salafiyah ash'ari asyari asy'ariyah ash'ariyah asyariyah asyairah maturidi maturidiyah muktazilah mu'tazilah
   khawarij murjiah murji'ah jabariyah qadariyah rafidhah ahlussunnah ahlusunah ahlus ahlu khilafiyah ikhtilaf furu
   furu' usuluddin ushuluddin rububiyah uluhiyah asmaul istiwa takwil ta'wil tasybih tamtsil ta'thil ta'til takyif
   tafwidh thaghut taghut khurafat tawassul tawasul tabarruk tabaruk istighosah istighatsah syafa'at karomah karamah
-  auliya sufiyah thariqah suluk zawiyah ratib hizib barzanji manaqib manakib haul ruqyah rukiah
+  auliya sufiyah thariqah suluk zawiyah ratib hizib barzanji manaqib manakib haul ruqyah rukiah istighasah istigasah
+  isti'anah istianah istiadzah istiazah ghuluw guluw gulu
 
-  taklid taqlid istinbat istinbath mafsadat mafsadah mashlahah maqashid rukhsah azimah qath'i zhanni mukallaf mukalaf
-  mumayyiz tamyiz istinja istinjak hadas hadats mukhaffafah mughallazhah mutawassitah nifas istihadhah madzi wadi
-  muwalat takbiratul tasyahud tasyahhud tahiyat tahiyatul qunut kunut rukuk ruku iktidal i'tidal sahwi rawatib
+  taklid taqlid istinbat istinbath istidlal illat rajih rojih marjuh tarjih khilaf fasal mafsadat mafsadah mashlahah
+  maqashid rukhsah azimah qath'i zhanni mukallaf mukalaf mumayyiz tamyiz istinja istinjak hadas hadats hadat hadast
+  taharah thohir thahir tahir thahur thohur tahur thuhur najasah mutanajis mutanajjis musta'mal mustakmal musyammas
+  khamar khamr qullah qullatain siwak muamalah mu'amalah mu'amalat mukhaffafah mughallazhah mutawassitah nifas
+  istihadhah madzi wadi muwalat takbiratul tasyahud tasyahhud tahiyat tahiyatul qunut kunut rukuk ruku iktidal i'tidal
+  sahwi rawatib
   qabliyah ba'diyah tuma'ninah tumaninah masbuk masbuq munfarid qashar qasar qadha muazin muadzin istikharah istisqa
   imsak imsakiyah iftar ta'jil takjil fidyah kafarat mustahik muzaki muzakki gharim muallaf nisab nishab zihar nusyuz
   khitbah walimah walimatul ursy qabul faraid faraidh syirkah mudharabah murabahah musyarakah ijarah wadiah maisir

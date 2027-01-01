@@ -1,11 +1,13 @@
 //! The WebAssembly module of the app: tinyasr's own C API (tinyasr_load, tinyasr_file_*, tinylid_*; see its include/
-//! folder), and what the app needs besides it: buffers JavaScript can fill, the raw voice-activity curve, and one-shot
-//! decoding of a span so two languages can be compared on the same audio.
+//! folder), and what the app needs besides it: buffers JavaScript can fill, the raw voice-activity curve, one-shot decoding
+//! of a span so two languages can be compared on the same audio, and a correction of Arabic words by what Arabic usually
+//! says (phrases.rs, which the patch makes a part of tinyasr).
 #![allow(unsafe_code)]
 
 use std::ffi::{CStr, c_char};
 
 pub use tinyasr;
+use tinyasr::phrases::Phrases;
 use tinyasr::{Models, Vad, VadState};
 
 /// n bytes, 16-byte aligned (audio and model files fit).
@@ -68,8 +70,21 @@ pub unsafe extern "C" fn kt_vad_reset(v: *mut VoiceActivity) {
     unsafe { (*v).state = VadState::new() };
 }
 
+/// From now on, m corrects its words by what Arabic usually says, and tells of each how usual it is ("lm"). p points to the
+/// unpacked phrases.bin of the app. False if it is anything else: m then goes on without it.
+///
+/// # Safety
+/// m came from tinyasr_load and isn't in use; p points to n bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kt_phrases(m: *mut Models, p: *const u8, n: usize) -> bool {
+    let phrases = Phrases::from_bytes(unsafe { std::slice::from_raw_parts(p, n) });
+    let known = phrases.is_some();
+    unsafe { (*m).set_phrases(phrases) };
+    known
+}
+
 /// One span (up to ~30 s) decoded as a whole in `lang`: a NUL-terminated JSON array of
-/// {"text","start","end","conf"[,"join"]}, or null for an unknown language. Free it with kt_string_free.
+/// {"text","start","end","conf"[,"lm"][,"join"]}, or null for an unknown language. Free it with kt_string_free.
 ///
 /// # Safety
 /// m came from tinyasr_load, lang is NUL-terminated, pcm points to n floats.

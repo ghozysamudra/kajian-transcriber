@@ -22,8 +22,9 @@ npm run dev
 Then open <http://localhost:5173>. This needs Node 22.12 or newer.
 
 The first start downloads the three TinyASR models and a speech detector (98 MB) to `public/models/` and checks them
-against their checksums. From then on nothing needs the internet. The model that finds the times of verses (7 MB) is
-already in this repository, in `public/quran`.
+against their checksums. From then on nothing needs the internet. Two more models are already in this repository: the one
+that finds the times of verses (7 MB, in `public/quran`) and the one that corrects Arabic words (4 MB, in
+`public/arabic`).
 
 ## What it does
 
@@ -33,7 +34,7 @@ already in this repository, in `public/quran`.
 - **Has a mode of its own for murottal.** For a recording that is a recitation from start to end, choose Murottal before
   the file. The verses are recognized and put in place while the transcription runs, and listed one by one: change the
   surah, the number of a verse or its times, add one that was not heard, and undo all of it. Only the Arabic model is
-  downloaded (40 MB instead of 98 MB).
+  downloaded (44 MB instead of 102 MB).
 - **Lets you correct the text.** Click a word to hear it. Select words to edit them, or to have them heard again as
   another language. Words the models were unsure of are underlined with dots. Find and replace covers the whole
   transcript, and everything can be undone.
@@ -90,9 +91,13 @@ A TinyASR model only knows its own language, and writes *something* for any spee
 recording, and [`src/pipeline`](src/pipeline) decides what to believe:
 
 1. **Listen.** A speech detector cuts the recording into blocks of about a minute, at pauses. Every model transcribes
-   every block, and reports how certain it is of each word.
+   every block, and reports how certain it is of each word. Of Arabic words that sound alike, such as سارعوا and سارقوا,
+   the one that fits the words around it is taken, by a model of Arabic phrases
+   ([`phrases.rs`](engine/src/phrases.rs)) made from the Quran, the books of hadith and 65 other works.
 2. **Choose** ([`fuse.ts`](src/pipeline/fuse.ts)). Certain words that are in the dictionary of a language speak for it,
-   unknown ones against it. The Indonesian and the Arabic text are also compared by sound
+   unknown ones against it. The Arabic model writes any speech in Arabic letters: "kecuali" becomes كاتشوالي. So each
+   Arabic word is judged by how certain the model was, and by how usual the word is in its place
+   ([`odds.ts`](src/pipeline/odds.ts)). The Indonesian and the Arabic text are also compared by sound
    ([`sound.ts`](src/pipeline/sound.ts)): "illa zilluhu" and إلا ظله have the same consonants and are no Indonesian words,
    so they are a quote. Changing language has a price, so the choice does not flicker.
 3. **Listen again** ([`second-look.ts`](src/pipeline/second-look.ts)). Short Arabic or English phrases tend to vanish
@@ -107,15 +112,16 @@ recording, and [`src/pipeline`](src/pipeline) decides what to believe:
 
 - **Speed.** An hour of kajian takes about 12 minutes on a 4-core server. A faster computer needs less.
 - **Memory.** Up to about 2 GB while transcribing, less with fewer languages.
-- **Languages.** In 23 minutes of two real kajian, 4 of 202 Arabic words were missed, and 2 of 1,995 Indonesian words came
-  out in another language. The rules were adjusted with these recordings. In a kajian and an English talk with Arabic
-  quotes that they had not met before, 5 minutes each, about 7 of 1,130 words were in the wrong script or lost where the
-  language changed (counted by reading the text). Religious terms that keep turning up in the wrong script can be added to
-  [`kajian-words.ts`](src/pipeline/kajian-words.ts).
-- **Words.** In read sentences of all three languages, cut together, 7 % of the Indonesian and English and 10 % of the
-  Arabic words were wrong. Kajian are harder than read sentences, and there was no written transcript of one to compare
-  with. Names, titles of books and quoted hadith need the most correcting. Check Quran and hadith against the source
-  before publishing.
+- **Languages.** The rules were tuned on 96 minutes of real kajian (17 lectures by two speakers) with written
+  transcripts, and on recordings that mix the three languages or have Javanese in them. In 103 minutes of 20 kajian that
+  they had not been tuned on, 16 of 13,069 Indonesian words came out as false Arabic, and 86 of 1,429 written Arabic
+  words (6 %) did not match the transcript (wrong, missing from it, or false). Religious terms that keep turning up in
+  the wrong script can be added to [`kajian-words.ts`](src/pipeline/kajian-words.ts).
+- **Words.** In read sentences of all three languages, cut together, about 7 % of the Indonesian and English and 11 % of
+  the Arabic words were wrong. Kajian are harder than read sentences: in the 20 unseen lectures above, 88 % of the
+  Indonesian words matched the written transcript (the rest includes spoken fillers and rephrasing that transcribers
+  leave out). Names, titles of books and quoted hadith need the most correcting. Check Quran and hadith against the
+  source before publishing.
 - **Browsers.** Tested in Chromium, Firefox and WebKit, the engine of Safari, on Linux. Not tested in Safari itself.
 - **Quotations of the Quran.** In a test with verses whose letters were garbled on purpose by 6 %, the verse was found for
   97 % of quotations of 6 to 9 words, 77 % of those of 4 to 5 words and 26 % of those of 3 words. The ends of a quotation
@@ -144,9 +150,9 @@ The [site](https://srt.syameela.id/) is on Cloudflare Pages, which builds and pu
 `main`. To do the same with a copy of this repository, set the build command to `npm run build` and the output directory
 to `dist`.
 
-`npm run build` writes a static site to `dist/` (115 MB, nearly all of it the models) that any other web server can host
-too, at the root of a domain. No file is larger than 17 MB. Serve it over https: without it, browsers do not keep the
-models and only decode some formats.
+`npm run build` writes a static site to `dist/` (about 120 MB, nearly all of it the models) that any other web server can
+host too, at the root of a domain. No file is larger than 17 MB. Serve it over https: without it, browsers do not keep
+the models and only decode some formats.
 
 The built page has a Content Security Policy that only lets it talk to its own server, to the [Umami](https://umami.is)
 server that counts visits to the site (`analytics.ghozy.web.id`), and, when you opt in to translate with your own API key,
@@ -169,7 +175,7 @@ in your own and change its address in `vite.config.ts`.
 | `src/translate`                                              | Sentence segmentation, Gemini BYOK REST client, translation config    |
 | `src/style`, `src/export`                                    | Subtitle styles and fonts, file formats                               |
 | `src/scene`                                                  | The background and the layers: their place, size and times            |
-| `engine`                                                     | The WebAssembly engine: TinyASR's Rust code with a patch and a wrapper |
+| `engine`                                                     | The WebAssembly engine: TinyASR's Rust code, and Arabic corrections   |
 
 `npm test` runs the tests, `npm run typecheck` the type check.
 
@@ -180,8 +186,10 @@ major version, such as 1.3, also has a picture: write there what its tiles say, 
 
 The built engine is part of the project (`public/engine`). To build it again, install [Rust](https://rustup.rs), run
 `rustup target add wasm32-unknown-unknown`, then `engine/build.sh`. The model for the times of verses
-(`public/quran/aligner.bin`) is made by [`scripts/build-aligner.mjs`](scripts/build-aligner.mjs), which lists the files it
-needs at the top.
+(`public/quran/aligner.bin`) is made by [`scripts/build-aligner.mjs`](scripts/build-aligner.mjs), and the model of Arabic
+phrases (`public/arabic/phrases.bin`) by [`scripts/build-phrases.mjs`](scripts/build-phrases.mjs). Each lists the files it
+needs at the top. Arabic expressions that are often said in kajian, but still come out wrong, can be added to
+[`arabic-formulas.txt`](scripts/arabic-formulas.txt) before the model is made again.
 
 ## Licenses
 
@@ -189,7 +197,10 @@ TinyASR is under the Apache License 2.0, and so is
 [mfa-quran-hafs](https://huggingface.co/Quran-Lab/mfa-quran-hafs) by Quran-Lab, from which the model for the times of
 verses is made. The word lists in `src/pipeline` come from
 [wordfreq](https://github.com/rspeer/wordfreq) and are under CC BY-SA 4.0
-([details](src/pipeline/words.LICENSE.md)). The text of the Quran in `src/quran/quran-simple.txt` comes from the
+([details](src/pipeline/words.LICENSE.md)). The model of Arabic phrases in `public/arabic` is made from
+[Arabic Wikisource](https://ar.wikisource.org), [hadith-api](https://github.com/fawazahmed0/hadith-api), Tanzil's text and
+wordfreq, and is under CC BY-SA 4.0 too ([details](src/licenses/arabic-phrases.txt)). The text of the Quran in
+`src/quran/quran-simple.txt` comes from the
 [Tanzil Project](https://tanzil.net), is under CC BY 3.0 and must not be changed. Its two translations, by the
 Indonesian Ministry of Religious Affairs and Saheeh International, come from [QuranEnc.com](https://quranenc.com). They
 must not be changed either, and have to follow the latest version: replace the CSV file, then the version in

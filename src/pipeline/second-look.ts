@@ -1,4 +1,5 @@
 import type { Lexicon } from "./lexicon.ts";
+import { arabicOdds } from "./odds.ts";
 import { consonants } from "./sound.ts";
 import { isArabic, middle, plain, spokenEnd } from "./text.ts";
 import { type Hypotheses, type HypWord, LANGS, type Lang, type Span, type Stretch } from "./types.ts";
@@ -17,6 +18,9 @@ const DOUBT: Record<Lang, number> = { id: 0.6, ar: 2, en: 0.6 };
 const MAX_DOUBT = 1.5;
 const FOREIGN = 0.8;
 const NAME = 0.5;
+/** An Arabic word with worse odds of being one than this looks bad too, by so much for each unit (natural log odds). */
+const UNLIKELY = -1.5;
+const UNLIKELIER = 0.5;
 /** … and for not being there although somebody speaks. */
 const MISSING = 1.4;
 /** Words that look worse than this are worth checking. */
@@ -33,6 +37,8 @@ const MAX_COST = 1.1;
 /** The same for a model that has words right before and after the stretch, and how near that is (s). */
 const MIN_CONF_AGAIN = -0.4;
 const NEAR = 0.9;
+/** A word that is not of its model's language is still one that was said, and no guess, if the model was this sure of it. */
+const CERTAIN = -0.1;
 
 /** What the models make up when they are given noise or half a word: phrases from the videos they learned from. */
 const MADE_UP = new RegExp(
@@ -64,7 +70,8 @@ function badness(words: HypWord[], lang: Lang, lexicon: Lexicon): number[] {
   const origins = lang === "ar" ? null : lexicon.origins(words, lang);
   return words.map((w, i) => {
     const doubt = DOUBT[lang] * Math.min(-w.conf, MAX_DOUBT);
-    if (!origins) return doubt + (isArabic(w.text) || !/\p{L}/u.test(w.text) ? 0 : FOREIGN);
+    if (!origins && isArabic(w.text)) return doubt + UNLIKELIER * Math.max(0, UNLIKELY - arabicOdds(w));
+    if (!origins) return doubt + (/\p{L}/u.test(w.text) ? FOREIGN : 0);
     return doubt + (origins[i] === "foreign" ? FOREIGN : origins[i] === "name" ? NAME : 0);
   });
 }
@@ -166,7 +173,9 @@ export function mergeSecondLook(
       // The English model completes phrases it knows: a certain "see" after a doubtful "you" says nothing.
       if (lang === "en") second = second.map((w) => ({ ...w, conf: Math.min(w.conf, conf) }));
       // Heard within its sentence, a real word is mostly right, however doubtful: the second look may only add to it.
-      const real = kept.filter((w) => (lang === "ar" ? isArabic(w.text) : lexicon.origin(w.text, lang, true) !== "foreign"));
+      const real = kept.filter((w) =>
+        lang === "ar" ? isArabic(w.text) : w.conf > CERTAIN || lexicon.origin(w.text, lang, true) !== "foreign",
+      );
       if (!real.every((w) => second.some((v) => consonants(v.text) === consonants(w.text)))) continue;
       const found = price(second, lang, stretch);
       if (found.perSecond > MAX_COST || found.all >= price(kept, lang, stretch).all) continue;

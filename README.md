@@ -22,8 +22,9 @@ npm run dev
 Lalu buka <http://localhost:5173>. Diperlukan Node 22.12 atau yang lebih baru.
 
 Saat pertama kali dijalankan, tiga model TinyASR dan satu pendeteksi suara (98 MB) diunduh ke `public/models/` dan
-dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan internet. Model yang menemukan waktu ayat
-(7 MB) sudah ada di repositori ini, di `public/quran`.
+dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan internet. Dua model lain sudah ada di
+repositori ini: yang menemukan waktu ayat (7 MB, di `public/quran`) dan yang mengoreksi kata Arab (4 MB, di
+`public/arabic`).
 
 ## Yang bisa dilakukan
 
@@ -33,8 +34,8 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
   nanti.
 - **Punya mode sendiri untuk murottal.** Untuk rekaman yang seluruhnya bacaan Al-Qur'an, pilih Murottal sebelum memilih
   file. Ayatnya dikenali dan dipasang selagi transkripsi berjalan, lalu ditampilkan satu per satu: ubah surah, nomor ayat,
-  atau waktunya, tambahkan ayat yang tidak terdengar, dan urungkan semuanya. Hanya model bahasa Arab yang diunduh (40 MB,
-  bukan 98 MB).
+  atau waktunya, tambahkan ayat yang tidak terdengar, dan urungkan semuanya. Hanya model bahasa Arab yang diunduh (44 MB,
+  bukan 102 MB).
 - **Memperbaiki teks.** Klik sebuah kata untuk mendengarnya. Pilih beberapa kata untuk mengeditnya, atau agar
   didengarkan ulang sebagai bahasa lain. Kata yang kurang diyakini model diberi garis bawah titik-titik. Cari dan ganti
   berlaku untuk seluruh transkrip, dan semuanya bisa diurungkan.
@@ -93,9 +94,13 @@ Sebuah model TinyASR hanya mengenal bahasanya sendiri, dan menuliskan *sesuatu* 
 Karena itu ketiganya mendengarkan seluruh rekaman, lalu [`src/pipeline`](src/pipeline) memutuskan mana yang dipercaya:
 
 1. **Mendengarkan.** Pendeteksi suara memotong rekaman pada jeda menjadi blok sekitar satu menit. Setiap model
-   mentranskripsi setiap blok, dan melaporkan seberapa yakin ia pada setiap kata.
+   mentranskripsi setiap blok, dan melaporkan seberapa yakin ia pada setiap kata. Di antara kata Arab yang bunyinya
+   mirip, seperti سارعوا dan سارقوا, dipilih yang cocok dengan kata-kata di sekitarnya, menurut model frasa Arab
+   ([`phrases.rs`](engine/src/phrases.rs)) yang dibuat dari Al-Qur'an, kitab-kitab hadis, dan 65 kitab lain.
 2. **Memilih** ([`fuse.ts`](src/pipeline/fuse.ts)). Kata yang diyakini dan ada di kamus suatu bahasa mendukung bahasa itu,
-   sedangkan kata yang tidak dikenal melemahkannya. Teks Indonesia dan Arab juga dibandingkan menurut bunyinya
+   sedangkan kata yang tidak dikenal melemahkannya. Model bahasa Arab menuliskan ucapan apa pun dengan huruf Arab:
+   "kecuali" menjadi كاتشوالي. Karena itu setiap kata Arab dinilai dari seberapa yakin modelnya dan seberapa lazim kata
+   itu di tempatnya ([`odds.ts`](src/pipeline/odds.ts)). Teks Indonesia dan Arab juga dibandingkan menurut bunyinya
    ([`sound.ts`](src/pipeline/sound.ts)): "illa zilluhu" dan إلا ظله memiliki konsonan yang sama dan bukan kata Indonesia,
    jadi itu kutipan. Berpindah bahasa ada harganya, sehingga pilihannya tidak berubah-ubah.
 3. **Mendengarkan lagi** ([`second-look.ts`](src/pipeline/second-look.ts)). Frasa pendek berbahasa Arab atau Inggris sering
@@ -112,16 +117,16 @@ Karena itu ketiganya mendengarkan seluruh rekaman, lalu [`src/pipeline`](src/pip
 - **Kecepatan.** Satu jam kajian memerlukan sekitar 12 menit di server 4 inti. Komputer yang lebih cepat memerlukan waktu
   lebih singkat.
 - **Memori.** Sampai sekitar 2 GB selama transkripsi, lebih sedikit jika bahasanya lebih sedikit.
-- **Bahasa.** Dalam 23 menit dari dua kajian nyata, 4 dari 202 kata Arab terlewat, dan 2 dari 1.995 kata Indonesia muncul
-  dalam bahasa lain. Aturannya disesuaikan dengan rekaman-rekaman ini. Dalam satu kajian dan satu ceramah berbahasa
-  Inggris dengan kutipan Arab yang belum pernah ditemui aturan itu, masing-masing 5 menit, sekitar 7 dari 1.130 kata
-  tertulis dalam aksara yang salah atau hilang di tempat bahasanya berganti (dihitung dengan membaca teksnya). Istilah
-  agama yang terus muncul dalam aksara yang salah bisa ditambahkan ke
-  [`kajian-words.ts`](src/pipeline/kajian-words.ts).
-- **Kata.** Dalam kalimat yang dibacakan dari ketiga bahasa dan disambung menjadi satu, 7% kata Indonesia dan Inggris serta
-  10% kata Arab salah. Kajian lebih sulit daripada kalimat yang dibacakan, dan tidak ada transkrip tertulis dari sebuah
-  kajian untuk dijadikan pembanding. Nama, judul kitab, dan kutipan hadis paling banyak perlu diperbaiki. Cocokkan ayat
-  Al-Qur'an dan hadis dengan sumbernya sebelum diterbitkan.
+- **Bahasa.** Aturannya disesuaikan dengan 96 menit kajian nyata (17 rekaman dari dua pembicara) yang memiliki transkrip
+  tertulis, serta rekaman yang mencampur ketiga bahasa atau berbahasa Jawa. Dalam 103 menit dari 20 kajian yang tidak
+  dipakai untuk penyetelan, 16 dari 13.069 kata Indonesia muncul sebagai kata Arab yang keliru, dan 86 dari 1.429 kata
+  Arab tertulis (6%) tidak cocok dengan transkrip (salah, tidak ada di transkrip, atau keliru). Istilah agama yang terus
+  muncul dalam aksara yang salah bisa ditambahkan ke [`kajian-words.ts`](src/pipeline/kajian-words.ts).
+- **Kata.** Dalam kalimat yang dibacakan dari ketiga bahasa dan disambung menjadi satu, sekitar 7% kata Indonesia dan
+  Inggris serta 11% kata Arab salah. Kajian lebih sulit daripada kalimat yang dibacakan: dalam 20 kajian yang belum
+  dipakai untuk penyetelan di atas, 88% kata Indonesia cocok dengan transkrip tertulis (sisanya mencakup kata pengisi
+  dan perubahan susunan kalimat yang tidak ditulis penyalin). Nama, judul kitab, dan kutipan hadis paling banyak perlu
+  diperbaiki. Cocokkan ayat Al-Qur'an dan hadis dengan sumbernya sebelum diterbitkan.
 - **Browser.** Diuji di Chromium, Firefox, dan WebKit, mesin yang dipakai Safari, di Linux. Belum diuji di Safari sendiri.
 - **Kutipan Al-Qur'an.** Dalam uji dengan ayat yang hurufnya sengaja dirusak 6%, ayatnya ditemukan pada 97% kutipan
   sepanjang 6 sampai 9 kata, 77% kutipan 4 sampai 5 kata, dan 26% kutipan 3 kata. Batas kutipan kadang meleset satu atau
@@ -151,9 +156,9 @@ Karena itu ketiganya mendengarkan seluruh rekaman, lalu [`src/pipeline`](src/pip
 Untuk melakukan hal yang sama dengan salinan repositori ini, isi perintah build dengan `npm run build` dan direktori
 keluaran dengan `dist`.
 
-`npm run build` menulis situs statis ke `dist/` (115 MB, hampir semuanya model) yang juga bisa dipasang di server web lain,
-di akar sebuah domain. Tidak ada file yang lebih besar dari 17 MB. Sajikan lewat https: tanpanya, browser tidak menyimpan
-model dan hanya bisa membaca sebagian format.
+`npm run build` menulis situs statis ke `dist/` (sekitar 120 MB, hampir semuanya model) yang juga bisa dipasang di server
+web lain, di akar sebuah domain. Tidak ada file yang lebih besar dari 17 MB. Sajikan lewat https: tanpanya, browser tidak
+menyimpan model dan hanya bisa membaca sebagian format.
 
 Halaman hasil build memiliki Content Security Policy yang hanya mengizinkannya berhubungan dengan servernya sendiri,
 dengan server [Umami](https://umami.is) yang menghitung kunjungan ke situs (`analytics.ghozy.web.id`), dan, bila Anda
@@ -177,7 +182,7 @@ dengan milik Anda, lalu sesuaikan alamatnya di `vite.config.ts`.
 | `src/translate`                      | Segmentasi kalimat, klien REST Gemini (BYOK), dan konfigurasi terjemahan  |
 | `src/style`, `src/export`            | Gaya dan font subtitle, format file                                       |
 | `src/scene`                          | Latar belakang dan lapisan: tempat, ukuran, dan waktu tampilnya           |
-| `engine`                             | Mesin WebAssembly: kode Rust TinyASR dengan sebuah patch dan pembungkus   |
+| `engine`                             | Mesin WebAssembly: kode Rust TinyASR, dua patch, dan koreksi kata Arab    |
 
 `npm test` menjalankan pengujian, `npm run typecheck` memeriksa tipe.
 
@@ -189,15 +194,20 @@ memastikan nomornya cocok. Versi utama, seperti 1.3, juga punya gambar: tulis is
 
 Mesin yang sudah dibangun termasuk dalam proyek ini (`public/engine`). Untuk membangunnya lagi, pasang
 [Rust](https://rustup.rs), jalankan `rustup target add wasm32-unknown-unknown`, lalu `engine/build.sh`. Model waktu ayat
-(`public/quran/aligner.bin`) dibuat oleh [`scripts/build-aligner.mjs`](scripts/build-aligner.mjs); file yang diperlukannya
-disebutkan di bagian atasnya.
+(`public/quran/aligner.bin`) dibuat oleh [`scripts/build-aligner.mjs`](scripts/build-aligner.mjs), dan model frasa Arab
+(`public/arabic/phrases.bin`) oleh [`scripts/build-phrases.mjs`](scripts/build-phrases.mjs). File yang diperlukan
+masing-masing disebutkan di bagian atasnya. Ungkapan Arab yang sering diucapkan dalam kajian tetapi masih salah ditulis
+bisa ditambahkan ke [`arabic-formulas.txt`](scripts/arabic-formulas.txt) sebelum modelnya dibuat lagi.
 
 ## Lisensi
 
 TinyASR berada di bawah Apache License 2.0, begitu juga
 [mfa-quran-hafs](https://huggingface.co/Quran-Lab/mfa-quran-hafs) dari Quran-Lab, asal model waktu ayat. Daftar kata di `src/pipeline` berasal dari
 [wordfreq](https://github.com/rspeer/wordfreq) dan berada di bawah CC BY-SA 4.0
-([rincian](src/pipeline/words.LICENSE.md)). Teks Al-Qur'an di `src/quran/quran-simple.txt` berasal dari
+([rincian](src/pipeline/words.LICENSE.md)). Model frasa Arab di `public/arabic` dibuat dari
+[Wikisource berbahasa Arab](https://ar.wikisource.org), [hadith-api](https://github.com/fawazahmed0/hadith-api), teks
+Tanzil, dan wordfreq, dan juga berada di bawah CC BY-SA 4.0 ([rincian](src/licenses/arabic-phrases.txt)). Teks
+Al-Qur'an di `src/quran/quran-simple.txt` berasal dari
 [Tanzil Project](https://tanzil.net), berada di bawah CC BY 3.0, dan tidak boleh diubah. Kedua terjemahannya, dari
 Kementerian Agama RI dan Saheeh International, berasal dari [QuranEnc.com](https://quranenc.com). Isinya juga tidak boleh
 diubah, dan versinya perlu mengikuti versi terbaru: ganti file CSV-nya, lalu sesuaikan nomor versi di

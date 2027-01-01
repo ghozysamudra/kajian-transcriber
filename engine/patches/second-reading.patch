@@ -1,0 +1,384 @@
+diff --git a/src/ffi.rs b/src/ffi.rs
+index b7f79d3..e6cfa67 100644
+--- a/src/ffi.rs
++++ b/src/ffi.rs
+@@ -145,6 +145,10 @@ fn words(ws: &[Word], o: &mut String) {
+         push_fixed(o, w.end, 2);
+         o.push_str(",\"conf\":");
+         push_fixed(o, w.conf, 3);
++        if let Some(lm) = w.lm {
++            o.push_str(",\"lm\":");
++            push_fixed(o, lm, 2);
++        }
+         o.push_str(if w.join { ",\"join\":true}" } else { "}" });
+     }
+     o.push(']');
+@@ -618,13 +622,13 @@ mod tests {
+     #[test]
+     fn events_json_formats_floats_and_escapes() {
+         let ev = [
+-            Event::Commit(vec![Word { text: "hi\t\"\\\n".into(), start: 0.0, end: 1.236, join: true, conf: -0.5 }]),
++            Event::Commit(vec![Word { text: "hi\t\"\\\n".into(), start: 0.0, end: 1.236, join: true, conf: -0.5, lm: Some(-3.25) }]),
+             Event::Eou { at: 12.344, p: 0.9876 },
+         ];
+         let got = events_json(&ev);
+         assert_eq!(
+             got,
+-            r#"[{"type":"commit","words":[{"text":"hi\u0009\"\\\n","start":0.00,"end":1.24,"conf":-0.500,"join":true}]},{"type":"eou","at":12.34,"p":0.988}]"#
++            r#"[{"type":"commit","words":[{"text":"hi\u0009\"\\\n","start":0.00,"end":1.24,"conf":-0.500,"lm":-3.25,"join":true}]},{"type":"eou","at":12.34,"p":0.988}]"#
+         );
+     }
+ }
+diff --git a/src/file.rs b/src/file.rs
+index 7d6b23e..9259701 100644
+--- a/src/file.rs
++++ b/src/file.rs
+@@ -46,6 +46,7 @@ pub struct Transcription<'m> {
+     pending: alloc::collections::VecDeque<Vec<Word>>, // multi-piece lookahead (~4 pieces) when tinypar is bound
+     ctx_graph: Option<crate::context::ContextGraph>, // context biasing
+     eof: bool,
++    past: crate::phrases::Past, // the latest word pieces given out
+ }
+ 
+ impl<'m> Transcription<'m> {
+@@ -61,7 +62,7 @@ impl<'m> Transcription<'m> {
+             vad: VadState::new(), vad_in: false, vad_done: 0,
+             lang, beam: beam.max(1), open0: 0, ctx: 0, eou_tried_to: 0, ended: true, last_end: 0.0,
+             para: crate::tinypar::ParaState::new(), pending: alloc::collections::VecDeque::new(),
+-            ctx_graph: None, eof: false,
++            ctx_graph: None, eof: false, past: Default::default(),
+         })
+     }
+ 
+@@ -209,7 +210,7 @@ impl<'m> Transcription<'m> {
+         if let Some(&(_, e)) = sp.last() {
+             self.last_end = e as f64;
+         }
+-        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join, conf: w.ls / w.ln.max(1) as f32 }).collect()
++        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join, conf: w.ls / w.ln.max(1) as f32, lm: w.lm }).collect()
+     }
+ }
+ 
+@@ -332,21 +333,25 @@ impl Transcription<'_> {
+             let last = !end && self.audio_eof && b >= n; // the audio ends inside the sentence
+             let a = self.open0.saturating_sub(self.ctx).max(self.base_frame);
+             let cg = self.ctx_graph.as_ref();
+-            let (tk, map) = match pre {
+-                Some((map, (enc, te))) => (self.m.asr.search(&enc, te, self.lang, self.beam, false, cg), map),
++            let (enc, map) = match pre {
++                Some((map, e)) => (Some(e), map),
+                 None => {
+                     let (x, map) = compress(self.audio_slice(a, b), self.vf_slice(a, b), a as i64);
+-                    (self.m.asr.full(&x, self.lang, self.beam, false, cg), map)
++                    (self.m.asr.encode_audio(&x, self.lang), map)
+                 }
+             };
+-            let tk: Vec<Token> = if map.is_empty() {
+-                Vec::new()
+-            } else {
+-                tk.iter().map(|t| Token { frame: map[(t.frame as usize).min(map.len() - 1)] as u32, ..*t }).collect()
++            let enc = enc.filter(|_| !map.is_empty());
++            let words_of = |tk: Vec<Token>| {
++                let tk: Vec<Token> = tk.iter().map(|t| Token { frame: map[(t.frame as usize).min(map.len() - 1)] as u32, ..*t }).collect();
++                words(&self.m.asr.pieces, &tk, 0.0)
+             };
++            let (ws, again) = enc.as_ref().map_or((Vec::new(), None), |(enc, te)| {
++                let ws = words_of(self.m.asr.search(enc, *te, self.lang, self.beam, false, cg));
++                (ws, self.m.asr.search_again(enc, *te, self.lang, self.beam, cg).map(words_of))
++            });
+             // the left context's own words are dropped
+             let o0 = (self.open0 as i64 * FR) as f64 / SR as f64 - 0.02;
+-            let mut ws: Vec<W> = words(&self.m.asr.pieces, &tk, 0.0).into_iter().filter(|w| w.t >= o0).collect();
++            let mut ws: Vec<W> = ws.into_iter().filter(|w| w.t >= o0).collect();
+             if let (Some(t), Some(w)) = (heard, ws.last_mut()) {
+                 heard_until(w, t);
+             }
+@@ -378,6 +383,10 @@ impl Transcription<'_> {
+             };
+             let next = next.max(self.open0 + 1);
+             ws.truncate(keep);
++            // what is read again with the next piece is corrected there
++            let until = if next < b { (next as i64 * FR) as f64 / SR as f64 - 0.02 } else { f64::INFINITY };
++            let again = again.map(|ws| ws.into_iter().filter(|w| w.t >= o0 && w.t < until).collect());
++            let mut ws = self.m.asr.corrected(ws, again, &mut self.past);
+             if ws.is_empty() {
+                 self.open0 = next;
+                 self.ctx = ctx;
+diff --git a/src/lib.rs b/src/lib.rs
+index 9a0ff7c..badd636 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -47,6 +47,8 @@ mod context;
+ mod fbank;
+ mod kernels;
+ pub mod lid;
++#[path = "../../../src/phrases.rs"]
++pub mod phrases;
+ mod model;
+ #[cfg(feature = "c-api")]
+ mod ffi;
+@@ -115,7 +117,8 @@ fn one_lang(codes: &[&str], lang: &str) -> Result<usize, String> {
+ 
+ /// A recognized word: its text (with punctuation) and times (s from the start of the audio). `join`: written without a
+ /// space before it (Khmer: a word is cut into syllables, Chinese into characters, each with its own times). `conf`: mean
+-/// log-probability of its tokens without punctuation (0: certain; 0 also for the line breaks tinypar inserts).
++/// log-probability of its tokens without punctuation (0: certain; 0 also for the line breaks tinypar inserts). `lm`: the
++/// log-probability of its pieces after those of the words before, if the model has [`phrases`].
+ #[derive(Clone, Debug, PartialEq)]
+ pub struct Word {
+     pub text: String,
+@@ -123,6 +126,7 @@ pub struct Word {
+     pub end: f32,
+     pub join: bool,
+     pub conf: f32,
++    pub lm: Option<f32>,
+ }
+ 
+ /// What recognition reports, in order.
+@@ -250,6 +254,11 @@ impl Models {
+         (self.asr.chunk * 20) as u32
+     }
+ 
++    /// Corrects what is read from now on by which pieces usually follow one another; None: not any more.
++    pub fn set_phrases(&mut self, phrases: Option<phrases::Phrases>) {
++        self.asr.phrases = phrases;
++    }
++
+     /// One stretch of audio (up to ~30 s) decoded as a whole in `lang`: no VAD, no sentence logic, no left context. Its
+     /// words, timed from the start of `audio`. To compare languages on the same audio.
+     pub fn decode(&self, audio: &[f32], lang: &str, beam: usize) -> Result<Vec<Word>, String> {
+@@ -257,10 +266,15 @@ impl Models {
+         let mut x = Vec::with_capacity(audio.len() + session::TAIL);
+         x.extend_from_slice(audio);
+         x.resize(audio.len() + session::TAIL, 0.0);
+-        let tk = self.with_threads(|| self.asr.full(&x, k, beam.max(1), false, None));
+-        let ws = text::balance_quotes(text::words(&self.asr.pieces, &tk, 0.0));
++        let ws = self.with_threads(|| {
++            let Some((enc, te)) = self.asr.encode_audio(&x, k) else { return Vec::new() };
++            let ws = text::words(&self.asr.pieces, &self.asr.search(&enc, te, k, beam.max(1), false, None), 0.0);
++            let again = self.asr.search_again(&enc, te, k, beam, None).map(|tk| text::words(&self.asr.pieces, &tk, 0.0));
++            self.asr.corrected(ws, again, &mut Default::default())
++        });
++        let ws = text::balance_quotes(ws);
+         let sp = text::spans(&ws, 0.0, |_| None);
+-        Ok(ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: text::show_quotes(w.w, &self.asr.langs[k]), start, end, join: w.join, conf: w.ls / w.ln.max(1) as f32 }).collect())
++        Ok(ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: text::show_quotes(w.w, &self.asr.langs[k]), start, end, join: w.join, conf: w.ls / w.ln.max(1) as f32, lm: w.lm }).collect())
+     }
+ 
+     /// P(the speaker has finished) at the end of `turn` (the audio since the last sentence end, with the pause); None
+diff --git a/src/model.rs b/src/model.rs
+index d9b2588..ff85ed7 100644
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -1311,6 +1311,8 @@ pub struct Hyp {
+     toks: Vec<Token>,
+     pending: bool, // TDT beam: the last token is not yet in `dec` (advanced only if the hypothesis survives pruning)
+     ctx: u16,      // Aho-Corasick context biasing state (0 when unused)
++    past: crate::phrases::Past, // in a second reading: the pieces so far, and what is said about each that can follow (None: not asked yet)
++    say: Option<alloc::sync::Arc<Vec<f32>>>,
+ }
+ 
+ struct DecConv2 {
+@@ -1350,6 +1352,8 @@ pub struct Model {
+     /// "vad_off" text settings; default 0.5 / 0.35).
+     pub vad_on: f32,
+     pub vad_off: f32,
++    /// Which pieces usually follow one another: for a second reading of what was heard.
++    pub phrases: Option<crate::phrases::Phrases>,
+ }
+ 
+ /// A language of the model: its code and how its text is written, all from the model file (TZF3: "lang.K" = code,
+@@ -1788,6 +1792,7 @@ impl Model {
+             langs,
+             vad_on,
+             vad_off,
++            phrases: None,
+         })
+     }
+ 
+@@ -2217,6 +2222,7 @@ impl Model {
+         lang: usize,
+         beam: usize,
+         ctx: Option<&crate::context::ContextGraph>,
++        phrases: Option<&crate::phrases::Phrases>,
+     ) -> Vec<Token> {
+         let ep = self.joiner.enc.apply(enc, t);
+         let mut ihc = IhCache::default();
+@@ -2271,6 +2277,11 @@ impl Model {
+                     let mut decs: Vec<&mut Decoding> = cur.iter_mut().filter(|h| h.pending).map(|h| { h.pending = false; &mut h.dec }).collect();
+                     self.advance_batch(&mut decs, &pend, &mut ihc);
+                 }
++                if let Some(p) = phrases {
++                    for h in cur.iter_mut().filter(|h| h.say.is_none()) {
++                        h.say = Some(p.say(&h.past, ids));
++                    }
++                }
+                 let mut stay: Vec<Hyp> = Vec::new(); // zero-duration tokens: same frame, next round
+                 let nh = cur.len();
+                 let hrows = self.joint_rows(&ep, i, &cur.iter().map(|h| &h.dec).collect::<Vec<_>>());
+@@ -2284,6 +2295,7 @@ impl Model {
+                     let kk = beam.min(lt.len());
+                     top.clear();
+                     for (idx, &val) in lt.iter().enumerate() {
++                        let val = val + hy.say.as_ref().map_or(0.0, |s| s[idx]);
+                         let biased = if let Some(cg) = ctx {
+                             let id = ids[idx];
+                             if id != 0 { val + cg.delta(hy.ctx, id) } else { val }
+@@ -2324,6 +2336,10 @@ impl Model {
+                             }
+                             nh.toks.push(Token { id, frame: i as u32, logp: lt[k] });
+                             nh.pending = true;
++                            if let Some(p) = phrases.filter(|_| self.is_text(id)) {
++                                nh.past = p.then(nh.past, id);
++                                nh.say = None;
++                            }
+                         }
+                         if d == 0 {
+                             push(&mut stay, nh);
+@@ -2353,8 +2369,13 @@ impl Model {
+         Model::best(&done)
+     }
+ 
++    /// Whether a token is more than punctuation.
++    fn is_text(&self, id: u32) -> bool {
++        self.pieces.get(id as usize).is_some_and(|p| p == "▁" || p.chars().any(char::is_alphanumeric))
++    }
++
+     fn start_beam(&self, lang: usize) -> Vec<Hyp> {
+-        vec![Hyp { dec: Decoding::new(self, lang), logp: 0.0, toks: Vec::new(), pending: false, ctx: 0 }]
++        vec![Hyp { dec: Decoding::new(self, lang), logp: 0.0, toks: Vec::new(), pending: false, ctx: 0, past: Default::default(), say: None }]
+     }
+ 
+     fn best(hyps: &[Hyp]) -> Vec<Token> {
+@@ -2429,7 +2450,7 @@ impl Model {
+         let search = || {
+             if beam > 1 {
+                 if let Some(dur) = &self.dur {
+-                    return self.beam_tdt(dur, enc, te, lang, beam, ctx);
++                    return self.beam_tdt(dur, enc, te, lang, beam, ctx, None);
+                 }
+                 let mut hyps = self.start_beam(lang);
+                 self.beam_rnnt(enc, te, lang, &mut hyps, 0, beam, ctx);
+@@ -2446,6 +2467,22 @@ impl Model {
+         if serial_dec { crate::par::serial(search) } else { search() }
+     }
+ 
++    /// The same encoder output read with `phrases` having a say; None without them.
++    pub fn search_again(&self, enc: &[f32], te: usize, lang: usize, beam: usize, ctx: Option<&crate::context::ContextGraph>) -> Option<Vec<Token>> {
++        match (&self.dur, &self.phrases) {
++            (Some(dur), Some(p)) if beam > 1 => Some(self.beam_tdt(dur, enc, te, lang, beam, ctx, Some(p))),
++            _ => None,
++        }
++    }
++
++    /// The words of a reading, corrected by those of `search_again`. `past`: the pieces before them, and then those at their end.
++    pub fn corrected(&self, ws: Vec<crate::text::W>, again: Option<Vec<crate::text::W>>, past: &mut crate::phrases::Past) -> Vec<crate::text::W> {
++        let (Some(p), Some(again)) = (&self.phrases, again) else { return ws };
++        let mut ws = crate::phrases::corrected(ws, &again);
++        p.expect(&mut ws, past);
++        ws
++    }
++
+     /// Second pass + P(the speaker has finished) from the end-of-turn head (None if the file has no head): the last
+     /// HEAD_K encoder frames and the decoder output after the last text tokens (<eou>, id 12, skipped).
+     pub fn full_head(&self, audio: &[f32], lang: usize) -> (Vec<Token>, Option<f32>) {
+diff --git a/src/session.rs b/src/session.rs
+index 3a047d3..00d351c 100644
+--- a/src/session.rs
++++ b/src/session.rs
+@@ -239,7 +239,7 @@ impl<'m> Session<'m> {
+         let mut ws: Vec<W> = ws.iter().zip(texts).map(|(w, text)| W { w: text, ..w.clone() }).collect();
+         ws = units(ws, self.m.asr.langs[self.lang].units);
+         let sp = spans(&ws, from, |f| usize::try_from(f - f0).ok().and_then(|i| self.vf.get(i).copied()));
+-        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join, conf: w.ls / w.ln.max(1) as f32 }).collect()
++        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join, conf: w.ls / w.ln.max(1) as f32, lm: w.lm }).collect()
+     }
+ 
+     fn stream_words(&self) -> Vec<W> {
+@@ -333,7 +333,7 @@ impl<'m> Session<'m> {
+             w.text = close(&w.text, false, lang);
+         }
+         let mut key = String::new();
+-        for w in open.iter().chain([Word { text: "\0".into(), start: 0.0, end: 0.0, join: false, conf: 0.0 }].iter()).chain(&tail) {
++        for w in open.iter().chain([Word { text: "\0".into(), start: 0.0, end: 0.0, join: false, conf: 0.0, lm: None }].iter()).chain(&tail) {
+             key.push_str(&w.text);
+             key.push(' ');
+         }
+diff --git a/src/text.rs b/src/text.rs
+index 0ff74ed..43db406 100644
+--- a/src/text.rs
++++ b/src/text.rs
+@@ -22,6 +22,10 @@ pub struct W {
+     /// confidence.
+     pub ls: f32,
+     pub ln: u32,
++    /// Its tokens without punctuation, and how expected they are after the words before (natural log; None without
++    /// [`crate::phrases`]).
++    pub ids: Vec<u32>,
++    pub lm: Option<f32>,
+     pub ts: Vec<(usize, f64)>,
+     pub join: bool,
+ }
+@@ -41,13 +45,14 @@ pub fn words(pieces: &[String], tk: &[Token], t0: f64) -> Vec<W> {
+                 last.w.push_str(p);
+                 last.te = t;
+                 if p.chars().any(char::is_alphanumeric) {
++                    last.ids.push(k.id);
+                     last.tw = t;
+                     last.ls += k.logp;
+                     last.ln += 1;
+                 }
+                 last.lp = k.logp;
+             }
+-            _ => out.push(W { w: p.replace('▁', ""), t, te: t, tw: t, lp: k.logp, ls: k.logp, ln: 1, ts: alloc::vec![(0, t)], join: false }),
++            _ => out.push(W { w: p.replace('▁', ""), t, te: t, tw: t, lp: k.logp, ls: k.logp, ln: 1, ids: alloc::vec![k.id], lm: None, ts: alloc::vec![(0, t)], join: false }),
+         }
+     }
+     out.retain(|w| !w.w.is_empty());
+@@ -130,7 +135,7 @@ fn khmer_units(ws: Vec<W>) -> Vec<W> {
+             let (b0, b1) = (ch[x].0, ch[y - 1].0);
+             let end = if y < ch.len() { ch[y].0 } else { w.w.len() };
+             let (t, te) = (time(b0), time(b1));
+-            out.push(W { w: w.w[b0..end].into(), t, te, tw: te, lp: w.lp, ls: w.ls, ln: w.ln, ts: alloc::vec![(0, t)], join: k > 0 || w.join });
++            out.push(W { w: w.w[b0..end].into(), t, te, tw: te, lp: w.lp, ls: w.ls, ln: w.ln, ids: Vec::new(), lm: w.lm, ts: alloc::vec![(0, t)], join: k > 0 || w.join });
+         }
+     }
+     out
+@@ -166,7 +171,7 @@ fn char_units(w: W, out: &mut Vec<W>) {
+         let (b0, b1) = (ch[x].0, ch[y - 1].0);
+         let end = if y < ch.len() { ch[y].0 } else { w.w.len() };
+         let (t, te) = (time(b0), time(b1));
+-        out.push(W { w: w.w[b0..end].into(), t, te, tw: te, lp: w.lp, ls: w.ls, ln: w.ln, ts: alloc::vec![(0, t)], join: k > 0 || w.join });
++        out.push(W { w: w.w[b0..end].into(), t, te, tw: te, lp: w.lp, ls: w.ls, ln: w.ln, ids: Vec::new(), lm: w.lm, ts: alloc::vec![(0, t)], join: k > 0 || w.join });
+     }
+ }
+ 
+diff --git a/src/tinypar.rs b/src/tinypar.rs
+index 2e4ff2d..60f9bd4 100644
+--- a/src/tinypar.rs
++++ b/src/tinypar.rs
+@@ -843,6 +843,7 @@ impl ParaState {
+                     end: start,
+                     join: true,
+                     conf: 0.0,
++                    lm: None,
+                 });
+                 for (wi, mut w) in sp.into_iter().enumerate() {
+                     if wi == 0 {
+@@ -984,6 +985,7 @@ impl TinyPar {
+                     end: st,
+                     join: true,
+                     conf: 0.0,
++                    lm: None,
+                 });
+                 for (wi, mut w) in ws.into_iter().enumerate() {
+                     if wi == 0 {
+@@ -1061,7 +1063,7 @@ mod tests {
+         let m = TinyPar::from_bytes(&bytes).expect("load TPAR4");
+         let mk = |s: &str| -> Vec<Word> {
+             s.split_whitespace()
+-                .map(|w| Word { text: String::from(w), start: 0.0, end: 0.1, join: false, conf: 0.0 })
++                .map(|w| Word { text: String::from(w), start: 0.0, end: 0.1, join: false, conf: 0.0, lm: None })
+                 .collect()
+         };
+         // Simulate a long speech where piece 4 is cut mid-sentence after "вы" (no terminal punctuation)

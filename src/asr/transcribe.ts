@@ -70,10 +70,15 @@ function loudness(pcm: Int16Array): Uint8Array<ArrayBuffer> {
 }
 
 const shift = (words: RawWord[], by: number): HypWord[] =>
-  words.map(({ text, start, end, conf }) => ({ text, start: start + by, end: end + by, conf }));
+  words.map(({ text, start, end, conf, lm }) => ({ text, start: start + by, end: end + by, conf, lm }));
 
 /** What has to be downloaded to transcribe a file. */
-export const modelsFor = (langs: readonly Lang[], recited = false): ModelName[] => [...langs, "vad", ...(recited ? (["aligner"] as const) : [])];
+export const modelsFor = (langs: readonly Lang[], recited = false): ModelName[] => [
+  ...langs,
+  "vad",
+  ...(langs.includes("ar") ? (["phrases"] as const) : []),
+  ...(recited ? (["aligner"] as const) : []),
+];
 
 /** Transcribes a file to its end. Resolves with its sound, as far as it was read, once every word is there. */
 export async function transcribe(file: Blob, options: TranscribeOptions): Promise<Recording> {
@@ -245,7 +250,7 @@ async function run(
 
 /** Hears one part of a recording again, in the language the user says it is. */
 export async function listenAgain(sound: Int16Array<ArrayBuffer>, start: number, lang: Lang): Promise<Word[]> {
-  const [words] = await Promise.all([loadLexicon([lang]), downloadModels([lang, "vad"], () => {})]);
+  const [words] = await Promise.all([loadLexicon([lang]), downloadModels(modelsFor([lang]), () => {})]);
   const seconds = sound.length / 16_000;
   const [heard] = await runWarm({ lang, order: 0, phrase: seconds < 25, beam: 4, pieces: () => [sound] });
   return polish(

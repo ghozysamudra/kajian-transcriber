@@ -39,7 +39,7 @@ export function workerCount(): number {
   const cores = navigator.hardwareConcurrency || 4;
   // In gigabytes; not every browser tells (and Chromium caps at 8).
   const { deviceMemory = 8 } = navigator as { deviceMemory?: number };
-  // Each worker holds one active recognizer (~95-118 MB WASM) and frees it before switching languages.
+  // Each worker holds one recognizer (about 130 MB at work, 165 MB for Arabic) and frees it before switching languages.
   const cap = deviceMemory < 4 ? 2 : deviceMemory < 8 ? 4 : 12;
   return Math.max(1, Math.min(cap, Math.max(1, cores - 1)));
 }

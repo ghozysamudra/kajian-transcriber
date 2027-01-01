@@ -16,7 +16,8 @@ if [ ! -d vendor/tinyasr ]; then
   git -C vendor/tinyasr sparse-checkout set src include
   git -C vendor/tinyasr fetch -q --depth 1 --filter=blob:none origin "$commit"
   git -C vendor/tinyasr checkout -q FETCH_HEAD
-  git -C vendor/tinyasr apply "$PWD/patches/word-confidence.patch"
+  git -C vendor/tinyasr apply "$PWD/patches/word-confidence.patch" # how sure each word is
+  git -C vendor/tinyasr apply "$PWD/patches/second-reading.patch" # Arabic words corrected by src/phrases.rs
 fi
 
 mkdir -p "$out"

@@ -5,12 +5,13 @@ import { combine } from "./combine.ts";
 import { buildCues, CUE_DEFAULTS, type CueOptions, cueAt, cueLines } from "./cues.ts";
 import { languageTrack } from "./fuse.ts";
 import { Lexicon } from "./lexicon.ts";
+import { arabicOdds } from "./odds.ts";
 import { pickWords } from "./pick.ts";
 import { markParagraphs, polish } from "./polish.ts";
 import { retime } from "./retime.ts";
 import { doubtfulStretches, mergeSecondLook, SPEECH_STEP, withoutMadeUp } from "./second-look.ts";
 import { replaced, search } from "./search.ts";
-import { consonants, echoPairs, echoes } from "./sound.ts";
+import { consonants, echoPairs, echoes, soundsLikeEndOf } from "./sound.ts";
 import { lineText, readsRightToLeft, withPunctuationOf } from "./text.ts";
 import type { HypWord, Lang, Span, Stretch, Word } from "./types.ts";
 
@@ -33,6 +34,9 @@ function say(text: string, lang: Lang = "id", conf = -0.05): Word[] {
 }
 const hyp = (text: string, conf = -0.05): HypWord[] => say(text, "id", conf).map(({ lang: _, ...w }) => w);
 const texts = (words: { text: string }[]) => words.map((w) => w.text).join(" ");
+/** Words as a model wrote them in a recording: text, start, end, how sure it was, and for Arabic how usual they are. */
+const heard = (...words: [string, number, number, number, number?][]): HypWord[] =>
+  words.map(([text, start, end, conf, lm]) => ({ text, start, end, conf, ...(lm !== undefined && { lm }) }));
 
 describe("which language a word belongs to", () => {
   test.each([
@@ -53,6 +57,14 @@ describe("which language a word belongs to", () => {
     ["mukminan", "foreign"],
     ["Ya", "neutral"],
     ["kutiba", "foreign"],
+    ["kesyirikan", "native"],
+    ["disebarin,", "native"],
+    ["ngajarin", "native"],
+    ["ilmin", "foreign"],
+    ["WA", "native"],
+    ["wa", "foreign"],
+    ["SAW,", "neutral"],
+    ["dosa", "native"],
   ])("Indonesian model: %s is %s", (word, origin) => expect(lexicon.origin(word, "id")).toBe(origin));
 
   test("capitalised unknown words are names, except at the start of a sentence", () => {
@@ -85,15 +97,6 @@ describe("combining the three models", () => {
     const words = pickWords(h, languageTrack(h, lexicon, 0, 6), lexicon);
     expect(texts(words)).toBe("kita isi dengan من خرج في طلب العلم siapa yang keluar rumah");
     expect(new Set(words.filter((w) => w.lang === "ar").map((w) => w.text)).size).toBe(5);
-  });
-
-  test("a quote that both models heard is Arabic, even if the Arabic model is not certain of it", () => {
-    const h = {
-      id: hyp("0 tidak ada naungan illa zilluhu selain naungan-Nya", -0.01),
-      ar: [...hyp("0 تعدى نوما", -0.5), ...hyp("1.2 إلا ظله", -0.3), ...hyp("2 سلاي نومني", -0.5)],
-      en: [],
-    };
-    expect(texts(pickWords(h, languageTrack(h, lexicon, 0, 3), lexicon))).toBe("tidak ada naungan إلا ظله selain naungan-Nya");
   });
 
   test("Indonesian that the Arabic model spelled in its letters stays Indonesian", () => {
@@ -146,11 +149,237 @@ describe("combining the three models", () => {
       { lang: "ar", start: 0.7, end: 2 },
     ] as const;
     expect(texts(pickWords(part, [...change], lexicon))).toBe("baru sekadar خير");
+
+    // Only a word that sounds like the end of the other is dropped, not one that happens to share its beginning.
+    expect(soundsLikeEndOf("دار", "sekadar")).toBe(true);
+    expect(soundsLikeEndOf("مات", "mengatakan")).toBe(false);
+    const begin = {
+      id: [{ text: "mengatakan,", start: 0, end: 0.7, conf: -0.01 }],
+      ar: [
+        { text: "مات", start: 0.5, end: 0.8, conf: -0.01, lm: -5 },
+        { text: "الإمام", start: 0.85, end: 1.3, conf: -0.01, lm: -3 },
+      ],
+    };
+    expect(
+      texts(
+        pickWords(
+          begin,
+          [
+            { lang: "id", start: 0, end: 0.55 },
+            { lang: "ar", start: 0.55, end: 1.5 },
+          ],
+          lexicon,
+        ),
+      ),
+    ).toBe("mengatakan, مات الإمام");
+  });
+
+  test("an Arabic word next to a quote is kept where no other model wrote anything, but not after a clause end", () => {
+    // Missing start of a quote: "beliau mengatakan" صح الحديث
+    const lead = {
+      id: heard(["beliau", 0, 0.35, -0.01], ["mengatakan,", 0.35, 0.85, -0.01]),
+      ar: heard(["صح", 0.9, 1.15, -0.06, -12], ["الحديث", 1.2, 1.65, -0.01, -4]),
+      en: [],
+    };
+    expect(
+      texts(
+        pickWords(
+          lead,
+          [
+            { lang: "id", start: 0, end: 1.18 },
+            { lang: "ar", start: 1.18, end: 1.8 },
+          ],
+          lexicon,
+        ),
+      ),
+    ).toBe("beliau mengatakan, صح الحديث");
+
+    // Missing tail of a quote without punctuation: طاهر غير مطهر. Suci
+    const tail = {
+      id: heard(["Suci", 2.0, 2.4, -0.05]),
+      ar: heard(["طاهر", 0.4, 0.8, -0.03, -9], ["غير", 1.0, 1.25, -0.17, -9], ["مطهر.", 1.35, 1.75, -0.11, -9]),
+      en: [],
+    };
+    expect(
+      texts(
+        pickWords(
+          tail,
+          [
+            { lang: "ar", start: 0, end: 0.9 },
+            { lang: "id", start: 0.9, end: 2.5 },
+          ],
+          lexicon,
+        ),
+      ),
+    ).toBe("طاهر غير مطهر. Suci");
+
+    // After a finished Arabic clause, a doubtful Arabic word before Indonesian resumes is not pulled in.
+    const afterComma = {
+      id: heard(["wal", 0.3, 0.5, -0.03], ["ism.", 0.5, 0.8, -0.4], ["Aku", 1.15, 1.35, -0.01], ["bertanya", 1.35, 1.75, -0.01]),
+      ar: heard(["والإثم،", 0.3, 0.75, -0.01, -5], ["عن", 0.85, 1.02, -0.07, -10], ["كبرت", 1.15, 1.65, -0.05, -14]),
+      en: [],
+    };
+    expect(
+      texts(
+        pickWords(
+          afterComma,
+          [
+            { lang: "ar", start: 0, end: 0.82 },
+            { lang: "id", start: 0.82, end: 1.9 },
+          ],
+          lexicon,
+        ),
+      ),
+    ).toBe("والإثم، Aku bertanya");
+  });
+
+  test("a shortened formula stays in the script it began in, does not repeat, and does not cover a quote after it", async () => {
+    const emptyListen = async (_: Lang, stretches: Stretch[]) => stretches.map(() => []);
+    const speech = new Float32Array(Math.ceil(6 / SPEECH_STEP)).fill(0.9);
+
+    // "SAW" stops before the Arabic quote that starts right after it.
+    const quoteAfter = await combine(
+      {
+        id: [...hyp("0 kata Nabi", 0), { text: "SAW,", start: 0.8, end: 1.15, conf: -0.1 }, ...hyp("3.6 dalam hadis", 0)],
+        ar: [
+          ...heard(["ليس", 1.35, 1.6, -0.05, -6], ["شيء", 1.65, 1.9, -0.07, -6], ["أثقل", 1.95, 2.25, -0.14, -7]),
+          ...heard(["في", 2.3, 2.45, -0.01, -1], ["الميزان", 2.5, 2.95, -0.01, -3]),
+        ],
+        en: [],
+      },
+      { start: 0, end: 5, speech },
+      lexicon,
+      emptyListen,
+    );
+    expect(texts(quoteAfter)).toBe("kata Nabi sallallahu alaihi wasallam, ليس شيء أثقل في الميزان dalam hadis");
+
+    // When the span changes inside a formula, the rest keeps the script it began in rather than splitting or doubling.
+    const idFormula: HypWord[] = [
+      { text: "sallallahu", start: 0.8, end: 1.3, conf: -0.1, formula: 0 },
+      { text: "alaihi", start: 1.3, end: 1.65, conf: -0.1, formula: 1 },
+      { text: "wasallam", start: 1.65, end: 2.1, conf: -0.1, formula: 2 },
+      { text: "bersabda", start: 2.2, end: 2.6, conf: -0.01 },
+    ];
+    const arFormula = heard(
+      ["صلى", 0.8, 1.0, -0.01, -1],
+      ["الله", 1.0, 1.2, -0.01, -1],
+      ["عليه", 1.25, 1.45, -0.01, -1],
+      ["وسلم", 1.5, 1.7, -0.01, -1],
+    );
+    // Split: Arabic started, span changed before وسلم -> stays Arabic
+    expect(
+      texts(
+        pickWords(
+          { id: idFormula, ar: arFormula, en: [] },
+          [
+            { lang: "ar", start: 0.7, end: 1.5 },
+            { lang: "id", start: 1.5, end: 2.8 },
+          ],
+          lexicon,
+        ),
+      ),
+    ).toBe("صلى الله عليه وسلم bersabda");
+    // Doubled: Arabic finished وسلم, then Indonesian alaihi wasallam falls after the switch -> dropped
+    expect(
+      texts(
+        pickWords(
+          { id: idFormula, ar: arFormula, en: [] },
+          [
+            { lang: "ar", start: 0.7, end: 1.75 },
+            { lang: "id", start: 1.75, end: 2.8 },
+          ],
+          lexicon,
+        ),
+      ),
+    ).toBe("صلى الله عليه وسلم bersabda");
+    // Split in the other direction: Latin started, span changed before عليه وسلم -> stays Latin
+    expect(
+      texts(
+        pickWords(
+          { id: idFormula, ar: arFormula, en: [] },
+          [
+            { lang: "id", start: 0.7, end: 1.2 },
+            { lang: "ar", start: 1.2, end: 1.8 },
+            { lang: "id", start: 1.8, end: 2.8 },
+          ],
+          lexicon,
+        ),
+      ),
+    ).toBe("sallallahu alaihi wasallam bersabda");
+  });
+
+  // What the three models wrote in real lectures, where Arabic letters used to take the place of one or two Indonesian words.
+  test.each([
+    [
+      "the Arabic model is sure, but there is no such word, and the Indonesian one isn't in the word list",
+      heard(["ada", 97.87, 98.03, 0], ["wine", 98.03, 98.51, -0.07], ["yang", 98.51, 98.67, 0], ["disebarin,", 98.67, 99.03, 0], ["maka", 99.47, 99.63, 0], ["ini", 99.63, 99.79, 0]),
+      heard(["عدا", 97.79, 98.11, -0.378, -10.88], ["وين", 98.11, 98.39, -0.737, -10.38], ["يانغلي", 98.39, 98.75, -0.295, -27.56], ["سبارين", 98.75, 99.23, -0.055, -22.56], ["مكاين", 99.23, 99.63, -0.21, -23.31]),
+      "ada wine yang disebarin, maka ini",
+    ],
+    [
+      "the Indonesian model is very unsure of an everyday word between two Arabic phrases",
+      heard(["Allah", 83.88, 84.04, 0], ["Subhanahu", 84.04, 84.44, -0.06], ["wa", 84.44, 84.56, -0.06], ["Ta'ala", 84.56, 84.84, -0.06], ["berfirman,", 84.84, 85.32, -1.94], ["Waqalilun", 85.56, 86.4, -0.12], ["min", 86.4, 86.56, -0.01], ["ibadiya", 86.56, 86.96, -0.07], ["syakur,", 86.96, 87.32, -0.83], ["hanya", 87.52, 87.68, -0.01], ["sedikit", 87.68, 88, -0.04]),
+      heard(["الله", 83.92, 84.08, -0.108, -6.13], ["سبحانه", 84.08, 84.4, -0.077, -4.81], ["وتعالى", 84.4, 84.6, -0.023, -1.94], ["بر", 84.88, 85.04, -1.302, -7.94], ["فيرمان،", 85.04, 85.4, -0.447, -21.38], ["وقليل", 85.84, 86.04, -0.001, -10.56], ["من", 86.32, 86.48, -0.001, -1.06], ["عبادي", 86.48, 86.96, -0.011, -2.69], ["الشكور،", 86.96, 87.36, -0.194, -7.44], ["هاني", 87.36, 87.6, -0.104, -12.75], ["سيدي", 87.6, 87.84, -0.124, -11.5]),
+      "Allah Subhanahu wa Ta'ala berfirman, وقليل من عبادي الشكور، hanya sedikit",
+    ],
+    [
+      "both models heard a quote, in two parts, that the Arabic one is not certain of",
+      heard(["mahsyar", 269.72, 270.04, -0.112], ["yauma", 270.32, 270.52, -0.074], ["lazillah,", 270.8, 271.32, -0.14], ["tak", 271.92, 272.08, -0.014], ["ada", 272.08, 272.12, 0], ["naungan", 272.4, 272.6, -0.001], ["illa", 273.48, 273.68, -0.014], ["zilluhu", 273.68, 274.16, -0.725], ["kecuali", 274.16, 274.56, -0.104], ["naungan", 274.56, 274.92, 0], ["Allah.", 275.2, 275.24, 0]),
+      heard(["معشر", 269.8, 270.16, -0.345, -13.19], ["يوم", 270.44, 270.48, -0.021, -6.25], ["لا", 270.76, 270.8, -0.218, -5.25], ["ظل،", 271.08, 271.44, -0.324, -2.38], ["تعد", 271.88, 272.08, -0.498, -15.19], ["نوما", 272.36, 272.72, -0.111, -14.69], ["إلا", 273.44, 273.6, -0.24, -5.44], ["ظله", 273.6, 274.08, -0.745, -9.94], ["كتولي", 274.08, 274.56, -0.266, -16.19], ["نوما", 274.56, 274.88, -0.143, -14.5], ["الله،", 275.16, 275.2, -0.007, -6.25]),
+      "mahsyar يوم لا ظل، tak ada naungan إلا ظله kecuali naungan Allah.",
+    ],
+    [
+      "two Indonesian words between two parts of a quote, one of them doubtful, the other one religious",
+      heard(["Wal-ithm,", 29.62, 30.14, -0.085], ["adapun", 30.14, 30.54, -1.619], ["dosa", 30.54, 30.94, 0], ["ma", 30.94, 31.1, -0.007], ["haka", 31.1, 31.5, -0.04], ["fi", 31.5, 31.74, -0.011], ["sadrika", 31.74, 32.26, -0.018]),
+      heard(["والإثم", 29.5, 30.06, -0.015, -12.63], ["أدب", 30.06, 30.54, -0.137, -12.13], ["دوسا", 30.54, 30.82, -0.073, -14.5], ["ما", 31.06, 31.22, -0.023, -5.75], ["حاك", 31.22, 31.54, -0.45, -9.44], ["في", 31.54, 31.7, -0.021, -0.13], ["صدرك", 31.7, 32.22, -0.407, -1.44]),
+      "والإثم adapun dosa ما حاك في صدرك",
+    ],
+    [
+      "Javanese, which neither model knows (FLEURS, CC BY 4.0)",
+      heard(["Saknalika", 333.99, 334.47, -0.131], ["sampeyan", 334.75, 335.35, -0.046], ["metu", 335.35, 335.63, -0.002], ["seko", 335.95, 336.27, -0.289], ["ilen-ilen", 336.27, 337.11, -0.118], ["nglangi", 337.87, 338.31, -0.329], ["mbalik", 338.31, 338.59, -0.124], ["ora", 338.79, 339.07, 0], ["luwih", 339.07, 339.43, -0.926], ["angel", 339.43, 339.87, -0.038], ["tinimbang", 339.87, 340.51, -0.146]),
+      heard(["سأنا", 333.91, 334.39, -0.616, -16.75], ["ليكوسان", 334.39, 335.03, -0.359, -24.06], ["بيان", 335.03, 335.19, -0.999, -9.44], ["متوس", 335.47, 335.83, -0.626, -11.75], ["قائلا:", 336.11, 336.47, -0.141, -13.31], ["إيلين", 336.75, 337.11, -0.253, -18], ["العجيب", 338.03, 338.51, -0.307, -13.25], ["على", 338.51, 338.55, -2.009, -6.06], ["أورال", 338.79, 339.27, -0.186, -18.5], ["ويالتي", 339.27, 340.03, -0.955, -19.38], ["نيم", 340.03, 340.31, -0.252, -14.88], ["بانك", 340.31, 340.63, -0.353, -13.94]),
+      "Saknalika sampeyan metu seko ilen-ilen nglangi mbalik ora luwih angel tinimbang",
+    ],
+  ])("%s", (_, id, ar, expected) => {
+    const [from, to] = [id[0].start - 0.1, id[id.length - 1].end + 0.1];
+    expect(texts(pickWords({ id, ar, en: [] }, languageTrack({ id, ar, en: [] }, lexicon, from, to), lexicon))).toBe(expected);
+  });
+
+  test("how likely a word in Arabic letters is real: by how sure the model was, and how usual the word is", () => {
+    const odds = (conf: number, lm?: number, text = "سارعوا") => arabicOdds({ text, start: 0, end: 0.4, conf, lm });
+    expect(odds(-0.01, -8)).toBeGreaterThan(odds(-0.5, -8));
+    expect(odds(-0.1, -4)).toBeGreaterThan(odds(-0.1, -20));
+    // "kecuali", and a word of a real quote that the model was no surer of
+    expect(odds(-0.477, -31.63, "كاتشوالي")).toBeLessThan(-3);
+    expect(odds(-0.428, -0.5, "رسول")).toBeGreaterThan(0);
+    // An engine without the phrase model leaves only the first.
+    expect(odds(-0.01)).toBeGreaterThan(0);
+    expect(odds(-0.5)).toBeLessThan(0);
   });
 
   test("an unsure Arabic model does not get to rewrite Indonesian", () => {
     const h = { id: hyp("0 siapa yang keluar rumah untuk menuntut ilmu"), ar: hyp("0 سيا بيانغ كلوار", -0.9), en: [] };
     expect(languageTrack(h, lexicon, 0, 3).map((s) => s.lang)).toEqual(["id"]);
+  });
+
+  test("speech is not left out because no model made sense of it", () => {
+    const h = {
+      id: hyp("0 lalu dia berkata laqtalik begitu saja"),
+      ar: [{ text: "لأقتلك", start: 1.25, end: 1.6, conf: -1.4, lm: -24 }],
+      en: [],
+    };
+    expect(texts(pickWords(h, languageTrack(h, lexicon, 0, 2.6), lexicon))).toBe("lalu dia berkata laqtalik begitu saja");
+  });
+
+  test("an English phrase counts although its model is not quite certain of it, if nothing else made sense", () => {
+    const h = {
+      id: [...hyp("0 ini yang disebut"), ...hyp("1.2 taim menejmen", -0.6), ...hyp("2 dalam bahasa Inggris")],
+      ar: [],
+      en: hyp("1.2 time management", -0.15),
+    };
+    expect(texts(pickWords(h, languageTrack(h, lexicon, 0, 3.2), lexicon))).toBe(
+      "ini yang disebut time management dalam bahasa Inggris",
+    );
   });
 
   test("works with one language only", () => {

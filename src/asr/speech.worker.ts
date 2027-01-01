@@ -61,16 +61,17 @@ function ensureRecognizer(lang: Lang, preloaded?: Uint8Array): Promise<Recognize
     .catch(() => {})
     .then(async () => {
       if (active?.lang === lang) return active.recognizer;
-      const [engine, vad, model] = await Promise.all([
+      const [engine, vad, model, phrases] = await Promise.all([
         getEngine(),
         getVad(),
         preloaded ? Promise.resolve(preloaded) : loadModel(lang),
+        lang === "ar" ? loadModel("phrases") : undefined,
       ]);
       if (active) {
         active.recognizer.free();
         active = null;
       }
-      const recognizer = engine.loadRecognizer(model, vad);
+      const recognizer = engine.loadRecognizer(model, vad, phrases);
       active = { lang, recognizer };
       return recognizer;
     });

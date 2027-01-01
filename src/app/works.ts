@@ -1,3 +1,4 @@
+import phrases from "../licenses/arabic-phrases.txt?raw";
 import ffmpeg from "../licenses/ffmpeg.txt?raw";
 import fonts from "../licenses/fonts.txt?raw";
 import naskh from "../licenses/kfgqpc-naskh.txt?raw";
@@ -31,8 +32,8 @@ export const WORKS: Work[] = [
     name: "TinyASR",
     license: "Apache 2.0",
     about: {
-      id: "Mesin pengenal suara dan model suara bahasa Indonesia, Arab, dan Inggris. Mesinnya diubah: juga melaporkan seberapa yakin ia pada setiap kata, dan bisa dipakai dari web worker.",
-      en: "Speech engine and the Indonesian, Arabic and English speech models. The engine is changed: it also reports how sure it is of every word, and can be used from a web worker.",
+      id: "Mesin pengenal suara dan model suara bahasa Indonesia, Arab, dan Inggris. Mesinnya diubah: juga melaporkan seberapa yakin ia pada setiap kata, mengoreksi kata Arab dengan model frasa Arab, dan bisa dipakai dari web worker.",
+      en: "Speech engine and the Indonesian, Arabic and English speech models. The engine is changed: it also reports how sure it is of every word, corrects Arabic words by a model of Arabic phrases, and can be used from a web worker.",
     },
     links: ["https://github.com/dkaraush/tinyasr", "https://huggingface.co/TelegramMessenger/TinyASR"],
     text: tinyasr,
@@ -95,11 +96,21 @@ export const WORKS: Work[] = [
     text: misbah,
   },
   {
+    name: "Wikisource, hadith-api",
+    license: "CC BY-SA 4.0",
+    about: {
+      id: "Sumber model frasa Arab, yang mengoreksi kata Arab yang bunyinya mirip: 65 kitab di Wikisource bahasa Arab, dan kitab-kitab hadis dari hadith-api (Unlicense). Model turunannya, yang hanya berisi seberapa sering potongan kata muncul berurutan, berada di bawah lisensi yang sama dengan Wikisource.",
+      en: "Source of the model of Arabic phrases, which corrects Arabic words that sound alike: 65 works on Arabic Wikisource, and the books of hadith of hadith-api (Unlicense). The model derived from them, which only says how often pieces of words follow one another, is under the same license as Wikisource.",
+    },
+    links: ["https://ar.wikisource.org", "https://github.com/fawazahmed0/hadith-api", "https://creativecommons.org/licenses/by-sa/4.0/"],
+    text: phrases,
+  },
+  {
     name: "wordfreq",
     license: "CC BY-SA 4.0",
     about: {
-      id: "Sumber daftar kata bahasa Indonesia dan Inggris. Daftar turunannya berada di bawah lisensi yang sama.",
-      en: "Source of the Indonesian and English word lists. The lists derived from it are under the same license.",
+      id: "Sumber daftar kata bahasa Indonesia dan Inggris, dan seberapa umum setiap kata Arab dalam model frasa Arab. Daftar dan model turunannya berada di bawah lisensi yang sama.",
+      en: "Source of the Indonesian and English word lists, and of how common Arabic words are in the model of Arabic phrases. The lists and the model derived from it are under the same license.",
     },
     links: ["https://github.com/rspeer/wordfreq", "https://creativecommons.org/licenses/by-sa/4.0/"],
     text: words,

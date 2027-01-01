@@ -1,3 +1,5 @@
+import { isLikelyArabic } from "./odds.ts";
+import { consonants } from "./sound.ts";
 import type { HypWord, Lang, Word } from "./types.ts";
 
 /** The words of a text. No-break spaces hold a word together, as in the reference after a verse. */
@@ -43,20 +45,25 @@ const RATTLED_OFF = 0.055;
 
 /**
  * Writes them out again. "SAW" is timed as short as it is written, so the rest of the formula would look like speech
- * that the Indonesian model missed, and be heard a second time in Arabic.
+ * that the Indonesian model missed, and be heard a second time in Arabic. When another Arabic phrase begins right after
+ * the formula, it stops before that.
  */
-export function spelledOut(words: HypWord[]): HypWord[] {
+export function spelledOut(words: HypWord[], arabic: HypWord[] = []): HypWord[] {
   return words.flatMap((w, i) => {
     const formula = FORMULAS[plain(w.text)];
     if (!formula) return [w];
-    const length = Math.max(w.end - w.start, Math.min(RATTLED_OFF * formula.length, (words[i + 1]?.start ?? Infinity) - w.start));
+    const other = arabic.find((a) => a.start >= w.end && isLikelyArabic(a) && !consonants(formula).includes(consonants(a.text)));
+    const length = Math.max(
+      w.end - w.start,
+      Math.min(RATTLED_OFF * formula.length, Math.min(words[i + 1]?.start ?? Infinity, other?.start ?? Infinity) - w.start),
+    );
     let start = w.start;
     return withPunctuationOf(formula, w.text)
       .split(" ")
-      .map((text) => {
+      .map((text, n) => {
         const from = start;
         start += (length * (text.length + 1)) / (formula.length + 1);
-        return { ...w, text, start: from, end: start };
+        return { ...w, text, start: from, end: start, formula: n };
       });
   });
 }

@@ -1,50 +1,56 @@
-import type { Lexicon, Origin } from "./lexicon.ts";
+import { canBeArabic, type Lexicon, type Origin } from "./lexicon.ts";
+import { arabicOdds, certainty } from "./odds.ts";
 import { ALIKE, consonants, type Echo, echoPairs } from "./sound.ts";
 import { isArabic, plain, spokenEnd } from "./text.ts";
 import { type Hypotheses, type HypWord, LANGS, type Lang, type Span } from "./types.ts";
 
 // Three models hear the same audio, each in its own language only. This picks, moment by moment, which one to believe.
 //
-// Every word a model wrote is evidence for or against its language being spoken there. A real Indonesian word, written
-// with certainty, hardly ever comes out of Arabic speech; recitation spelled in Latin letters ("man kharaja fi thalabil
-// ilmin") hardly ever comes out of Indonesian speech, however sure the model is. The Arabic model turns anything into
-// Arabic words, but is only certain of them when it hears Arabic. The likeliest path through time, with a price on
-// every change of language, is the language track; the transcript takes each stretch from its model (pick.ts).
+// Every word a model wrote is evidence for or against its language being spoken there. An everyday Indonesian word hardly
+// ever comes out of Arabic speech, even if the model was not certain of it; recitation spelled in Latin letters ("man
+// kharaja fi thalabil ilmin") hardly ever comes out of Indonesian speech, however sure the model is. The Arabic model
+// turns anything into Arabic words, so those count by their odds of being real (odds.ts). The likeliest path through
+// time, with a price on every change of language, is the language track; the transcript takes each stretch from its
+// model (pick.ts).
 
 /**
- * Evidence is in natural log units per second of speech. The values were tuned on half an hour of kajian by two speakers
- * and of mixed recordings, and hold up when any of them is changed by a third.
+ * Evidence is in natural log units, for a whole word: how much likelier it makes its language than another one. The
+ * values were tuned on 96 minutes of kajian by two speakers that were written down by hand, and on recordings that mix
+ * the three languages or have Javanese in them.
  */
 export interface FuseOptions {
-  /** A real word of the language written with full certainty, and the log-probability at which it says nothing. */
+  /** An everyday Indonesian word that the model is certain of, one that it isn't, and how fast the one turns into the other. */
   native: number;
-  sure: number;
-  /** The least that a real word says that is too long to come out by accident. */
+  doubtful: number;
+  fade: number;
+  /** What each letter of it from the sixth to the tenth adds: long words don't come out of other speech by accident. */
   long: number;
+  /** An English word that the model is certain of; others say less. */
+  english: number;
   /** Religious words that Indonesian has borrowed from Arabic. */
   loan: number;
-  /** Words that are not of the model's language, and capitalised unknown ones, which are usually names. */
+  /** Against Indonesian: a word of its model that is none. Nearly always that is Arabic, spelled by ear. */
   foreign: number;
+  /** Against a language: a word of its model that may be a name, or that the model didn't catch. */
   name: number;
-  /** The same as `native` and `sure` for Arabic, and how strongly doubtful words speak against it. */
-  arabic: number;
-  arabicSure: number;
-  arabicDoubt: number;
+  /** The least and the most that one Arabic word says, whatever its odds. */
+  arabicLeast: number;
+  arabicMost: number;
   /**
-   * For Arabic, where both models heard the same sounds, but wrote no Indonesian words; and the log-probability from
-   * which on the Arabic ones count as not sure at all.
+   * For Arabic, every word that both models heard, but that is no Indonesian one; the log-probability from which on the
+   * Arabic one counts as not sure at all; and how much of what speaks against that one still counts.
    */
   agree: number;
   agreeSure: number;
+  agreeDoubt: number;
   /**
-   * Against Arabic, where real Indonesian words sound like Arabic ones that are not sure; and the log-probability from
-   * which on the Indonesian ones are too unsure themselves to say so.
+   * Against a model that wrote nothing while another one wrote something (per second), besides what that says: where the
+   * other one made sense, and where it didn't.
    */
-  respelled: number;
-  respelledSure: number;
-  /** Against a model that wrote nothing while another one understood speech, or at least wrote something. */
   missing: number;
   silent: number;
+  /** Arabic words with worse odds than this are no better than nothing. */
+  junk: number;
   /** Price of changing language, and how much of it is left in a pause. */
   change: number;
   pause: number;
@@ -53,22 +59,23 @@ export interface FuseOptions {
 }
 
 export const FUSE_DEFAULTS: FuseOptions = {
-  native: 5.5,
-  sure: 0.036,
-  long: 1,
-  loan: 0.3,
-  foreign: 1.4,
-  name: 0.7,
-  arabic: 0.75,
-  arabicSure: 0.036,
-  arabicDoubt: 0.5,
-  agree: 2,
-  agreeSure: 0.6,
-  respelled: 2,
-  respelledSure: 0.2,
-  missing: 4.8,
-  silent: 0.5,
-  change: 0.6,
+  native: 2.5,
+  doubtful: 1.2,
+  fade: 0.15,
+  long: 0.2,
+  english: 1.6,
+  loan: 0.85,
+  foreign: 3.5,
+  name: 0.3,
+  arabicLeast: -3.5,
+  arabicMost: 1,
+  agree: 1.6,
+  agreeSure: 2,
+  agreeDoubt: 0.5,
+  missing: 3,
+  silent: 0.3,
+  junk: -3,
+  change: 2.3,
   pause: 0.4,
   cut: 0.8,
 };
@@ -80,13 +87,26 @@ const SLACK = 2;
 const BREATH = 0.6;
 const RECITING = 1.5;
 
-function evidence({ text, conf }: HypWord, lang: Lang, origin: Origin | null, o: FuseOptions): number {
+/** Where words come from. Unknown ones are "foreign" only if they may be Arabic; the others say no more than a name. */
+const origins = (words: HypWord[], lang: Exclude<Lang, "ar">, lexicon: Lexicon): Origin[] =>
+  lexicon
+    .origins(words, lang)
+    .map((origin, i) => (origin === "foreign" && !(lang === "id" && canBeArabic(words[i].text)) ? "name" : origin));
+
+function evidence(w: HypWord, lang: Lang, origin: Origin | null, o: FuseOptions): number {
+  const { text, conf } = w;
   switch (origin) {
     case null:
       if (!isArabic(text)) return /\p{L}/u.test(text) ? -o.foreign : 0;
-      return Math.max(-o.arabicDoubt, o.arabic * (1 + conf / o.arabicSure));
+      return Math.max(o.arabicLeast, Math.min(o.arabicMost, arabicOdds(w)));
     case "native":
-      return Math.max(plain(text).length > 5 && conf > -0.5 ? o.long : 0, o.native * (1 + conf / o.sure));
+      // The English model keeps quiet about other languages, or makes up English sentences that it isn't certain of.
+      if (lang === "en") return o.english * certainty(conf);
+      return (
+        o.doubtful +
+        (o.native - o.doubtful) * Math.exp(Math.min(0, conf) / o.fade) +
+        o.long * Math.min(5, Math.max(0, plain(text).length - 5))
+      );
     case "foreign":
       return -o.foreign;
     case "name":
@@ -97,9 +117,16 @@ function evidence({ text, conf }: HypWord, lang: Lang, origin: Origin | null, o:
 }
 
 interface Track {
+  /** What the words say, spread over the time that they take (per second). */
   evidence: Float32Array;
+  /** The same as far as it speaks against models that wrote nothing: an Arabic word then counts by its odds alone. */
+  alone: Float32Array;
+  /** Whether the word there is no better than nothing. */
+  junk: Uint8Array;
   /** Index of the word in each frame; -1: a short gap; -2: nothing written. */
   word: Int32Array;
+  /** How long each word takes (s). */
+  lengths: number[];
   /** Whether leaving the track in this frame cuts a word, and whether entering it does. */
   leave: Uint8Array;
   enter: Uint8Array;
@@ -108,18 +135,27 @@ interface Track {
 function track(words: HypWord[], lang: Lang, lexicon: Lexicon, o: FuseOptions, from: number, frames: number): Track {
   const t: Track = {
     evidence: new Float32Array(frames),
+    alone: new Float32Array(frames),
+    junk: new Uint8Array(frames),
     word: new Int32Array(frames).fill(-2),
+    lengths: [],
     leave: new Uint8Array(frames),
     enter: new Uint8Array(frames),
   };
   const frame = (time: number) => Math.min(frames, Math.max(0, Math.round((time - from) / STEP)));
-  const origins = lang === "ar" ? null : lexicon.origins(words, lang);
+  const sources = lang === "ar" ? null : origins(words, lang, lexicon);
   words.forEach((w, i) => {
     const next = words[i + 1];
     const end = spokenEnd(w, next);
     const a = frame(w.start);
     const b = Math.max(a + 1, frame(end));
-    t.evidence.fill(evidence(w, lang, origins && origins[i], o), a, b);
+    const length = (b - a) * STEP;
+    t.lengths.push(length);
+    const says = evidence(w, lang, sources && sources[i], o);
+    const odds = lang === "ar" && isArabic(w.text) ? arabicOdds(w) : null;
+    t.evidence.fill(says / length, a, b);
+    t.alone.fill(Math.max(says, odds ?? says) / length, a, b);
+    if (odds !== null && odds < o.junk) t.junk.fill(1, a, b);
     t.word.fill(i, a, b);
     const inside = a + 1 + SLACK;
     t.leave.fill(1, inside, Math.max(inside, frame(Math.min(w.end, end)) - SLACK));
@@ -129,26 +165,14 @@ function track(words: HypWord[], lang: Lang, lexicon: Lexicon, o: FuseOptions, f
   return t;
 }
 
-/** What it means for a word of the Indonesian model that the Arabic one heard the same sounds. */
-interface Agreement {
-  /** How strongly that speaks for Arabic (positive) or against it (negative); null: not at all. */
-  arabic: number | null;
-  /** The word is as good in Arabic, so it is no proof of Indonesian: "hakim", الحكيم. */
-  shared: boolean;
-}
-
 /**
- * Sounds that are no Indonesian words are a quote, written down in each script: "illa zilluhu", إلا ظله. Real Indonesian
- * words that the Arabic model isn't sure of are Indonesian in Arabic letters: "definisi", دفني سي.
+ * Sounds that are no Indonesian words are a quote, written down in each script: "illa zilluhu", إلا ظله. How strongly
+ * each word of the Indonesian model speaks for Arabic by that; null: not at all.
  */
-function agreement(words: HypWord[], heard: Echo[], lexicon: Lexicon, o: FuseOptions): Agreement[] {
-  const origin = lexicon.origins(words, "id");
+function agreement(words: HypWord[], heard: Echo[], lexicon: Lexicon, o: FuseOptions): (number | null)[] {
+  const origin = origins(words, "id", lexicon);
   const sure = heard.map(({ conf }) => Math.max(0, 1 + conf / o.agreeSure));
-  const result: Agreement[] = words.map((_, i) =>
-    origin[i] === "native" && heard[i].same >= ALIKE
-      ? { arabic: -o.respelled * (1 - sure[i]) * Math.max(0, 1 + words[i].conf / o.respelledSure), shared: heard[i].conf > -o.arabicSure }
-      : { arabic: null, shared: false },
-  );
+  const result: (number | null)[] = words.map(() => null);
   // A quote goes on through words that Indonesian has borrowed, and through ones without a consonant ("wa").
   const quoted = (i: number) =>
     heard[i].same >= (origin[i] === "foreign" ? ALIKE : 0.8) || /^[aeiouwy']+$/.test(plain(words[i].text));
@@ -160,7 +184,7 @@ function agreement(words: HypWord[], heard: Echo[], lexicon: Lexicon, o: FuseOpt
       if (origin[to] === "foreign" && consonants(words[to].text)) foreign = true;
       to++;
     }
-    for (let i = from; foreign && i < to; i++) result[i].arabic = origin[i] === "foreign" ? o.agree * sure[i] : 0;
+    for (let i = from; foreign && i < to; i++) result[i] = origin[i] === "foreign" ? o.agree * sure[i] : 0;
     from = Math.max(to, from + 1);
   }
   return result;
@@ -188,9 +212,9 @@ export function languageTrack(
   const bothWrote = (lang: Lang, word: number) =>
     same(heard[lang]?.[word]) && same(heard[lang === "id" ? "ar" : "id"]?.[heard[lang]?.[word].as ?? -1]);
 
-  // cost[s][t], per second: what speaks against the language; and having written nothing, as far as another model
-  // understood the speech there, unless it wrote the same sounds a moment earlier or later. Even doubtful words are
-  // better than none.
+  // cost[s][t], per second: what speaks against the language; and having written nothing where another model wrote
+  // something, unless it wrote the same sounds a moment earlier or later. Even doubtful words are better than none, but
+  // not those that are no better than nothing themselves.
   const cost = tracks.map((own, s) => {
     const c = new Float32Array(frames);
     for (let t = 0; t < frames; t++) {
@@ -198,13 +222,17 @@ export function languageTrack(
         c[t] = -own.evidence[t];
         continue;
       }
-      let best = -Infinity;
+      let [best, alone, silence] = [-Infinity, 0, true];
       tracks.forEach((other, r) => {
         const word = other.word[t];
         if (word < 0 || (langs[s] !== "en" && bothWrote(langs[r], word))) return;
+        silence = false;
+        if (other.junk[t]) return;
         best = Math.max(best, other.evidence[t]);
+        alone = Math.max(alone, other.alone[t]);
       });
-      if (best > -Infinity) c[t] = Math.max(o.missing * Math.min(1, (best + 1) / 2), o.silent - best);
+      if (silence) continue;
+      c[t] = (alone > 0 ? o.missing : o.silent) + alone + (best > -Infinity ? Math.max(0, -best) : 0);
     }
     return c;
   });
@@ -212,9 +240,10 @@ export function languageTrack(
   if (heard.id) {
     const agreed = agreement(h.id as HypWord[], heard.id, lexicon, o);
     for (let t = 0; t < frames; t++) {
-      const { arabic = null, shared = false } = agreed[tracks[id].word[t]] ?? {};
-      if (arabic !== null) cost[ar][t] = (arabic < 0 ? cost[ar][t] : Math.min(0, cost[ar][t])) - arabic;
-      if (shared) cost[id][t] = Math.max(cost[id][t], -o.loan);
+      const word = tracks[id].word[t];
+      const arabic = agreed[word] ?? null;
+      if (arabic === null) continue;
+      cost[ar][t] = Math.min(cost[ar][t], o.agreeDoubt * cost[ar][t]) - arabic / tracks[id].lengths[word];
     }
   }
 

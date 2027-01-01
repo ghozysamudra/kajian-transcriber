@@ -38,6 +38,10 @@ export interface HypWord {
   start: number;
   end: number;
   conf: number;
+  /** Log-probability of an Arabic word after the words before it: how far it is what Arabic usually says. */
+  lm?: number;
+  /** Its place, from 0, in a formula that the model shortened to one word: "SAW". */
+  formula?: number;
 }
 
 /** One stretch of speech in one language. */

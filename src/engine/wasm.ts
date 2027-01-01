@@ -7,6 +7,8 @@ export interface RawWord {
   start: number;
   end: number;
   conf: number;
+  /** Log-probability of its letters after the words before it, if the recognizer knows what Arabic usually says. */
+  lm?: number;
   /** Written without a space before it. */
   join?: boolean;
 }
@@ -25,6 +27,8 @@ interface Exports {
   kt_vad_reset(v: Ptr): void;
   kt_decode(m: Ptr, lang: Ptr, pcm: Ptr, n: number, beam: number): Ptr;
   kt_string_free(p: Ptr): void;
+  /** Missing in the engine of 1.3, which a browser may still have kept when this code is new. */
+  kt_phrases?(m: Ptr, p: Ptr, n: number): number;
   tinyasr_load(a: Ptr, an: number, v: Ptr, vn: number, err: Ptr, en: number): Ptr;
   tinyasr_free(m: Ptr): void;
   tinyasr_file_new(m: Ptr, lang: Ptr, beam: number, err: Ptr, en: number): Ptr;
@@ -124,10 +128,15 @@ export class Engine {
     return r;
   }
 
-  loadRecognizer(model: Uint8Array, vad: Uint8Array): Recognizer {
+  /** `phrases`: what Arabic usually says (engine/src/phrases.rs), to correct the words of the Arabic model by. */
+  loadRecognizer(model: Uint8Array, vad: Uint8Array, phrases?: Uint8Array): Recognizer {
     const m = this.bytes(model, (a, an) =>
       this.bytes(vad, (v, vn) => this.orThrow("Could not load the speech model", (e, en) => this.x.tinyasr_load(a, an, v, vn, e, en))),
     );
+    if (phrases && this.x.kt_phrases) {
+      const known = this.bytes(phrases, (p, n) => this.x.kt_phrases?.(m, p, n));
+      if (!known) throw new Error("Could not load the model of Arabic phrases");
+    }
     return {
       transcribe: (pcm, lang, options = {}) => this.transcribe(m, pcm, lang, options),
       decode: (pcm, lang, beam = 4) => {

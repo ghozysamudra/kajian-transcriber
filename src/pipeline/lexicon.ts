@@ -14,16 +14,20 @@ const ARTICLE = /^(al|an|ar|ad|adh|adz|as|ash|asy|at|ath|az)-(?=.)/;
 /** Words that join two others in phrases that Indonesian has borrowed as a whole: "sunnah wal jamaah". */
 const JOINING = /^(wa[lnrstdz]?|fi[lnrstdz]?|bi[lnrstdz]?|li[lnrstdz]?)$/;
 
-const PARTICLE = /(nya|lah|kah|pun|ku|mu)$/;
-const SUFFIX = /(kan|an|i)$/;
+const PARTICLES = [/nya$/, /lah$/, /kah$/, /pun$/, /ku$/, /mu$/];
+/** One by one, for the shorter one may be the right one: "kesyirikan" is "syirik" with "-an". */
+const SUFFIXES = [/kan$/, /an$/, /i$/];
 // Prefixes with what the first letter of the base may have been before the nasal took its place.
 const PREFIXES: [RegExp, string[]][] = [
   [/^(meng|peng)/, ["", "k"]],
-  [/^(meny|peny)/, ["s"]],
+  [/^(meny|peny|ny)/, ["s"]],
   [/^(mem|pem)/, ["", "p"]],
   [/^(men|pen)/, ["", "t"]],
-  [/^(memper|diper|ber|ter|per|di|ke|se|me|pe|be|te|kau|ku)/, [""]],
+  [/^ng/, ["", "k"]],
+  [/^(nge|memper|diper|ber|ter|per|di|ke|se|me|pe|be|te|kau|ku)/, [""]],
 ];
+/** Everyday speech: "disebarin" for "disebarkan", "ngajarin". After other beginnings, -in is an Arabic ending: "ilmin". */
+const SPOKEN = /^(di|ng|ny).+in$/;
 /** An Arabic case ending that Indonesian doesn't give to borrowed words by itself: "mukminan". */
 const CASE = /an$/;
 
@@ -32,6 +36,12 @@ const clean = (text: string) =>
     .toLowerCase()
     .replace(/[‘’`ʼʻ]/g, "'")
     .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+
+/**
+ * Whether a word that the Indonesian model wrote, but that is none, can be Arabic. It spells Arabic without these letters;
+ * they are in what it makes of Javanese ("kanggo", "deweke") and of English.
+ */
+export const canBeArabic = (text: string) => !/[cepv]|ng(?![gkh])/.test(clean(text));
 
 export class Lexicon {
   private readonly id: Set<string>;
@@ -46,10 +56,11 @@ export class Lexicon {
   private indonesian(w: string, depth = 0): boolean {
     if (this.id.has(w) || KAJIAN_WORDS.has(w)) return true;
     if (w.length < 5 || depth > 3) return false;
-    for (const end of depth === 0 ? [PARTICLE, SUFFIX] : [SUFFIX]) {
+    for (const end of depth === 0 ? [...PARTICLES, ...SUFFIXES] : SUFFIXES) {
       const base = w.replace(end, "");
       if (base !== w && base.length > 2 && this.indonesian(base, depth + 1)) return true;
     }
+    if (depth === 0 && SPOKEN.test(w) && this.indonesian(w.slice(0, -2), 1)) return true;
     for (const [prefix, restored] of PREFIXES) {
       const base = w.replace(prefix, "");
       if (base !== w && restored.some((r) => (r + base).length > 2 && this.indonesian(r + base, depth + 1))) return true;
@@ -81,6 +92,8 @@ export class Lexicon {
     }
     // "Ya" is Indonesian for "yes" and Arabic for "O": "ya ayyuhalladzina".
     if (KAJIAN_WORDS.has(w) || w === "ya" || (lang === "en" && KAJIAN_WORDS_IN_ENGLISH.has(w))) return "neutral";
+    // Abbreviations are written in capitals: "WA" is WhatsApp, and not the Arabic "and".
+    if (/^\p{Lu}{2,}$/u.test(text.replace(/[^\p{L}\p{N}]/gu, ""))) return "native";
     if (lang === "id" && !this.id.has(w) && CASE.test(w) && KAJIAN_WORDS.has(w.replace(CASE, ""))) return "foreign";
     if (ARABIC_FUNCTION_WORDS.has(w)) return lang === "en" && this.en.has(w) ? "native" : "foreign";
     if (lang === "id" ? this.indonesian(w) : this.en.has(w)) return "native";

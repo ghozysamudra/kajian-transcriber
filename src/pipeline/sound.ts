@@ -66,6 +66,14 @@ function sounds(words: HypWord[]): { items: Sound[]; counts: Int32Array } {
   return { items, counts };
 }
 
+/** Whether a word sounds like the end of another one: كان like "mengatakan". */
+export function soundsLikeEndOf(word: string, other: string): boolean {
+  const [a, b] = [consonants(word), consonants(other)];
+  let same = 0;
+  for (let i = 1; i <= Math.min(a.length, b.length); i++) same += SIM[(a.charCodeAt(a.length - i) << 7) | b.charCodeAt(b.length - i)];
+  return a.length > 0 && same >= ALIKE * a.length;
+}
+
 /** Price of a sound that only one of the two has, and of one second between two that belong together. */
 const ALONE = 0.7;
 const APART = 0.3;
