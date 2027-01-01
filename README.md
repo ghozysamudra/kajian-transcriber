@@ -4,7 +4,7 @@
 
 [![Kajian Transcriber: kajian jadi teks dan subtitle. Bahasa Indonesia, Arab, dan Inggris; tidak ada yang diunggah; koreksi, cari, dan ganti teks; atur gaya subtitle; ekspor video, SRT, VTT, ASS, dan TXT.](public/og.png)](https://srt.syameela.id/)
 
-**[Buka aplikasinya](https://srt.syameela.id/)** · Versi 1.1.2 ([riwayat versi](https://srt.syameela.id/changelog))
+**[Buka aplikasinya](https://srt.syameela.id/)** · Versi 1.2 ([riwayat versi](https://srt.syameela.id/changelog))
 
 Mengubah rekaman panjang yang mencampur bahasa Indonesia, Arab, dan Inggris menjadi transkrip dan subtitle. Semuanya
 berjalan di browser dengan WebAssembly: rekaman tidak pernah meninggalkan perangkat Anda.
@@ -156,7 +156,7 @@ tidak pernah dikirim ke mana pun.
 
 `npm test` menjalankan pengujian, `npm run typecheck` memeriksa tipe.
 
-Untuk versi baru, ubah nomornya di `package.json` (`npm version --no-git-tag-version 1.1.2`) dan jelaskan isinya di bagian
+Untuk versi baru, ubah nomornya di `package.json` (`npm version --no-git-tag-version 1.2.0`) dan jelaskan isinya di bagian
 atas [`src/app/releases.ts`](src/app/releases.ts), dalam kedua bahasa. Situs menampilkan keduanya; sebuah pengujian
 memastikan nomornya cocok.
 

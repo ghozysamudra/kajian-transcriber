@@ -11,6 +11,40 @@ export interface Release {
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.2",
+    date: "2027-01-01",
+    changes: {
+      id: [
+        "Latar di belakang gambar: warna polos atau gradasi, dengan dua belas pilihan siap pakai. Untuk rekaman video, pilih bingkai 16:9, 9:16, atau 1:1, lalu latarnya terlihat di sekelilingnya.",
+        "Tambahkan gambar dan video sebagai lapisan, misalnya logo atau foto. Seret untuk memindahkannya, tarik sudutnya untuk mengubah ukurannya, atur urutan dan opasitasnya, dan tentukan kapan masing-masing tampil.",
+        "Gradasi gelap di belakang subtitle menjaga teksnya tetap mudah dibaca di atas gambar yang terang.",
+        "Ayat dan terjemahannya bisa dipisah, misalnya ayat di tengah dan terjemahannya di bawah. Jika tetap bersama, jarak di antaranya bisa diatur.",
+        "Subtitle bisa muncul dan hilang perlahan, juga dalam video MP4 dan file ASS.",
+        "Kotak di belakang teks punya padding horizontal dan vertikal.",
+        "Ekspor video sampai 4K. Rekaman yang lebih kecil juga bisa diperbesar: subtitle dan gambar di atasnya menjadi lebih tajam, rekamannya sendiri tidak.",
+        "Ekspor dokumen Word (.docx), yang juga dibuka oleh Google Docs. Ayatnya dilengkapi nomor, terjemahan, dan rujukan seperti di subtitle.",
+        "Urungkan dan Ulangi kini berlaku untuk semua pengaturan, bukan hanya teks dan potongan, sampai 200 langkah.",
+        "Mencubit di trackpad memperbesar atau memperkecil garis waktu, di bagian mana pun.",
+        "Baris subtitle tidak lagi berubah saat kata yang sedang diucapkan ditandai, dan kata di dalam kotaknya tampil tanpa garis tepi.",
+        "Memperbaiki perbedaan antara pratinjau dan hasil ekspor: garis tepi dan bayangan huruf Arab, jarak antarkata, tebal huruf dalam file ASS, serta subtitle yang terlambat berganti dalam video MP4.",
+      ],
+      en: [
+        "A background behind the picture: a solid color or a gradient, with twelve to start from. For a video recording, choose a 16:9, 9:16 or 1:1 frame, and the background is seen around it.",
+        "Add images and videos as layers, such as a logo or a photo. Drag them to move them, drag a corner to resize them, set their order and opacity, and choose when each is seen.",
+        "A dark gradient behind the subtitles keeps them easy to read on a bright picture.",
+        "An ayah and its translation can be apart, for example the ayah in the middle and the translation at the bottom. Where they stay together, you can set the space between them.",
+        "Subtitles can fade in and out, also in MP4 videos and ASS files.",
+        "The box behind the text has a horizontal and a vertical padding.",
+        "Export videos in up to 4K. A smaller recording can be enlarged too: the subtitles and images on it get sharper, the recording itself doesn’t.",
+        "Export a Word document (.docx), which Google Docs opens too. Verses have their number, translation and reference, as in the subtitles.",
+        "Undo and Redo now cover every setting, not only text and cuts, up to 200 steps.",
+        "Pinching on a trackpad zooms the timeline in and out, anywhere on it.",
+        "The lines of a subtitle no longer change when the word being spoken is marked, and a word in its box has no outline.",
+        "Fixes differences between the preview and exported files: outline and shadow of Arabic letters, spaces between words, the weight of letters in ASS files, and subtitles that changed late in MP4 videos.",
+      ],
+    },
+  },
+  {
     version: "1.1.2",
     date: "2027-01-01",
     changes: {
