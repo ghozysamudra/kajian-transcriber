@@ -1,8 +1,9 @@
 import type { StreamTargetChunk } from "mediabunny";
 import { layOut } from "../app/layout.tsx";
+import { type Clip, partsBetween } from "../pipeline/clips.ts";
 import type { Cue } from "../pipeline/cues.ts";
 import { isArabic } from "../pipeline/text.ts";
-import type { Word } from "../pipeline/types.ts";
+import type { Stretch, Word } from "../pipeline/types.ts";
 import type { FrameShape } from "../state/library.ts";
 import { arabicFont, latinFont } from "../style/fonts.ts";
 import type { SubtitleStyle } from "../style/style.ts";
@@ -21,6 +22,9 @@ export interface VideoExportOptions {
   style: SubtitleStyle;
   picture?: Frame;
   shape: FrameShape;
+  /** The parts of the file that are kept. */
+  clips: readonly Clip[];
+  /** How long they are together (s). */
   duration: number;
   resolution: ExportResolution;
   quality: VideoExportQuality;
@@ -104,6 +108,7 @@ function encodeInWorker(params: {
   frame: Frame;
   from: number;
   to: number;
+  parts: Stretch[];
   quality: VideoExportQuality;
   maxFrameRate?: number;
   fonts: SerializedFontFace[];
@@ -111,7 +116,7 @@ function encodeInWorker(params: {
   signal: AbortSignal;
   onProgress: (progress: VideoExportProgress) => void;
 }): Promise<{ fallback: true } | { fallback: false; buffer: ArrayBuffer | null }> {
-  const { file, words, cues, placed, style, frame, from, to, quality, maxFrameRate, fonts, fileHandle, signal, onProgress } = params;
+  const { file, words, cues, placed, style, frame, from, to, parts, quality, maxFrameRate, fonts, fileHandle, signal, onProgress } = params;
   const worker = new Worker(new URL("./video.worker.ts", import.meta.url), { type: "module", name: "video-export" });
 
   const letters = (wanted: boolean) => {
@@ -169,6 +174,7 @@ function encodeInWorker(params: {
       frame,
       from,
       to,
+      parts,
       quality,
       maxFrameRate,
       fonts,
@@ -188,10 +194,11 @@ export async function exportVideo(options: VideoExportOptions): Promise<Blob | n
   if (!canExportVideo()) {
     throw new Error("Video export needs a modern browser over HTTPS (Chrome, Edge, Safari 16.4+ or Firefox 130+).");
   }
-  const { file, words, cues, style, picture, shape, duration, resolution, quality, maxFrameRate, fileHandle, writable, signal, onProgress } = options;
+  const { file, words, cues, style, picture, shape, clips, duration, resolution, quality, maxFrameRate, fileHandle, writable, signal, onProgress } = options;
   const from = Math.max(0, options.range?.from ?? 0);
   const to = Math.min(duration, options.range?.to ?? duration);
   if (to - from < 0.1) throw new Error("Choose a range of at least a tenth of a second.");
+  const parts = partsBetween(clips, from, to);
 
   const frame = outputDimensions(picture, shape, resolution);
   const activeCues = cues.filter((c) => c.end > from && c.start < to);
@@ -220,6 +227,7 @@ export async function exportVideo(options: VideoExportOptions): Promise<Blob | n
         frame,
         from,
         to,
+        parts,
         quality,
         maxFrameRate,
         fonts,
@@ -251,6 +259,7 @@ export async function exportVideo(options: VideoExportOptions): Promise<Blob | n
       frame,
       from,
       to,
+      parts,
       quality,
       maxFrameRate,
       writable: mainWritable,

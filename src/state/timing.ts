@@ -3,6 +3,7 @@ import type { Word } from "../pipeline/types.ts";
 import type { Heard } from "../timing/align.ts";
 import { type Chunk, nextChunk, timedBy, untimed } from "../timing/chunks.ts";
 import type { TimingReply, TimingRequest } from "../timing/timing.worker.ts";
+import { peaksOf } from "./cut.ts";
 import type { Project } from "./library.ts";
 import { versesPlaced } from "./murottal.ts";
 import { currentFile, dropRepeats, isLocked, session, setTimes, soundBetween } from "./session.ts";
@@ -63,7 +64,8 @@ async function run(id: string) {
   for (;;) {
     const { project, source } = session.get();
     if (project?.id !== id || isLocked(project)) return;
-    const { words, peaks } = project;
+    const { words } = project;
+    const peaks = peaksOf(project);
     settled = { words, source };
     if (words.some((w) => known.has(w))) {
       setTimes(known);

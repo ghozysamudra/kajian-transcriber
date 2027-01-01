@@ -3,6 +3,8 @@ import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, use
 import { currentTime, seek, togglePlay } from "../state/playback.ts";
 import { closeProject, redo, stopTranscription, undo, useSession } from "../state/session.ts";
 import { usePlacementToast } from "./AyahList.tsx";
+import { removeCurrent, splitNow } from "./cutting.ts";
+import { CutTools } from "./CutTools.tsx";
 import { Header } from "./Header.tsx";
 import { useT } from "./i18n.ts";
 import { LinesPanel } from "./LinesPanel.tsx";
@@ -15,6 +17,7 @@ import { Status } from "./Status.tsx";
 import { TextPanel, type TextView } from "./TextPanel.tsx";
 import { Timeline } from "./Timeline.tsx";
 import { TranslateDialog } from "./TranslateDialog.tsx";
+import { ZOOM_STEP, zoomBy } from "./zoom.ts";
 
 type Panel = "lines" | "look";
 
@@ -24,6 +27,8 @@ export function Workspace() {
   const [panel, setPanel] = useState<Panel>("lines");
   /** On small screens, one of the four is open below the player. */
   const [open, setOpen] = useState<TextView | Panel>("transcript");
+  /** On small screens, the tools for cutting are out of the way until they're needed. */
+  const [cutting, setCutting] = useState(false);
   const [translateOpen, setTranslateOpen] = useState(false);
   const [panes, setPanes] = useState<PaneSizes>(loadPaneSizes);
   const panesRef = useRef(panes);
@@ -126,6 +131,7 @@ export function Workspace() {
           <section aria-label={m.previewRegion} className="preview flex min-h-0 min-w-0 flex-col justify-center gap-4 p-5">
             <Stage />
             <Transport />
+            <CutTools />
             <Timeline />
           </section>
           <SplitHandle
@@ -160,8 +166,9 @@ export function Workspace() {
             style={compact.height !== null ? ({ "--compact-stage-h": `${compact.height}px` } as CSSProperties) : undefined}
           >
             <Stage />
-            <Transport />
-            <Timeline compact />
+            <Transport tools={{ open: cutting, toggle: () => setCutting(!cutting) }} />
+            {cutting && <CutTools />}
+            <Timeline closeup={cutting} />
           </section>
           <SplitHandle
             orientation="horizontal"
@@ -251,7 +258,7 @@ function useKeys() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as Element;
-      if (e.defaultPrevented || target.closest("input, textarea, select, [role=slider], [role=separator], [role=menu], [role=listbox], [role=dialog]")) return;
+      if (e.defaultPrevented || target.closest("input, textarea, select, [role=slider]:not([data-position]), [role=separator], [role=menu], [role=listbox], [role=dialog]")) return;
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
         const key = e.key.toLowerCase();
         if (key !== "z" && key !== "y") return;
@@ -260,7 +267,13 @@ function useKeys() {
         else undo();
         return;
       }
-      if (e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      // On many keyboards, + is typed with Shift.
+      if (e.key === "+" || e.key === "=" || e.key === "-") return zoomBy(e.key === "-" ? 1 / ZOOM_STEP : ZOOM_STEP);
+      if (e.shiftKey) return;
+      if (e.key === "s" && !e.repeat) return splitNow();
+      // With words selected, it would seem to delete these.
+      if ((e.key === "Delete" || e.key === "Backspace") && !e.repeat && document.getSelection()?.isCollapsed !== false) return removeCurrent();
       if (e.key === " " && !target.closest("button, a, [role=tab], [role=switch], [role=combobox]")) {
         e.preventDefault();
         togglePlay();

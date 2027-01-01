@@ -2,9 +2,10 @@ import { Button, Input, Select } from "@cloudflare/kumo";
 import { CrosshairSimpleIcon, MinusIcon, PlayIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { parseClock } from "../export/draw.ts";
-import { clock } from "../export/plain.ts";
+import { exact } from "../export/plain.ts";
 import { limitsOf, retimed, type Row, versed, withTimes } from "../quran/rows.ts";
 import { SURAH_LENGTHS } from "../quran/surahs.ts";
+import { lengthOf } from "../state/cut.ts";
 import { textsOf } from "../state/murottal.ts";
 import { currentTime, seek } from "../state/playback.ts";
 import { replaceOriginal, session, useSession } from "../state/session.ts";
@@ -14,9 +15,6 @@ import { SurahPicker } from "./SurahPicker.tsx";
 import { follow } from "./Words.tsx";
 
 const STEP = 0.1;
-const tenths = (seconds: number) => Math.round(seconds * 10) / 10;
-/** 63.42 → "1:03.4" */
-const exact = (seconds: number) => `${clock(tenths(seconds) + 0.001)}.${Math.round(tenths(seconds) * 10) % 10}`;
 
 interface Props {
   row: Row;
@@ -28,7 +26,7 @@ interface Props {
 /** Which verse it is, and when it is recited. Its text is that of the Qur'an, so there is nothing to type. */
 export function AyahEditor({ row, name, onDone, onDelete }: Props) {
   const words = useSession((s) => s.project?.words ?? []);
-  const duration = useSession((s) => s.project?.duration ?? 0);
+  const duration = useSession((s) => (s.project ? lengthOf(s.project) : 0));
   const playable = useSession((s) => s.source !== null);
   const [first, last] = [words[row.from], words[row.to - 1]];
   const [was] = useState({ start: exact(first?.start ?? 0), end: exact(last?.end ?? 0) });

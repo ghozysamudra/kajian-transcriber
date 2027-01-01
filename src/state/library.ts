@@ -1,6 +1,8 @@
+import type { Clip } from "../pipeline/clips.ts";
 import { CUE_DEFAULTS, type CueOptions } from "../pipeline/cues.ts";
 import type { Lang, Word } from "../pipeline/types.ts";
 import { PRESETS, STYLE_DEFAULTS, type SubtitleStyle, upToDate } from "../style/style.ts";
+import { heardOf, lengthOf } from "./cut.ts";
 import type { FileLink } from "./link.ts";
 
 // Transcripts are kept in the browser's database, so nothing is lost when the page is closed. The recording itself is
@@ -32,6 +34,14 @@ export interface Murottal {
   since?: { words: number; heard: number };
 }
 
+/** Words in the parts of a recording that were cut away, with the times of the file. */
+export interface CutAway {
+  words: Word[];
+  /** Those of a recitation, before the verses took their place. */
+  heard?: Word[];
+  translations?: Partial<Record<Lang, Word[]>>;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -39,14 +49,17 @@ export interface Project {
   size: number;
   /** Where the file is, in browsers that can keep that. */
   link?: FileLink;
-  /** Seconds. */
+  /** How long the file is (s). */
   duration: number;
+  /** The parts of the file that are kept; none: all of it. Words have the times of what comes out, see cut.ts. */
+  clips?: Clip[];
+  cutAway?: CutAway;
   /** Size of the picture; none: only sound, shown in a frame of this shape. */
   picture?: { width: number; height: number };
   shape: FrameShape;
   created: number;
   langs: Lang[];
-  /** Seconds of the recording that are transcribed. */
+  /** Seconds of the file that are transcribed. */
   heard: number;
   words: Word[];
   /** Set in a recitation. */
@@ -57,12 +70,13 @@ export interface Project {
   activeTrack?: TrackId;
   /** Quotations from the Qur'an that were found and are to be left as they were heard: when they start and end. */
   leftAsHeard?: [start: number, end: number][];
-  /** Loudness, twenty values a second. */
+  /** Loudness of the file, twenty values a second. */
   peaks: Uint8Array<ArrayBuffer>;
   cues: CueOptions;
   style: SubtitleStyle;
 }
 
+/** How long a recording is and how much of that is transcribed, both without what was cut away. */
 export type Summary = Pick<Project, "id" | "name" | "duration" | "created" | "heard"> & { words: number; mode?: Mode };
 
 const open = (() => {
@@ -96,8 +110,8 @@ async function transact<T>(mode: IDBTransactionMode, use: (projects: IDBObjectSt
 }
 
 export async function saveProject(project: Project): Promise<void> {
-  const { id, name, duration, created, heard, words, murottal } = project;
-  const summary: Summary = { id, name, duration, created, heard, words: words.length, mode: murottal ? "murottal" : "kajian" };
+  const { id, name, created, words, murottal } = project;
+  const summary: Summary = { id, name, duration: lengthOf(project), created, heard: heardOf(project), words: words.length, mode: murottal ? "murottal" : "kajian" };
   await transact("readwrite", (projects, summaries) => {
     projects.put(project);
     summaries.put(summary);

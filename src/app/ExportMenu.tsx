@@ -5,6 +5,7 @@ import { toAss } from "../export/ass.ts";
 import { SHAPE_SIZES } from "../export/draw.ts";
 import { clock, toSrt, toText, toVtt } from "../export/plain.ts";
 import { activeTrackOf, activeWordsOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
+import { heardOf } from "../state/cut.ts";
 import { subtitlesReady } from "../state/quran.ts";
 import { session, useSession } from "../state/session.ts";
 import { versesTimed } from "../state/timing.ts";
@@ -50,7 +51,7 @@ async function save(kind: Kind) {
   toasts.add({
     title: m.savedFile(link.download),
     description: [
-      progress && m.partialExportNote(clock(project.heard)),
+      progress && !progress.again && m.partialExportNote(clock(heardOf(project))),
       kind === "ass" && m.assFontsNote(style.font, style.arabicFont),
     ]
       .filter(Boolean)

@@ -1,6 +1,6 @@
 import { Button } from "@cloudflare/kumo";
 import { ArrowLeftIcon, ArrowUUpLeftIcon, ArrowUUpRightIcon, TranslateIcon } from "@phosphor-icons/react";
-import { isLocked, redo, rename, undo, useSession } from "../state/session.ts";
+import { canGoTo, redo, rename, undo, useSession } from "../state/session.ts";
 import { ExportMenu } from "./ExportMenu.tsx";
 import { useT } from "./i18n.ts";
 import { InstallButton } from "./InstallButton.tsx";
@@ -10,8 +10,8 @@ export function Header({ onLeave, onOpenTranslate }: { onLeave: () => void; onOp
   const name = useSession((s) => s.project?.name ?? "");
   const empty = useSession((s) => !s.project?.words.length);
   const translating = useSession((s) => s.translation !== null);
-  const canUndo = useSession((s) => s.past.length > 0 && !isLocked(s.project));
-  const canRedo = useSession((s) => s.future.length > 0 && !isLocked(s.project));
+  const canUndo = useSession((s) => canGoTo(s.past.at(-1), s));
+  const canRedo = useSession((s) => canGoTo(s.future[0], s));
   // Verses have translations of their own, which nobody has to make.
   const recited = useSession((s) => s.project?.murottal !== undefined);
   const m = useT();

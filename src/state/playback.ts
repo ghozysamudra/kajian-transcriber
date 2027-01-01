@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
+import { type Clip, fromFile, secondsOf, toFile } from "../pipeline/clips.ts";
 import { createStore, useStore } from "./store.ts";
 
 // Where the player is. It changes with every frame while playing, so components pick what they need from it with
-// useTime and only render when that changes.
+// useTime and only render when that changes. Its time is that of what comes out: parts that were cut away are skipped.
 
 export const playback = createStore({
   playing: false,
@@ -18,6 +19,8 @@ let media: HTMLMediaElement | null = null;
 /** The sound that is added to a silent video. */
 let sound: HTMLMediaElement | null = null;
 let now = 0;
+/** The parts of the file that are played; none: all of it. */
+let clips: readonly Clip[] | undefined;
 /** Where playing started. */
 let since = 0;
 let frame = 0;
@@ -25,8 +28,39 @@ let frame = 0;
 let resume = false;
 const ticks = new Set<() => void>();
 
+const inFile = (time: number) => (clips ? toFile(clips, time) : time);
+
+/** How long it plays; undefined while that isn't known. */
+function length(): number | undefined {
+  if (clips) return secondsOf(clips);
+  return media && Number.isFinite(media.duration) ? media.duration : undefined;
+}
+
+/** Goes on with the next part where one is over, and stops after the last one. */
+function skip(element: HTMLMediaElement) {
+  if (!clips || element.paused || element.seeking) return;
+  const time = element.currentTime;
+  const next = clips.find(({ end }) => end > time + 0.01);
+  if (!next) element.pause();
+  else if (next.start > time + 0.02) element.currentTime = next.start;
+}
+
 function tick() {
-  if (media) now = media.currentTime;
+  if (media) {
+    skip(media);
+    now = clips ? fromFile(clips, media.currentTime) : media.currentTime;
+  }
+  for (const listener of ticks) listener();
+}
+
+/** Plays only these parts of the file. The player stays where it is, or goes where that was cut away. */
+export function playOnly(next: readonly Clip[] | undefined) {
+  if (next === clips) return;
+  const at = media ? media.currentTime : inFile(now);
+  clips = next;
+  now = clips ? fromFile(clips, at) : at;
+  const to = inFile(now);
+  if (media && Math.abs(media.currentTime - to) > 0.02) media.currentTime = to;
   for (const listener of ticks) listener();
 }
 
@@ -74,8 +108,8 @@ const syncLoaded = () => {
   if (!media) return;
   media.playbackRate = playback.get().rate;
   mute();
-  if (Number.isFinite(media.duration)) now = Math.min(now, media.duration);
-  media.currentTime = now;
+  now = Math.min(now, length() ?? now);
+  media.currentTime = inFile(now);
   if (resume) {
     resume = false;
     void media.play().catch(() => playback.set({ playing: false }));
@@ -143,7 +177,7 @@ export function attachSound(element: HTMLMediaElement | null) {
   sound = element;
   if (sound) {
     sound.playbackRate = playback.get().rate;
-    sound.currentTime = now;
+    sound.currentTime = inFile(now);
   }
   mute();
   void playSound();
@@ -171,9 +205,9 @@ export const currentTime = () => now;
 
 export function seek(time: number, play = false) {
   now = Math.max(0, time);
+  now = Math.min(now, length() ?? now);
   if (media) {
-    if (Number.isFinite(media.duration)) now = Math.min(now, media.duration);
-    media.currentTime = now;
+    media.currentTime = inFile(now);
     if (play) start(media);
   }
   for (const listener of ticks) listener();
@@ -181,6 +215,8 @@ export function seek(time: number, play = false) {
 
 /** Plays the video, and in the same click the sound that is added to it. */
 function start(element: HTMLMediaElement) {
+  // At the end of the file it starts again by itself, but the last part may end before.
+  if (clips && now >= secondsOf(clips) - 0.02) element.currentTime = clips[0].start;
   void element.play().catch(() => {});
   void playSound();
 }

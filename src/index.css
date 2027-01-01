@@ -103,7 +103,7 @@
 }
 .stage {
   /* As large as the picture can be with the controls below it. */
-  height: min(100cqh - 14rem, 100cqw / var(--ratio));
+  height: min(100cqh - 18rem, 100cqw / var(--ratio));
   container-type: size;
   display: grid;
   place-items: center;
@@ -194,6 +194,40 @@
   background: var(--mark-box);
   border-radius: 0.2em;
   text-shadow: none;
+}
+
+/* A small slider for tight places, without numbers. */
+@utility slim-range {
+  appearance: none;
+  height: 1.5rem;
+  background: none;
+  border-radius: 0.25rem;
+  outline-color: var(--color-kumo-focus);
+  &::-webkit-slider-runnable-track {
+    height: 0.25rem;
+    border-radius: 0.125rem;
+    background: var(--color-kumo-line);
+  }
+  &::-moz-range-track {
+    height: 0.25rem;
+    border-radius: 0.125rem;
+    background: var(--color-kumo-line);
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    margin-top: -0.3125rem;
+    border-radius: 50%;
+    background: var(--color-kumo-contrast);
+  }
+  &::-moz-range-thumb {
+    width: 0.875rem;
+    height: 0.875rem;
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-kumo-contrast);
+  }
 }
 
 /* A color field that shows nothing but the color. */

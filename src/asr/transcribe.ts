@@ -5,7 +5,7 @@ import { combine } from "../pipeline/combine.ts";
 import type { Lexicon } from "../pipeline/lexicon.ts";
 import { markParagraphs, polish } from "../pipeline/polish.ts";
 import { SPEECH_STEP } from "../pipeline/second-look.ts";
-import type { Hypotheses, HypWord, Lang, Word } from "../pipeline/types.ts";
+import type { Hypotheses, HypWord, Lang, Stretch, Word } from "../pipeline/types.ts";
 import { blockEnd, hasSpeech } from "./blocks.ts";
 import { runWarm, SpeechPool } from "./pool.ts";
 
@@ -24,6 +24,10 @@ export interface TranscribeOptions {
   beam?: number;
   /** To go on with a transcript: what there is of it, and the time it reaches to. */
   after?: { words: Word[]; heard: number };
+  /** Only these parts of the file are transcribed, in order; none: all of it. */
+  parts?: Stretch[];
+  /** Reads no more of the file than that, instead of all of it. */
+  only?: boolean;
   signal: AbortSignal;
   onProgress: (progress: Progress) => void;
   onInfo: (info: Partial<MediaInfo>) => void;
@@ -71,7 +75,7 @@ const shift = (words: RawWord[], by: number): HypWord[] =>
 /** What has to be downloaded to transcribe a file. */
 export const modelsFor = (langs: readonly Lang[], recited = false): ModelName[] => [...langs, "vad", ...(recited ? (["aligner"] as const) : [])];
 
-/** Transcribes a file to its end. Resolves with its sound once every word is there. */
+/** Transcribes a file to its end. Resolves with its sound, as far as it was read, once every word is there. */
 export async function transcribe(file: Blob, options: TranscribeOptions): Promise<Recording> {
   const { langs, recited, signal, onProgress } = options;
   const wanted = modelsFor(langs, recited);
@@ -98,12 +102,15 @@ export async function transcribe(file: Blob, options: TranscribeOptions): Promis
 async function run(
   file: Blob,
   pool: SpeechPool,
-  { langs, beam = 4, after, signal, onProgress, onInfo, onSound, onDecoded, onWords }: TranscribeOptions,
+  { langs, beam = 4, after, parts = [{ start: 0, end: Infinity }], only, signal, onProgress, onInfo, onSound, onDecoded, onWords }: TranscribeOptions,
 ): Promise<Recording> {
   const [words, sharedAssets] = await Promise.all([loadLexicon(langs), pool.assets]);
   signal.throwIfAborted();
   let recording = new Recording();
   let duration = 0;
+  /** Where the sound that is read starts in the file, and where it ends. */
+  const [origin, limit] = only ? [parts[0].start, parts[parts.length - 1].end] : [0, Infinity];
+  const soundOf = ({ start, end }: Stretch) => recording.slice(start - origin, end - origin);
   const speech: number[] = [];
 
   // Finished blocks are handed on in order, whichever is done first.
@@ -123,6 +130,8 @@ async function run(
 
   // The models run side by side, some faster than others, so the slowest one tells how far it is.
   const before = after?.heard ?? 0;
+  /** How much there is to hear in the file, or up to a time in it. */
+  const wantedUntil = (time: number) => parts.reduce((sum, { start, end }) => sum + Math.max(0, Math.min(end, time) - start), 0);
   /** Seconds of sound that each model has heard, block by block. */
   const heardBy = new Map(langs.map((lang) => [lang, new Map<number, number>()]));
   let started = 0;
@@ -132,16 +141,17 @@ async function run(
     started ||= now;
     if (!force && now - lastReported < 120) return;
     lastReported = now;
-    const total = Math.max(duration, recording.seconds, 0.1);
+    const total = Math.max(wantedUntil(Math.max(duration, origin + recording.seconds)), 0.1);
+    const done = wantedUntil(before);
     const work = Math.min(...[...heardBy.values()].map((blocks) => [...blocks.values()].reduce((a, b) => a + b, 0)));
     const spent = (now - started) / 1000;
     // The first seconds say little about how long the rest will take.
-    const left = spent > 6 && work > 0.01 * total ? (spent / work) * Math.max(0, total - before - work) : undefined;
-    onProgress({ phase: "listen", done: Math.min(1, (before + work) / total), heard: ends[next - 1] ?? before, left });
+    const left = spent > 6 && work > 0.01 * total ? (spent / work) * Math.max(0, total - done - work) : undefined;
+    onProgress({ phase: "listen", done: Math.min(1, (done + work) / total), heard: ends[next - 1] ?? before, left });
   };
 
   const transcribeBlock = async (index: number, from: number, to: number) => {
-    const [start, end] = [from * SPEECH_STEP, to * SPEECH_STEP];
+    const [start, end] = [origin + from * SPEECH_STEP, origin + to * SPEECH_STEP];
     const hypotheses: Hypotheses = {};
     await Promise.all(
       langs.map(async (lang) => {
@@ -149,29 +159,41 @@ async function run(
           heardBy.get(lang)?.set(index, seconds);
           report();
         };
-        const [heard] = await pool.run({ lang, order: index, beam, pieces: () => [recording.slice(start, end)], onProgress: onSeconds });
+        const [heard] = await pool.run({ lang, order: index, beam, pieces: () => [soundOf({ start, end })], onProgress: onSeconds });
         hypotheses[lang] = shift(heard, start);
         onSeconds(end - start);
       }),
     );
     return combine(hypotheses, { start, end, speech: Float32Array.from(speech.slice(from, to)) }, words, async (lang, stretches) => {
       // before any new block: this one is almost there (keep full beam=4 on short doubtful phrases)
-      const heard = await pool.run({ lang, order: -1, phrase: true, beam: 4, pieces: () => stretches.map((s) => recording.slice(s.start, s.end)) });
+      const heard = await pool.run({ lang, order: -1, phrase: true, beam: 4, pieces: () => stretches.map(soundOf) });
       return heard.map((again, i) => shift(again, stretches[i].start));
     });
   };
 
   const blocks: Promise<void>[] = [];
   let failed: unknown;
-  let from = Math.round((after?.heard ?? 0) / SPEECH_STEP);
+  const frameAt = (time: number) => Math.round((time - origin) / SPEECH_STEP);
+  let from = frameAt(Math.max(origin, before));
+  const ahead = parts.map(({ start, end }) => ({ start: frameAt(start), end: frameAt(end) }));
   const plan = (final: boolean) => {
     for (;;) {
+      const part = ahead[0];
+      if (!part) return;
+      from = Math.max(from, part.start);
+      const known = Math.min(speech.length, part.end);
+      const isOver = final || speech.length >= part.end;
+      if (from >= known) {
+        if (!isOver) return;
+        ahead.shift();
+        continue;
+      }
       // Smaller first block gets initial text on screen faster; ~35-45 s blocks balance multi-core pools better.
       const firstBlock = blocks.length === 0 && before === 0;
-      const to = blockEnd(speech, from, speech.length, final, firstBlock ? 18 : 30, firstBlock ? 30 : 48);
+      const to = blockEnd(speech, from, known, isOver, firstBlock ? 18 : 30, firstBlock ? 30 : 48);
       if (to === null || to <= from) return;
       const [index, start] = [blocks.length, from];
-      ends[index] = to * SPEECH_STEP;
+      ends[index] = origin + to * SPEECH_STEP;
       const silent = !hasSpeech(speech, start, to);
       if (silent) for (const heard of heardBy.values()) heard.set(index, (to - start) * SPEECH_STEP);
       blocks.push(
@@ -196,7 +218,7 @@ async function run(
       signal,
       onInfo: (info) => {
         duration = info.duration;
-        if (Number.isFinite(duration) && recording.length === 0) recording = new Recording(duration);
+        if (Number.isFinite(duration) && recording.length === 0) recording = new Recording(Math.min(duration, limit) - origin);
         onInfo(info);
       },
       onAudio: (pcm, probabilities) => {
@@ -206,10 +228,12 @@ async function run(
         plan(false);
       },
     },
-    { wasm: sharedAssets.wasm, vadModel: sharedAssets.vad },
+    { from: origin, to: limit, wasm: sharedAssets.wasm, vadModel: sharedAssets.vad },
   );
-  duration = recording.seconds;
-  onInfo({ duration });
+  if (!only) {
+    duration = recording.seconds;
+    onInfo({ duration });
+  }
   onDecoded?.(recording);
   plan(true);
   pool.markDraining();

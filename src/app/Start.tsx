@@ -1,12 +1,11 @@
-import { Button, Checkbox, cn, LayerCard, Loader, Tabs } from "@cloudflare/kumo";
+import { Button, cn, LayerCard, Loader, Tabs } from "@cloudflare/kumo";
 import { FileAudioIcon, FileVideoIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { type DragEvent, useEffect, useState } from "react";
 import { clock } from "../export/plain.ts";
-import { modelsFor } from "../asr/transcribe.ts";
-import { missingBytes } from "../models/models.ts";
-import { LANGS, type Lang } from "../pipeline/types.ts";
+import type { Lang } from "../pipeline/types.ts";
 import { deleteProject, listProjects, loadSettings, type Mode, openProject, saveProject, saveSettings, type Summary } from "../state/library.ts";
 import { isUnfinished, openSaved, startTranscription } from "../state/session.ts";
+import { ARABIC, LanguagePicker, SpeedPicker, useModelNote } from "./hearing.tsx";
 import { useT } from "./i18n.ts";
 import { IconButton, megabytes, Row, showError, toasts } from "./parts.tsx";
 import { chooseFile, droppedFile, problemWith } from "./pick.ts";
@@ -47,7 +46,7 @@ function NewTranscript({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => v
   const [fast, setFast] = useState<boolean>(() => loadSettings().fast);
   const [surah, setSurah] = useState<number>();
   const [over, setOver] = useState(false);
-  const missing = useMissingModels(recited ? ARABIC : langs, recited);
+  const models = useModelNote(recited ? ARABIC : langs, recited);
   const m = useT();
 
   const choose = async (chosen: File | undefined) => {
@@ -124,34 +123,13 @@ function NewTranscript({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => v
             <SurahPicker any className="w-56" label={m.surahLabel} value={surah} onChange={setSurah} />
           </Row>
         ) : (
-          <Checkbox.Group
-            legend={m.languagesLegend}
-            orientation="horizontal"
-            className="[&>div]:gap-x-5"
-            value={langs}
-            onValueChange={(value) => setLangs(LANGS.filter((l) => value.includes(l)))}
-          >
-            {LANGS.map((lang) => (
-              <Checkbox.Item key={lang} value={lang} label={m.langs[lang]} />
-            ))}
-          </Checkbox.Group>
+          <LanguagePicker value={langs} onChange={setLangs} />
         )}
-        <Row label={m.transcribeModeLabel}>
-          <Tabs
-            size="sm"
-            aria-label={m.transcribeModeAria}
-            tabs={[
-              { value: "accurate", label: m.transcribeModeAccurate },
-              { value: "fast", label: m.transcribeModeFast },
-            ]}
-            value={fast ? "fast" : "accurate"}
-            onValueChange={(value) => setFast(value === "fast")}
-          />
-        </Row>
+        <SpeedPicker fast={fast} onChange={setFast} />
       </LayerCard.Primary>
       <LayerCard.Secondary className="my-0 flex items-center justify-between gap-4 px-4 py-3 sm:px-5">
         <p className="text-sm font-normal text-pretty text-kumo-subtle">
-          {missing === null ? "" : missing > 0 ? m.modelsDownloadOnce(megabytes(missing)) : m.modelsReady}
+          {models}
         </p>
         <Button
           variant="primary"
@@ -164,24 +142,6 @@ function NewTranscript({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => v
       </LayerCard.Secondary>
     </LayerCard>
   );
-}
-
-const ARABIC: Lang[] = ["ar"];
-
-/** Bytes to download before these languages can be transcribed; null while that is being looked up. */
-function useMissingModels(langs: Lang[], recited: boolean): number | null {
-  const [missing, setMissing] = useState<number | null>(null);
-  useEffect(() => {
-    let current = true;
-    missingBytes(modelsFor(langs, recited)).then(
-      (n) => current && setMissing(n),
-      () => {},
-    );
-    return () => {
-      current = false;
-    };
-  }, [langs, recited]);
-  return missing;
 }
 
 function Saved() {

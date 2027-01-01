@@ -1,5 +1,6 @@
 import {
   ALL_FORMATS,
+  AudioSampleSource,
   BlobSource,
   BufferTarget,
   CanvasSource,
@@ -15,15 +16,17 @@ import {
   StreamTarget,
   type StreamTargetChunk,
   type VideoCodec,
+  type VideoSample,
   canEncodeAudio,
   canEncodeVideo,
   getFirstEncodableVideoCodec,
 } from "mediabunny";
 import type { Cue } from "../pipeline/cues.ts";
-import type { Word } from "../pipeline/types.ts";
+import type { Stretch, Word } from "../pipeline/types.ts";
 import type { SubtitleStyle } from "../style/style.ts";
 import type { Frame, Placed } from "./ass.ts";
 import { audioFrameTimes, type Canvas2D, containRect, type ExportCanvas, SubtitlePainter } from "./draw.ts";
+import { soundConfig, together, type Writer, writePictures, writeSound } from "./splice.ts";
 
 export type VideoExportQuality = "high" | "medium";
 
@@ -42,8 +45,11 @@ export interface VideoEncodeJob {
   placed: Placed[];
   style: SubtitleStyle;
   frame: Frame;
+  /** What is saved, in times of the words (s). */
   from: number;
   to: number;
+  /** The parts of the file that are heard in this time, one after the other. There are several when it was cut. */
+  parts: Stretch[];
   quality: VideoExportQuality;
   /** Optional frame rate cap in fps (e.g. 30 to halve work on 60 fps source videos). Never upsamples. */
   maxFrameRate?: number;
@@ -96,7 +102,7 @@ async function pickVideoEncoder(
  * Web Worker (`OffscreenCanvas`) or on the main thread (`HTMLCanvasElement`).
  */
 export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer | null> {
-  const { file, words, cues, placed, style, frame, from, to, quality, maxFrameRate, writable, signal, onProgress, createCanvas } = job;
+  const { file, words, cues, placed, style, frame, from, to, parts, quality, maxFrameRate, writable, signal, onProgress, createCanvas } = job;
   const preset = quality === "high" ? QUALITY_HIGH : QUALITY_MEDIUM;
 
   using input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
@@ -120,7 +126,8 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
 
   const first = await input.getFirstTimestamp();
   const origin = first > 1 ? first : 0;
-  const trim = { start: origin + from, end: origin + to };
+  const inTracks = parts.map(({ start, end }) => ({ start: origin + start, end: origin + end }));
+  const trim = inTracks.length === 1 ? inTracks[0] : null;
   const clipDuration = to - from;
 
   // Prefer AAC in MP4 when re-encoding non-AAC audio (so QuickTime, iOS, WhatsApp, etc. play it cleanly).
@@ -143,6 +150,29 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
   onProgress({ phase: "encode", done: 0 });
 
   const target = writable ? new StreamTarget(writable, { chunked: true }) : new BufferTarget();
+  const finished = () => {
+    signal.throwIfAborted();
+    return target instanceof BufferTarget ? (target.buffer ?? null) : null;
+  };
+
+  /** Saves several parts as one. The picture is there already; the sound comes with it. */
+  const splice = async (output: Output, pictures: Writer, videoSource: CanvasSource) => {
+    const writers = [{ run: pictures, close: () => videoSource.close() }];
+    try {
+      if (audioTrack) {
+        const sound = new AudioSampleSource(await soundConfig(audioTrack, output.format.getSupportedAudioCodecs()));
+        output.addAudioTrack(sound);
+        writers.push({ run: writeSound(audioTrack, inTracks, sound), close: () => sound.close() });
+      }
+      await output.start();
+      await together(writers, signal, (time) => report(time / clipDuration));
+      await output.finalize();
+      report(1, true);
+    } catch (error) {
+      await output.cancel().catch(() => {});
+      throw error;
+    }
+  };
 
   if (videoTrack) {
     let targetFrameRate: number | undefined;
@@ -161,6 +191,35 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
     let cachedSrcW = -1;
     let cachedSrcH = -1;
     let dstRect = { x: 0, y: 0, width: frame.width, height: frame.height, letterboxed: false };
+
+    /** Draws a picture of the video, and the subtitle of this time on it. */
+    const paint = (sample: VideoSample, t: number) => {
+      if (sample.displayWidth !== cachedSrcW || sample.displayHeight !== cachedSrcH) {
+        cachedSrcW = sample.displayWidth;
+        cachedSrcH = sample.displayHeight;
+        dstRect = containRect(cachedSrcW, cachedSrcH, frame.width, frame.height);
+      }
+      if (dstRect.letterboxed) {
+        ctx.fillStyle = AUDIO_BACKGROUND;
+        ctx.fillRect(0, 0, frame.width, frame.height);
+      }
+      sample.draw(ctx, dstRect.x, dstRect.y, dstRect.width, dstRect.height);
+      painter.paint(ctx, t);
+    };
+
+    if (!trim) {
+      if (!(await videoTrack.canDecode())) throw new Error("Could not export this video (undecodable_source_codec).");
+      const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target });
+      const videoSource = new CanvasSource(canvas, {
+        codec: picked.codec,
+        quality: preset,
+        keyFrameInterval: KEY_FRAME_INTERVAL,
+        hardwareAcceleration: picked.hardwareAcceleration,
+      });
+      output.addVideoTrack(videoSource);
+      await splice(output, writePictures(videoTrack, inTracks, videoSource, (sample, time) => paint(sample, from + time), targetFrameRate), videoSource);
+      return finished();
+    }
 
     const initConversion = async (hardwareAcceleration: "prefer-hardware" | "no-preference") => {
       const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target });
@@ -200,17 +259,7 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
               return sample;
             }
 
-            if (sample.displayWidth !== cachedSrcW || sample.displayHeight !== cachedSrcH) {
-              cachedSrcW = sample.displayWidth;
-              cachedSrcH = sample.displayHeight;
-              dstRect = containRect(cachedSrcW, cachedSrcH, frame.width, frame.height);
-            }
-            if (dstRect.letterboxed) {
-              ctx.fillStyle = AUDIO_BACKGROUND;
-              ctx.fillRect(0, 0, frame.width, frame.height);
-            }
-            sample.draw(ctx, dstRect.x, dstRect.y, dstRect.width, dstRect.height);
-            if (cueIndex >= 0) painter.paint(ctx, t);
+            paint(sample, t);
             return canvas;
           },
         },
@@ -250,6 +299,23 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
       hardwareAcceleration: picked.hardwareAcceleration,
     });
     output.addVideoTrack(videoSource);
+    const times = audioFrameTimes(words, cues, style.highlight, from, to);
+    /** Draws the subtitles one after the other, and tells how far it is. */
+    async function* drawAll(): Writer {
+      for (let i = 0; i < times.length; i++) {
+        const next = i + 1 < times.length ? times[i + 1] : clipDuration;
+        const dur = Math.max(1 / 60, next - times[i]);
+        painter.paintDirect(ctx, from + times[i], AUDIO_BACKGROUND);
+        await videoSource.add(times[i], dur);
+        yield times[i] + dur;
+      }
+    }
+
+    if (!trim) {
+      await splice(output, drawAll(), videoSource);
+      return finished();
+    }
+
     const audioConv = audioTrack
       ? await Conversion.init({
           input,
@@ -271,17 +337,7 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
     try {
       await output.start();
       const audioRun = audioConv ? audioConv.execute() : Promise.resolve();
-      const times = audioFrameTimes(words, cues, style.highlight, from, to);
-      for (let i = 0; i < times.length; i++) {
-        signal.throwIfAborted();
-        const timestamp = times[i];
-        const next = i + 1 < times.length ? times[i + 1] : clipDuration;
-        const dur = Math.max(1 / 60, next - timestamp);
-        painter.paintDirect(ctx, from + timestamp, AUDIO_BACKGROUND);
-        await videoSource.add(timestamp, dur);
-        report((timestamp + dur) / clipDuration);
-      }
-      videoSource.close();
+      await together([{ run: drawAll(), close: () => videoSource.close() }], signal, (time) => report(time / clipDuration));
       await audioRun;
       signal.throwIfAborted();
       await output.finalize();
@@ -294,6 +350,5 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
     }
   }
 
-  signal.throwIfAborted();
-  return target instanceof BufferTarget ? (target.buffer ?? null) : null;
+  return finished();
 }

@@ -1,11 +1,12 @@
 import { Banner, Button, Meter } from "@cloudflare/kumo";
 import { WarningIcon } from "@phosphor-icons/react";
-import type { Progress } from "../asr/transcribe.ts";
 import { clock } from "../export/plain.ts";
+import { heardOf, lengthOf } from "../state/cut.ts";
 import {
   clearTranslationError,
   closeProject,
   isUnfinished,
+  type Session,
   stopTranscription,
   stopTranslation,
   useSession,
@@ -22,8 +23,8 @@ export function Status({ onOpenTranslate }: { onOpenTranslate: () => void }) {
   const error = useSession((s) => s.error);
   const translation = useSession((s) => s.translation);
   const translationError = useSession((s) => s.translationError);
-  const duration = useSession((s) => s.project?.duration ?? 0);
-  const heard = useSession((s) => s.project?.heard ?? 0);
+  const duration = useSession((s) => (s.project ? lengthOf(s.project) : 0));
+  const heard = useSession((s) => (s.project ? heardOf(s.project) : 0));
   const empty = useSession((s) => !s.project?.words.length);
   const m = useT();
 
@@ -115,14 +116,15 @@ export function Status({ onOpenTranslate }: { onOpenTranslate: () => void }) {
   );
 }
 
-function describe(progress: Progress, duration: number, m: Messages): { label: string; detail: string; value: number } {
+function describe(progress: NonNullable<Session["progress"]>, duration: number, m: Messages): { label: string; detail: string; value: number } {
   if (progress.phase === "download") {
     const { done, total } = progress;
     return { label: m.statusDownloading, detail: m.statusDownloadingDetail(megabytes(done), megabytes(total)), value: done / total };
   }
   if (progress.phase === "listen") {
-    const { done, left } = progress;
-    return { label: m.statusTranscribing(Math.floor(done * 100)), detail: left === undefined ? m.statusSoundDuration(clock(duration)) : m.statusLeft(minutes(left)), value: done };
+    const { done, left, again } = progress;
+    const percent = Math.floor(done * 100);
+    return { label: again ? m.statusRegenerating(percent) : m.statusTranscribing(percent), detail: left === undefined ? m.statusSoundDuration(clock(duration)) : m.statusLeft(minutes(left)), value: done };
   }
   return { label: m.statusStarting, detail: "", value: 0 };
 }

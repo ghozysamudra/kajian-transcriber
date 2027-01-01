@@ -4,6 +4,7 @@ import {
   ArrowCounterClockwiseIcon,
   PauseIcon,
   PlayIcon,
+  ScissorsIcon,
   SkipBackIcon,
   SkipForwardIcon,
   SpeakerHighIcon,
@@ -13,6 +14,7 @@ import { type CSSProperties, useEffect, useState } from "react";
 import { clock } from "../export/plain.ts";
 import { cueAt } from "../pipeline/cues.ts";
 import { useSubtitles } from "../state/cues.ts";
+import { lengthOf } from "../state/cut.ts";
 import type { FrameShape } from "../state/library.ts";
 import { attach, attachSound, currentTime, seek, setMuted, setRate, togglePlay, usePlayback, useTime } from "../state/playback.ts";
 import { decodeSound, useSession } from "../state/session.ts";
@@ -118,9 +120,10 @@ function ChooseAgain({ below }: { /** The subtitle is above it. */ below: boolea
 
 const RATES = { "0.75": "0.75×", "1": "1×", "1.25": "1.25×", "1.5": "1.5×", "2": "2×" };
 
-export function Transport() {
+/** `tools`: where there is little room, a button shows and hides what cuts the recording. */
+export function Transport({ tools }: { tools?: { open: boolean; toggle: () => void } }) {
   const { playing, muted, rate } = usePlayback((s) => s);
-  const duration = useSession((s) => s.project?.duration ?? 0);
+  const duration = useSession((s) => (s.project ? lengthOf(s.project) : 0));
   const sound = useSession((s) => s.sound !== null);
   const failed = usePlayback((s) => s.failed);
   const playable = useSession((s) => s.source !== null) && (!failed || sound);
@@ -159,6 +162,7 @@ export function Transport() {
         </span>
       </div>
       <div className="flex items-center gap-2">
+        {tools && <IconButton label={m.cutTools} icon={ScissorsIcon} variant={tools.open ? "secondary" : "ghost"} aria-expanded={tools.open} onClick={tools.toggle} />}
         <Select aria-label={m.speed} size="sm" items={RATES} value={String(rate)} onValueChange={(value) => setRate(Number(value))} />
         <IconButton label={muted ? m.soundOn : m.mute} icon={muted ? SpeakerSlashIcon : SpeakerHighIcon} disabled={!playable} onClick={() => setMuted(!muted)} />
       </div>

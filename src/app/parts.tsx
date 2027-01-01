@@ -1,6 +1,7 @@
 import { Button, type ButtonProps, createKumoToastManager, Switch, Tooltip } from "@cloudflare/kumo";
 import { MoonIcon, SunIcon, TranslateIcon } from "@phosphor-icons/react";
 import { type ReactNode, type Ref, useSyncExternalStore } from "react";
+import { undo } from "../state/session.ts";
 import { setLocale, t, useLocale, useT } from "./i18n.ts";
 import { setMode, useMode } from "./theme.ts";
 
@@ -10,6 +11,9 @@ export const toasts = createKumoToastManager();
 export function showError(title: string, error: unknown) {
   toasts.add({ variant: "error", title, description: error instanceof Error ? error.message : String(error) });
 }
+
+/** Says what was done, with a button to undo it. */
+export const undoable = (title: string) => toasts.add({ title, actions: [{ children: t().undo, size: "sm", variant: "secondary", onClick: undo }] });
 
 /** Copies text and says so. */
 export async function copyText(text: string, done: string) {

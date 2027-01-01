@@ -140,6 +140,7 @@ const id = {
   statusTranscribing: (pct: number) => `Mentranskripsi, ${pct}%`,
   statusSoundDuration: (duration: string) => `${duration} audio`,
   statusLeft: (left: string) => `sekitar ${left} lagi`,
+  statusRegenerating: (pct: number) => `Membuat ulang subtitle, ${pct}%`,
   statusStarting: "Menyiapkan",
 
   // Player & Timeline
@@ -169,6 +170,40 @@ const id = {
   timingFailedDesc: "Model untuk menyelaraskannya (7 MB) tidak dapat dimuat. Periksa koneksi internet.",
   timelinePosition: "Posisi dalam rekaman",
   timelineValueText: (now: string, total: string) => `${now} dari ${total}`,
+  zoomLabel: "Zoom garis waktu",
+  zoomIn: "Perbesar (+)",
+  zoomOut: "Perkecil (−)",
+
+  // Cutting
+  cutTools: "Potong rekaman",
+  cutWait: "Tunggu sampai proses yang berjalan selesai",
+  splitHere: "Potong di sini",
+  splitHereHint: "Potong di posisi putar (S)",
+  splitNowhere: "Pindahkan posisi putar ke tempat yang ingin dipotong",
+  removePart: "Hapus bagian",
+  removePartHint: "Hapus bagian di posisi putar, beserta subtitle-nya (Delete)",
+  removeNothing: "Potong dulu sebelum dan sesudah bagian yang ingin dihapus",
+  partRemoved: (start: string, end: string) => `Bagian ${start}–${end} dihapus`,
+  restorePart: "Kembalikan",
+  cutAwayLabel: "Bagian yang dihapus, menurut waktu file asli",
+  restoreAll: "Kembalikan rekaman utuh",
+  partIsEmptyTitle: "Bagian ini belum punya subtitle",
+  partIsEmptyDesc: "Jika ada yang berbicara di sini, buat ulang subtitle-nya.",
+
+  // Hearing it again
+  regenerate: "Buat ulang subtitle",
+  regenerateHint: "Dengarkan lagi rekaman ini, lalu ganti teksnya",
+  regenerateDesc: "Rekaman didengarkan lagi dan teksnya diganti, termasuk yang sudah Anda edit. Teks lama tetap ada sampai selesai, dan bisa dikembalikan dengan Urungkan.",
+  regenerateScope: "Dengarkan",
+  regenerateAll: "Semuanya",
+  regeneratePart: "Bagian ini",
+  regeneratePartNote: (start: string, end: string) => `Hanya bagian di posisi putar, ${start}–${end}.`,
+  regenerateSkips: "Bagian yang dihapus dilewati.",
+  regenerateTranslations: "Terjemahan tidak ikut berubah.",
+  regenerateChooseAgain: "Rekaman tidak disalin ke browser. Pilih kembali filenya untuk membuat ulang subtitle.",
+  regenerateStart: "Buat ulang",
+  regenerated: "Subtitle sudah dibuat ulang",
+  regeneratedNothing: "Tidak ada suara percakapan yang terdengar.",
 
   // Overlay
   overlayPositionLabel: (x: number, y: number) =>
@@ -609,6 +644,7 @@ const en: Messages = {
   statusTranscribing: (pct: number) => `Transcribing, ${pct}%`,
   statusSoundDuration: (duration: string) => `${duration} of sound`,
   statusLeft: (left: string) => `about ${left} left`,
+  statusRegenerating: (pct: number) => `Regenerating subtitles, ${pct}%`,
   statusStarting: "Getting ready",
 
   // Player & Timeline
@@ -638,6 +674,40 @@ const en: Messages = {
   timingFailedDesc: "The model that matches them (7 MB) could not be loaded. Check the internet connection.",
   timelinePosition: "Position in the recording",
   timelineValueText: (now: string, total: string) => `${now} of ${total}`,
+  zoomLabel: "Timeline zoom",
+  zoomIn: "Zoom in (+)",
+  zoomOut: "Zoom out (−)",
+
+  // Cutting
+  cutTools: "Cut the recording",
+  cutWait: "Wait until what is running has finished",
+  splitHere: "Split here",
+  splitHereHint: "Split at the playhead (S)",
+  splitNowhere: "Move the playhead to where you want to split",
+  removePart: "Delete part",
+  removePartHint: "Delete the part at the playhead, with its subtitles (Delete)",
+  removeNothing: "First split before and after the part you want to delete",
+  partRemoved: (start: string, end: string) => `Part ${start}–${end} deleted`,
+  restorePart: "Restore",
+  cutAwayLabel: "Deleted parts, by the time of the original file",
+  restoreAll: "Restore the whole recording",
+  partIsEmptyTitle: "This part has no subtitles yet",
+  partIsEmptyDesc: "If somebody speaks here, regenerate the subtitles.",
+
+  // Hearing it again
+  regenerate: "Regenerate subtitles",
+  regenerateHint: "Listen to this recording again and replace the text",
+  regenerateDesc: "The recording is heard again and the text is replaced, including your edits. The old text stays until this is done, and Undo brings it back.",
+  regenerateScope: "Listen to",
+  regenerateAll: "Everything",
+  regeneratePart: "This part",
+  regeneratePartNote: (start: string, end: string) => `Only the part at the playhead, ${start}–${end}.`,
+  regenerateSkips: "Deleted parts are skipped.",
+  regenerateTranslations: "Translations stay as they are.",
+  regenerateChooseAgain: "Recordings are not copied into the browser. Choose the recording again to regenerate its subtitles.",
+  regenerateStart: "Regenerate",
+  regenerated: "Subtitles regenerated",
+  regeneratedNothing: "No speech was heard.",
 
   // Overlay
   overlayPositionLabel: (x: number, y: number) =>

@@ -16,6 +16,12 @@ export function clock(seconds: number): string {
   return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
 }
 
+/** To a tenth of a second, which is as far as the ear goes: 63.52 → "1:03.5" */
+export function exact(seconds: number): string {
+  const tenths = Math.round(Math.max(0, seconds) * 10);
+  return `${clock(Math.floor(tenths / 10))}.${tenths % 10}`;
+}
+
 export function toSrt(words: Word[], cues: Cue[]): string {
   return cues
     .map((c, i) => `${i + 1}\r\n${timecode(c.start, ",")} --> ${timecode(c.end, ",")}\r\n${cueLines(words, c).map(lineText).join("\r\n")}\r\n`)

@@ -37,6 +37,11 @@ already in this repository, in `public/quran`.
 - **Lets you correct the text.** Click a word to hear it. Select words to edit them, or to have them heard again as
   another language. Words the models were unsure of are underlined with dots. Find and replace covers the whole
   transcript, and everything can be undone.
+- **Cuts the recording.** Zoom the timeline in until you see word by word, split at the playhead, and delete the parts you
+  don't need. Subtitles move along, and every export follows the cut. The file itself stays as it is, so a deleted part can
+  always be restored.
+- **Regenerates subtitles.** The whole recording, or only one part, is heard again, for example with other languages. The
+  old text stays until this is done, and can be brought back.
 - **Recognizes quotations of the Quran.** The app suggests the surah and ayah of a recitation it finds. Once you agree,
   the words are replaced with the Tanzil text with all its vowel signs, and a reference if you want one. You can also look
   up the verse for words you select. The search runs in the browser.

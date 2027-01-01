@@ -1,26 +1,26 @@
 import type { Progress } from "../asr/transcribe.ts";
 import { listenAgain, transcribe } from "../asr/transcribe.ts";
 import { FileError, indexMedia, readMedia, Recording } from "../media/read.ts";
+import { type Clip, partsBetween, partsToHear, splitAt, withPart } from "../pipeline/clips.ts";
 import type { CueOptions } from "../pipeline/cues.ts";
 import { PEAKS_PER_SECOND } from "../pipeline/recitation.ts";
 import { retime } from "../pipeline/retime.ts";
 import { tokensOf, withPunctuationOf } from "../pipeline/text.ts";
-import type { Lang, Word } from "../pipeline/types.ts";
+import type { Lang, Stretch, Word } from "../pipeline/types.ts";
 import type { Place, Verse } from "../quran/find.ts";
 import { quote } from "../quran/quote.ts";
 import type { SubtitleStyle } from "../style/style.ts";
 import { GeminiError, type GeminiErrorCode } from "../translate/gemini.ts";
 import { type TranslationProgress, type TranslationResult, translateWords } from "../translate/translate.ts";
 import { activeTrackOf, activeWordsOf } from "./cues.ts";
+import { clipsOf, cutAnew, type CutState, cutStateOf, inFile, partAt, placed, withDuration } from "./cut.ts";
 import { type Appearance, type FrameShape, loadSettings, type Mode, openProject, type Project, saveProject, saveSettings, type TrackId, type TranslationTrack } from "./library.ts";
 import { linkOf, openLink } from "./link.ts";
-import { clearFailed, mediaDuration, preservePlayback, resetPlayback } from "./playback.ts";
+import { clearFailed, mediaDuration, playOnly, preservePlayback, resetPlayback } from "./playback.ts";
 import { createStore, useStore } from "./store.ts";
 
-export interface UndoEntry {
-  track: TrackId;
-  words: Word[];
-}
+/** What a step took the place of: the words of a track, or all that depends on where the recording is cut. */
+export type UndoEntry = { track: TrackId; words: Word[] } | { track: TrackId; cut: CutState };
 
 export interface TranslationErrorState {
   code: GeminiErrorCode;
@@ -35,8 +35,8 @@ export interface Session {
   source: string | null;
   /** Its sound as the app decoded it, for when the browser cannot play it. */
   sound: string | null;
-  /** The transcription that is running. */
-  progress: Progress | null;
+  /** The transcription that is running; `again`: what is there stays until it's done. */
+  progress: (Progress & { again?: boolean }) | null;
   /** Why the last one stopped; `final`: it would stop there again. */
   error: { message: string; final: boolean } | null;
   /** The Gemini translation that is running. */
@@ -75,6 +75,8 @@ let wantWav = false;
 
 export const currentFile = () => file;
 
+session.subscribe(() => playOnly(session.get().project?.clips));
+
 const UNDO_STEPS = 100;
 
 // Saving
@@ -84,7 +86,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 function saveNow() {
   clearTimeout(timer);
   const { project } = session.get();
-  if (!project?.words.length) return;
+  if (!project?.words.length && !project?.cutAway?.words.length) return;
   const toSave =
     project.peaks.byteOffset === 0 && project.peaks.byteLength === project.peaks.buffer.byteLength
       ? project
@@ -216,6 +218,35 @@ export async function startTranscription(chosen: File, { mode, langs: spoken, fa
 /** Whether a transcript stops before its recording does. */
 export const isUnfinished = ({ heard, duration }: { heard: number; duration: number }) => heard < duration - 2;
 
+/** Keeps the screen on, where the browser can do that, until this is called. */
+async function stayAwake(): Promise<() => void> {
+  const lock = await navigator.wakeLock?.request("screen").catch(() => null);
+  return () => void lock?.release();
+}
+
+/** Adds words that were just heard to the original, also to what undoing or redoing brings back. */
+function addHeard(heard: Word[]) {
+  const { project, past, future } = session.get();
+  if (!project) return;
+  const { murottal, cutAway } = project;
+  const { words, away } = placed(project, heard);
+  // Before the recording was cut in another way, the words had other times: that goes on from where it was.
+  const added = (steps: UndoEntry[]) => {
+    const cutAt = steps.findIndex((step) => "cut" in step);
+    return steps.map((step, i) => ("words" in step && step.track === "original" && (cutAt < 0 || i < cutAt) ? { ...step, words: [...step.words, ...words] } : step));
+  };
+  session.set({
+    project: {
+      ...project,
+      words: [...project.words, ...words],
+      ...(murottal && { murottal: { ...murottal, heard: [...murottal.heard, ...words] } }),
+      ...(away.length > 0 && { cutAway: { ...cutAway, words: [...(cutAway?.words ?? []), ...away], ...(murottal && { heard: [...(cutAway?.heard ?? []), ...away] }) } }),
+    },
+    past: added([...past].reverse()).reverse(),
+    future: added(future),
+  });
+}
+
 /** Goes on where a transcription was stopped. */
 export async function continueTranscription() {
   const { project, progress } = session.get();
@@ -232,12 +263,12 @@ async function run(chosen: File, id: string, langs: Lang[], indexAfterDecode: bo
     const { project } = session.get();
     if (project && current()) session.set({ project: { ...project, ...part } });
   };
-  const awake = await navigator.wakeLock?.request("screen").catch(() => null);
+  const relax = await stayAwake();
   const recited = session.get().project?.murottal;
   // Unless the verses from the last time aren't in place yet.
   if (recited && !recited.since) update({ murottal: { ...recited, since: { words: session.get().project?.words.length ?? 0, heard: recited.heard.length } } });
   const initialProject = session.get().project;
-  const { words = [], heard = 0 } = initialProject ?? {};
+  const heard = initialProject?.heard ?? 0;
   // Grow peaks geometrically instead of reallocating and copying the whole array on every 8 s audio chunk.
   let peaksBuf = initialProject?.peaks.length ? initialProject.peaks.slice() : new Uint8Array(0);
   let peaksLen = peaksBuf.length;
@@ -265,7 +296,8 @@ async function run(chosen: File, id: string, langs: Lang[], indexAfterDecode: bo
       langs,
       recited: Boolean(recited),
       beam,
-      after: heard > 0 ? { words, heard } : undefined,
+      after: initialProject && heard > 0 ? { words: inFile(initialProject), heard } : undefined,
+      parts: initialProject?.clips && partsToHear(initialProject.clips),
       signal: controller.signal,
       onProgress: (progress) => {
         if (!current()) return;
@@ -276,7 +308,8 @@ async function run(chosen: File, id: string, langs: Lang[], indexAfterDecode: bo
         if (info.duration && Number.isFinite(info.duration)) {
           ensurePeaksCap(Math.ceil((info.duration + 2) * PEAKS_PER_SECOND));
         }
-        update(info);
+        const { project } = session.get();
+        update({ ...info, ...(project && info.duration && withDuration(project, info.duration)) });
       },
       onSound: (peaks) => {
         const skip = Math.max(0, peaksLen - peaksRead);
@@ -303,9 +336,8 @@ async function run(chosen: File, id: string, langs: Lang[], indexAfterDecode: bo
         if (wantWav || drifted) replaceSource(decoded.toWav());
       },
       onWords: (words) => {
-        const { project } = session.get();
-        const murottal = project?.murottal;
-        update({ words: [...(project?.words ?? []), ...words], ...(murottal && { murottal: { ...murottal, heard: [...murottal.heard, ...words] } }) });
+        if (!current()) return;
+        addHeard(words);
         save();
       },
     });
@@ -315,7 +347,7 @@ async function run(chosen: File, id: string, langs: Lang[], indexAfterDecode: bo
       session.set({ error: { message: error instanceof Error ? error.message : String(error), final: error instanceof FileError } });
     }
   } finally {
-    void awake?.release();
+    relax();
     if (current()) {
       if (peaksLen > 0) flushPeaks(true);
       if (!playbackPrepared && file === chosen) {
@@ -327,6 +359,147 @@ async function run(chosen: File, id: string, langs: Lang[], indexAfterDecode: bo
       saveNow();
     }
   }
+}
+
+export interface AgainOptions {
+  /** Of a talk; a recitation is in Arabic. */
+  langs: Lang[];
+  fast: boolean;
+  /** Of a recitation, if somebody says which one it is. */
+  surah?: number;
+  /** Only the part with this number. */
+  part?: number;
+}
+
+/**
+ * Hears the recording again, without what was cut away, and puts what is heard in the place of the words that are there.
+ * These stay until everything was heard, or if it's stopped or nobody speaks. Undoing brings them back.
+ */
+export async function regenerate({ langs, fast, surah, part }: AgainOptions): Promise<"done" | "stopped" | "nothing"> {
+  const { project } = session.get();
+  if (!project || !file || !canCut()) return "stopped";
+  const [chosen, clips] = [file, clipsOf(project)];
+  const controller = new AbortController();
+  running = controller;
+  const current = () => running === controller && session.get().project?.id === project.id;
+  session.set({ progress: { phase: "start", again: true }, error: null });
+  const relax = await stayAwake();
+  const heard: Word[] = [];
+  const loud: Uint8Array[] = [];
+  try {
+    const sound = await transcribe(chosen, {
+      langs,
+      recited: Boolean(project.murottal),
+      beam: fast ? 2 : 4,
+      parts: partsToHear(part === undefined ? clips : [clips[part]]),
+      only: part !== undefined,
+      signal: controller.signal,
+      onProgress: (progress) => current() && session.set({ progress: { ...progress, again: true } }),
+      onInfo: () => {},
+      onSound: (peaks) => void loud.push(peaks),
+      onWords: (words) => void heard.push(...words),
+    });
+    const { project: latest, past } = session.get();
+    if (!current() || !latest) return "stopped";
+    if (part !== undefined) return putInPart(part, heard) ? "done" : "nothing";
+
+    const whole = { ...latest, ...withDuration(latest, sound.seconds), heard: sound.seconds };
+    const { words } = placed(whole, heard);
+    if (words.length === 0) return "nothing";
+    recording ??= sound;
+    session.set({
+      project: {
+        ...whole,
+        words,
+        langs,
+        activeTrack: "original",
+        peaks: joinedPeaks(loud),
+        // The verses take the place of these words by themselves.
+        ...(latest.murottal && { murottal: { surah, heard: words, since: { words: 0, heard: 0 } } }),
+      },
+      past: [...past.slice(1 - UNDO_STEPS), { track: activeTrackOf(latest), cut: cutStateOf(latest) }],
+      future: [],
+      progress: null,
+    });
+    return "done";
+  } catch (error) {
+    if (!current() || controller.signal.aborted) return "stopped";
+    throw error;
+  } finally {
+    relax();
+    if (current()) {
+      running = null;
+      if (session.get().progress) session.set({ progress: null });
+      saveNow();
+    }
+  }
+}
+
+function joinedPeaks(pieces: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const all = new Uint8Array(pieces.reduce((sum, { length }) => sum + length, 0));
+  let at = 0;
+  for (const piece of pieces) {
+    all.set(piece, at);
+    at += piece.length;
+  }
+  return all;
+}
+
+/** Puts words that were heard again in the place of the original ones in the part with this number. False: there are none. */
+function putInPart(part: number, heard: Word[]): boolean {
+  const { project } = session.get();
+  if (!project) return false;
+  const { start, end } = partAt(project, part);
+  const isBefore = (time: number) => (w: Stretch) => (w.start + w.end) / 2 < time;
+  const fresh = placed(project, heard).words.filter((w) => !isBefore(start)(w) && isBefore(end)(w));
+  if (fresh.length === 0) return false;
+  const { words } = project;
+  const firstAfter = (time: number) => {
+    const at = words.findIndex((w) => !isBefore(time)(w));
+    return at < 0 ? words.length : at;
+  };
+  const [from, to] = [firstAfter(start), firstAfter(end)];
+  fresh[0] = { ...fresh[0], para: from === 0 || words[from]?.para || undefined };
+  setActiveTrack("original");
+  replaceWords(from, to, fresh, "original");
+  return true;
+}
+
+// Cutting
+
+/** While words are on their way, where the recording is cut stays as it is. */
+export function canCut(state = session.get()): boolean {
+  const { project, progress, translation } = state;
+  return project !== null && project.duration > 0 && !progress && !translation && !isLocked(project);
+}
+
+/** Cuts the recording in another way. */
+function cut(clips: Clip[]) {
+  const { project, past } = session.get();
+  if (!project || !canCut()) return;
+  session.set({ past: [...past.slice(1 - UNDO_STEPS), { track: activeTrackOf(project), cut: cutStateOf(project) }], future: [] });
+  change(cutAnew(project, clips));
+}
+
+/** Splits the recording in two at this time. False: a part starts or ends there already. */
+export function splitHere(time: number): boolean {
+  const { project } = session.get();
+  const clips = project && splitAt(clipsOf(project), time);
+  if (clips) cut(clips);
+  return Boolean(clips);
+}
+
+/** Cuts away the part with this number, unless there is no other. The file stays as it is. */
+export function removePart(part: number) {
+  const { project } = session.get();
+  const clips = project ? clipsOf(project) : [];
+  if (clips.length > 1) cut(clips.filter((_, i) => i !== part));
+}
+
+/** Brings back something that was cut away, or all of it: then the recording isn't split anywhere either. */
+export function restorePart(part?: Stretch) {
+  const { project } = session.get();
+  if (project) cut(part ? withPart(clipsOf(project), part) : [{ start: 0, end: project.duration }]);
 }
 
 /** Stops the transcription and keeps what is there. */
@@ -416,6 +589,17 @@ function setTrackWords(track: TrackId, words: Word[]) {
   change(writeTrackWords(project, track, words));
 }
 
+/** What is there now that going to this step takes the place of. */
+function stateFor(project: Project, step: UndoEntry): UndoEntry {
+  const { track } = step;
+  if ("cut" in step) return { track: activeTrackOf(project), cut: cutStateOf(project) };
+  return { track, words: track === "original" ? project.words : (project.translations?.[track]?.words ?? project.words) };
+}
+
+/** Whether this step can be taken now. */
+export const canGoTo = (step: UndoEntry | undefined, state = session.get()): boolean =>
+  step !== undefined && !isLocked(state.project) && (!("cut" in step) || canCut(state));
+
 function setActiveWords(words: Word[]) {
   const { project } = session.get();
   if (!project) return;
@@ -424,20 +608,18 @@ function setActiveWords(words: Word[]) {
 
 export function undo() {
   const { project, past, future } = session.get();
-  const entry = past.at(-1);
-  if (!project || !entry || isLocked(project)) return;
-  const current = entry.track === "original" ? project.words : (project.translations?.[entry.track]?.words ?? project.words);
-  session.set({ past: past.slice(0, -1), future: [{ track: entry.track, words: current }, ...future] });
-  change({ ...writeTrackWords(project, entry.track, entry.words), activeTrack: entry.track });
+  const step = past.at(-1);
+  if (!project || !step || !canGoTo(step)) return;
+  session.set({ past: past.slice(0, -1), future: [stateFor(project, step), ...future] });
+  change({ ...("cut" in step ? step.cut : writeTrackWords(project, step.track, step.words)), activeTrack: step.track });
 }
 
 export function redo() {
   const { project, past, future } = session.get();
-  const [entry, ...rest] = future;
-  if (!project || !entry || isLocked(project)) return;
-  const current = entry.track === "original" ? project.words : (project.translations?.[entry.track]?.words ?? project.words);
-  session.set({ past: [...past, { track: entry.track, words: current }], future: rest });
-  change({ ...writeTrackWords(project, entry.track, entry.words), activeTrack: entry.track });
+  const [step, ...rest] = future;
+  if (!project || !step || !canGoTo(step)) return;
+  session.set({ past: [...past, stateFor(project, step)], future: rest });
+  change({ ...("cut" in step ? step.cut : writeTrackWords(project, step.track, step.words)), activeTrack: step.track });
 }
 
 /** Replaces activeWords[from..to), keeping the paragraph start where it was. */
@@ -498,13 +680,17 @@ export function resetBreaks() {
   setActiveWords(words.map((w) => (w.cue ? { ...w, cue: undefined } : w)));
 }
 
-/** The sound between two times (s), at 16 kHz; null without the file. */
+/** The sound between two times (s), at 16 kHz and without what was cut away; null without the file. */
 export async function soundBetween(from: number, to: number): Promise<Int16Array<ArrayBuffer> | null> {
-  if (recording) return recording.slice(from, to);
-  if (!file) return null;
-  const part = new Recording(to - from);
-  await readMedia(file, { onAudio: (pcm) => part.push(pcm) }, { from, to, vad: false });
-  return part.slice(0, part.seconds);
+  const { project } = session.get();
+  const [whole, chosen] = [recording, file];
+  if (!project || (!whole && !chosen)) return null;
+  const sound = new Recording(to - from);
+  for (const part of project.clips ? partsBetween(project.clips, from, to) : [{ start: from, end: to }]) {
+    if (whole) sound.push(whole.slice(part.start, part.end));
+    else if (chosen) await readMedia(chosen, { onAudio: (pcm) => sound.push(pcm) }, { from: part.start, to: part.end, vad: false });
+  }
+  return sound.slice(0, sound.seconds);
 }
 
 /** Puts others in the place of these words of the original. That isn't a step to undo: only their times were found out. */

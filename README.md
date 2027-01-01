@@ -38,6 +38,11 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
 - **Memperbaiki teks.** Klik sebuah kata untuk mendengarnya. Pilih beberapa kata untuk mengeditnya, atau agar
   didengarkan ulang sebagai bahasa lain. Kata yang kurang diyakini model diberi garis bawah titik-titik. Cari dan ganti
   berlaku untuk seluruh transkrip, dan semuanya bisa diurungkan.
+- **Memotong rekaman.** Perbesar garis waktu sampai terlihat kata demi kata, potong di posisi putar, lalu hapus bagian yang
+  tidak perlu. Subtitle ikut bergeser, dan semua ekspor mengikuti hasil potongan. File aslinya tidak berubah, jadi bagian
+  yang dihapus selalu bisa dikembalikan.
+- **Membuat ulang subtitle.** Seluruh rekaman atau satu bagian saja didengarkan lagi, misalnya dengan pilihan bahasa yang
+  lain. Teks lama tetap ada sampai selesai, dan bisa dikembalikan.
 - **Mengenali kutipan Al-Qur'an.** Aplikasi mengusulkan surah dan ayat dari bacaan yang ditemukannya. Setelah Anda
   setujui, kata-katanya diganti dengan teks Tanzil lengkap dengan harakat, beserta rujukannya jika diinginkan. Ayat juga
   bisa dicari dari kata-kata yang Anda pilih. Pencariannya berjalan di browser.

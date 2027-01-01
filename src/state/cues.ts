@@ -6,6 +6,7 @@ import { getLocale, useLocale } from "../app/i18n.ts";
 import { citationLang } from "../quran/quote.ts";
 import { facts } from "./facts.ts";
 import type { Project, TrackId } from "./library.ts";
+import { peaksOf } from "./cut.ts";
 import { useSession } from "./session.ts";
 import { useStore } from "./store.ts";
 
@@ -44,7 +45,9 @@ let heard: { words?: Word[]; peaks?: Uint8Array; recitation: Recitation } = { re
 const alike = (a: Stretch[], b: Stretch[]) => a.length === b.length && a.every(({ start, end }, i) => start === b[i].start && end === b[i].end);
 
 /** The recitation in the recording. It stays the same object while more of the file is read, so the subtitles do too. */
-function recitationOf({ words, peaks }: Project): Recitation {
+function recitationOf(project: Project): Recitation {
+  const { words } = project;
+  const peaks = peaksOf(project);
   if (heard.words !== words || heard.peaks !== peaks) {
     const [old, next] = [heard.recitation, findRecitation(words, peaks)];
     heard = { words, peaks, recitation: alike(old.held, next.held) && alike(old.verses, next.verses) ? old : next };

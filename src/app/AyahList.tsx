@@ -16,7 +16,7 @@ import { useStore } from "../state/store.ts";
 import { AyahEditor } from "./AyahEditor.tsx";
 import { Editor } from "./Editor.tsx";
 import { t, useT } from "./i18n.ts";
-import { IconButton, showError, toasts } from "./parts.tsx";
+import { IconButton, showError, toasts, undoable } from "./parts.tsx";
 import { SurahPicker } from "./SurahPicker.tsx";
 import type { Editing } from "./Transcript.tsx";
 import { directionOf, follow, type Found, foundIn, reveal, sameFound, sameWords, Words } from "./Words.tsx";
@@ -42,7 +42,6 @@ export function usePlacementToast() {
   );
 }
 
-const undoable = (title: string) => toasts.add({ title, actions: [{ children: t().undo, size: "sm", variant: "secondary", onClick: undo }] });
 
 /** Which surah is recited, what was found of it, and what somebody has to look at. */
 export function RecitationStrip({ list }: { list: RefObject<HTMLElement | null> }) {

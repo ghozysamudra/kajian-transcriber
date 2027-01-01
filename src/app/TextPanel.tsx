@@ -5,6 +5,7 @@ import { search } from "../pipeline/search.ts";
 import { LANGS } from "../pipeline/types.ts";
 import { useActiveTrack, useWords } from "../state/cues.ts";
 import type { TrackId } from "../state/library.ts";
+import { heardOf, lengthOf } from "../state/cut.ts";
 import { seek } from "../state/playback.ts";
 import { pickVerses, useVerses } from "../state/quran.ts";
 import { isLocked, isUnfinished, setActiveTrack, useSession } from "../state/session.ts";
@@ -201,7 +202,7 @@ export function TextPanel({
 
 function NoWords() {
   const busy = useSession((s) => s.progress !== null);
-  const stopped = useSession((s) => s.error !== null || (s.project !== null && isUnfinished(s.project)));
+  const stopped = useSession((s) => s.error !== null || (s.project !== null && isUnfinished({ heard: heardOf(s.project), duration: lengthOf(s.project) })));
   const m = useT();
   if (busy) {
     return (

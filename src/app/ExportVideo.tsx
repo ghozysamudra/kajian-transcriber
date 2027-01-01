@@ -5,6 +5,7 @@ import { type ExportResolution, outputDimensions, parseClock } from "../export/d
 import { clock } from "../export/plain.ts";
 import type { SaveFileHandleLike, VideoExportProgress, VideoExportQuality } from "../export/video.ts";
 import { activeTrackOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
+import { clipsOf, heardOf, lengthOf } from "../state/cut.ts";
 import { subtitlesReady } from "../state/quran.ts";
 import { currentTime } from "../state/playback.ts";
 import { currentFile, session, useSession } from "../state/session.ts";
@@ -30,7 +31,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   const project = useSession((s) => s.project);
   const track = useActiveTrack();
   const hasSource = useSession((s) => s.source !== null);
-  const transcribing = useSession((s) => s.progress !== null);
+  const transcribing = useSession((s) => s.progress !== null && !s.progress.again);
   const m = useT();
 
   const [resolution, setResolution] = useState<ExportResolution>("original");
@@ -43,7 +44,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   const [error, setError] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
 
-  const duration = project?.duration ?? 0;
+  const duration = project ? lengthOf(project) : 0;
   const picture = project?.picture;
   const shape = project?.shape ?? "16:9";
   const busy = progress !== null;
@@ -139,7 +140,8 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
         style: latest.style,
         picture: latest.picture,
         shape: latest.shape,
-        duration: latest.duration,
+        clips: clipsOf(latest),
+        duration: lengthOf(latest),
         resolution: effectiveRes,
         quality,
         maxFrameRate: picture && fpsCap === "30" ? 30 : undefined,
@@ -221,7 +223,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
               </p>
             )}
             {transcribing && (
-              <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-subtle">{m.videoTranscribingNote(clock(project.heard))}</p>
+              <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-subtle">{m.videoTranscribingNote(clock(heardOf(project)))}</p>
             )}
 
             <Row label={m.rangeLabel}>

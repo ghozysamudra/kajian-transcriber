@@ -1,6 +1,6 @@
 import type { StreamTargetChunk } from "mediabunny";
 import type { Cue } from "../pipeline/cues.ts";
-import type { Word } from "../pipeline/types.ts";
+import type { Stretch, Word } from "../pipeline/types.ts";
 import { arabicFont, latinFont, nearestWeight } from "../style/fonts.ts";
 import type { SubtitleStyle } from "../style/style.ts";
 import type { Frame, Placed } from "./ass.ts";
@@ -27,6 +27,7 @@ export type VideoWorkerRequest =
       frame: Frame;
       from: number;
       to: number;
+      parts: Stretch[];
       quality: VideoExportQuality;
       maxFrameRate?: number;
       fonts: SerializedFontFace[];
@@ -116,6 +117,7 @@ addEventListener("message", async ({ data }: MessageEvent<VideoWorkerRequest>) =
       frame: data.frame,
       from: data.from,
       to: data.to,
+      parts: data.parts,
       quality: data.quality,
       maxFrameRate: data.maxFrameRate,
       writable,
