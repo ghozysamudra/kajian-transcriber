@@ -17,7 +17,7 @@ import { type Bar, ROW, rowCount, useBarDrag, useBars } from "./bars.ts";
 import { useT } from "./i18n.ts";
 import { IconButton } from "./parts.tsx";
 import { useMode } from "./theme.ts";
-import { fitZoom, rulerSteps, setZoom, setZoomLevel, zoom, ZOOM_STEP, zoomBy, zoomLevel } from "./zoom.ts";
+import { fitZoom, rulerSteps, setZoom, setZoomLevel, zoom, ZOOM_STEP, zoomBy, zoomByPinch, zoomByWheel, zoomLevel } from "./zoom.ts";
 
 // Two strips: the whole recording, coloured by language, and what is around the playhead, as close as one likes, with the
 // parts the recording is cut into and the subtitles as blocks, which show at once what a change to their length does.
@@ -324,7 +324,7 @@ export function Timeline({ closeup: isNear = true, onArrange }: { closeup?: bool
 
   const edges = useMemo(() => cues.flatMap(({ start, end }) => [start, end]), [cues]);
   const dragged = useBarDrag({ closeup, bars, top: CLOSEUP, edges, length: duration, onArrange });
-  const gestures = useGestures(closeup, isNear, duration, dragged, (time, isOnBlocks) => {
+  const gestures = useGestures(box, isNear, duration, dragged, (time, isOnBlocks) => {
     const cue = isOnBlocks ? cues[cueAt(cues, time)] : undefined;
     seek(Math.min(duration, cue ? cue.start : time));
   });
@@ -420,12 +420,12 @@ function Zoom() {
   );
 }
 
-/** How far a wheel zooms: a turn of a mouse's is one event, a pinch on a trackpad many small ones. */
-const WHEEL = { most: 30, factor: 0.01 };
-
-/** Dragging the close-up moves it below the playhead, unless it's a bar that is dragged; two fingers, or the wheel with Ctrl, zoom. */
+/**
+ * Dragging the close-up moves it below the playhead, unless it's a bar that is dragged; two fingers zoom. On a trackpad, two
+ * fingers do both anywhere on the timeline, as does a wheel with Shift or Ctrl.
+ */
 function useGestures(
-  closeup: RefObject<HTMLCanvasElement | null>,
+  timeline: RefObject<HTMLElement | null>,
   isNear: boolean,
   duration: number,
   bars: ReturnType<typeof useBarDrag>,
@@ -441,13 +441,16 @@ function useGestures(
   };
 
   useEffect(() => {
-    const canvas = closeup.current;
-    if (!canvas || !isNear) return;
+    const root = timeline.current;
+    if (!root || !isNear) return;
+    /** How far apart the fingers are on a trackpad, in Safari and next to where they started. 0: there are none. */
+    let spread = 0;
     const onWheel = (e: WheelEvent) => {
       const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
-        zoomBy(Math.exp(-Math.min(WHEEL.most, Math.max(-WHEEL.most, e.deltaY * unit)) * WHEEL.factor));
+        // Safari tells of a pinch in both ways.
+        if (!spread) zoomByWheel(e.deltaY * unit);
         return;
       }
       const along = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
@@ -456,24 +459,22 @@ function useGestures(
       e.preventDefault();
       seek(Math.min(duration, currentTime() + along * unit * perPixel()));
     };
-    // Safari tells of a pinch on a trackpad in its own way.
-    let before = 1;
     const onGesture = (e: Event) => {
+      // Otherwise it would zoom the page, or show all tabs.
       e.preventDefault();
-      if (fingers.current.size > 0) return;
-      const { scale } = e as Event & { scale: number };
-      if (e.type === "gesturechange") zoomBy(scale / before);
-      before = scale;
+      const next = e.type === "gestureend" ? 0 : (e as Event & { scale: number }).scale;
+      // On a touch screen, the fingers themselves are followed.
+      if (spread && next && fingers.current.size === 0) zoomByPinch(next / spread);
+      spread = next;
     };
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-    canvas.addEventListener("gesturestart", onGesture);
-    canvas.addEventListener("gesturechange", onGesture);
+    const GESTURES = ["gesturestart", "gesturechange", "gestureend"];
+    root.addEventListener("wheel", onWheel, { passive: false });
+    for (const type of GESTURES) root.addEventListener(type, onGesture, { passive: false });
     return () => {
-      canvas.removeEventListener("wheel", onWheel);
-      canvas.removeEventListener("gesturestart", onGesture);
-      canvas.removeEventListener("gesturechange", onGesture);
+      root.removeEventListener("wheel", onWheel);
+      for (const type of GESTURES) root.removeEventListener(type, onGesture);
     };
-  }, [closeup, isNear, duration]);
+  }, [timeline, isNear, duration]);
 
   const release = (e: PointerEvent) => {
     fingers.current.delete(e.pointerId);
@@ -482,7 +483,8 @@ function useGestures(
   };
   return {
     onPointerDown: (e: PointerEvent<HTMLCanvasElement>) => {
-      if (e.button !== 0) return;
+      // With Ctrl, a Mac opens a menu, and nobody tells when the button is released.
+      if (e.button !== 0 || e.ctrlKey) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       if (fingers.current.size === 0 && bars.take(e)) return;
       fingers.current.set(e.pointerId, e.clientX);

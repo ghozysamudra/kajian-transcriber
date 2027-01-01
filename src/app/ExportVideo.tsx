@@ -1,7 +1,7 @@
 import { Banner, Button, Dialog, Input, Meter, Tabs } from "@cloudflare/kumo";
 import { WarningIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-import { type ExportResolution, outputDimensions, parseClock } from "../export/draw.ts";
+import { type ExportResolution, outputDimensions, parseClock, resolutionsFor } from "../export/draw.ts";
 import { clock } from "../export/plain.ts";
 import type { SaveFileHandleLike, VideoExportProgress, VideoExportQuality } from "../export/video.ts";
 import { activeTrackOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
@@ -26,6 +26,9 @@ interface SavePickerWindow {
 
 const safeName = (name: string, suffix = "") => `${name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "video"}${suffix}.mp4`;
 
+/** As much as 20 minutes of 1080p: more than that may be too much to hold in memory (pixels × s). */
+const HEAVY = 1920 * 1080 * 1200;
+
 const cancelled = (signal: AbortSignal) =>
   new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
 
@@ -46,6 +49,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   const [toText, setToText] = useState("1:00");
   const [progress, setProgress] = useState<VideoExportProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tooLarge, setTooLarge] = useState(false);
   const controller = useRef<AbortController | null>(null);
 
   const duration = project ? lengthOf(project) : 0;
@@ -57,6 +61,9 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   const busy = progress !== null;
   const supported = typeof VideoEncoder !== "undefined";
   const canStream = typeof (window as unknown as SavePickerWindow).showSaveFilePicker === "function";
+  const sizes = resolutionsFor(picture, shape);
+  const effectiveRes = sizes.includes(resolution) ? resolution : sizes[0];
+  const frame = outputDimensions(picture, shape, effectiveRes);
 
   // Reset per-open defaults when the dialog opens.
   useEffect(() => {
@@ -71,6 +78,23 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
     setToText(clock(Math.min(duration, start + 60)));
   }, [open, picture, duration]);
 
+  // Not every browser and computer can encode 4K. That is said before a place for the file is chosen.
+  useEffect(() => {
+    setTooLarge(false);
+    if (!open || !supported) return;
+    let isCurrent = true;
+    const check = async () => {
+      const { canEncode } = await import("../export/video.ts");
+      const can = await canEncode(frame, quality);
+      if (isCurrent) setTooLarge(!can);
+    };
+    // If this fails, so does the export, and says why.
+    check().catch(() => {});
+    return () => {
+      isCurrent = false;
+    };
+  }, [open, supported, frame.width, frame.height, quality]);
+
   useEffect(() => {
     if (!busy) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -79,20 +103,6 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   }, [busy]);
 
   if (!project) return null;
-
-  const shorter = picture ? Math.min(picture.width, picture.height) : 1080;
-  const resTabs: { value: ExportResolution; label: string }[] = picture
-    ? [
-        { value: "original", label: m.resOriginal },
-        ...(shorter > 1080 ? [{ value: "1080p" as const, label: "1080p" }] : []),
-        ...(shorter > 720 ? [{ value: "720p" as const, label: "720p" }] : []),
-      ]
-    : [
-        { value: "1080p", label: "1080p" },
-        { value: "720p", label: "720p" },
-      ];
-  const effectiveRes = resTabs.some((tab) => tab.value === resolution) ? resolution : resTabs[0].value;
-  const frame = outputDimensions(picture, shape, effectiveRes);
 
   const parsedFrom = mode === "clip" ? parseClock(fromText) : 0;
   const parsedTo = mode === "clip" ? parseClock(toText) : duration;
@@ -265,12 +275,12 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
               </div>
             )}
 
-            {resTabs.length > 1 && (
+            {sizes.length > 1 && (
               <Row label={m.sizeLabel}>
                 <Tabs
                   size="sm"
                   aria-label={m.resSizeAria}
-                  tabs={resTabs}
+                  tabs={sizes.map((value) => ({ value, label: value === "original" ? m.resOriginal : value === "2160p" ? "4K" : value }))}
                   value={effectiveRes}
                   onValueChange={(value) => setResolution(value as ExportResolution)}
                 />
@@ -309,7 +319,9 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
               {m.videoOutputSummary(frame.width, frame.height, clock(clipLength), picture ? undefined : shape)}
             </p>
 
-            {!canStream && clipLength > 1200 && <p className="text-xs text-kumo-subtle">{m.videoMemoryWarning}</p>}
+            {picture && frame.width > picture.width * 1.05 && <p className="text-xs text-kumo-subtle">{m.videoEnlarged}</p>}
+            {!canStream && clipLength * frame.width * frame.height > HEAVY && <p className="text-xs text-kumo-subtle">{m.videoMemoryWarning}</p>}
+            {tooLarge && <p className="text-xs text-kumo-danger">{m.videoTooLarge}</p>}
 
             {error && <p className="text-xs text-kumo-danger">{error}</p>}
           </div>
@@ -324,7 +336,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
             <>
               <Dialog.Close render={<Button variant="secondary">{m.close}</Button>} />
               {supported && hasSource && (
-                <Button variant="primary" disabled={rangeError !== null} onClick={() => void start()}>
+                <Button variant="primary" disabled={rangeError !== null || tooLarge} onClick={() => void start()}>
                   {m.exportMp4}
                 </Button>
               )}

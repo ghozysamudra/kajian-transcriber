@@ -1,7 +1,7 @@
 import { Button, type ButtonProps, cn, createKumoToastManager, Slider, Switch, Tooltip } from "@cloudflare/kumo";
 import { MoonIcon, SunIcon, TranslateIcon } from "@phosphor-icons/react";
 import { type ReactNode, type Ref, useSyncExternalStore } from "react";
-import { undo } from "../state/session.ts";
+import { session, undoFrom } from "../state/session.ts";
 import { setLocale, t, useLocale, useT } from "./i18n.ts";
 import { setMode, useMode } from "./theme.ts";
 
@@ -12,8 +12,14 @@ export function showError(title: string, error: unknown) {
   toasts.add({ variant: "error", title, description: error instanceof Error ? error.message : String(error) });
 }
 
+/** The button of a message about the last step. It undoes that one, also if others were made in the meantime: these go with it. */
+export function undoButton() {
+  const step = session.get().past.at(-1);
+  return { children: t().undo, size: "sm", variant: "secondary", onClick: () => undoFrom(step) } as const;
+}
+
 /** Says what was done, with a button to undo it. */
-export const undoable = (title: string) => toasts.add({ title, actions: [{ children: t().undo, size: "sm", variant: "secondary", onClick: undo }] });
+export const undoable = (title: string) => toasts.add({ title, actions: [undoButton()] });
 
 /** Copies text and says so. */
 export async function copyText(text: string, done: string) {

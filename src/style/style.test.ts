@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { ARABIC_FONTS, arabicFont, QURAN_FONT, writtenIn } from "./fonts.ts";
-import { fadesOf, makeRoom, matchesPreset, type Part, partsOf, PRESETS, presenceAt, STYLE_DEFAULTS, takenApart, upToDate } from "./style.ts";
+import { fadesOf, leastGap, makeRoom, matchesPreset, type Part, partsOf, PRESETS, presenceAt, STYLE_DEFAULTS, takenApart, upToDate, verseGap } from "./style.ts";
 
 test("the Qur'an is written in the font of its own, unless somebody chooses another", () => {
   expect(QURAN_FONT.name).toBe("LPMQ Isep Misbah");
@@ -100,6 +100,15 @@ describe("a subtitle that comes and goes slowly", () => {
     for (const { look } of PRESETS) expect(Object.keys(look).filter((key) => key.startsWith("fade"))).toEqual([]);
     expect(matchesPreset({ ...STYLE_DEFAULTS, ...fades }, PRESETS[0].look)).toBe(true);
   });
+});
+
+test("a translation is as far from its verse as the letters need, until somebody says how far", () => {
+  const boxed = { ...STYLE_DEFAULTS, highlight: "box" as const };
+  expect(verseGap(STYLE_DEFAULTS)).toBe(leastGap(STYLE_DEFAULTS));
+  expect(verseGap(boxed)).toBeGreaterThan(verseGap(STYLE_DEFAULTS));
+  expect([verseGap({ ...STYLE_DEFAULTS, belowGap: 0 }), verseGap({ ...boxed, belowGap: 80 })]).toEqual([0, 0.8]);
+  // A preset brings its own look, and with it its own distance.
+  for (const { look } of PRESETS) expect(look.belowGap).toBeNull();
 });
 
 describe("parts of a subtitle that would cover each other", () => {

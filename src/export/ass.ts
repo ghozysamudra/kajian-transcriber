@@ -113,11 +113,15 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
   const outline = style.box ? 0 : (px * style.outline) / 200;
   const shadow = style.box ? 0 : style.shadow / 100;
   const soft = `\\xshad${num(px * 0.03)}\\yshad${num(px * 0.05)}\\blur${num(px * 0.053)}`;
+  /** A style is either bold or not, whatever number it has there. Any other weight has to be said in the text. */
+  const weigh = (font: Font): string => {
+    const weight = nearestWeight(font, style.weight);
+    return weight === 400 || weight === 700 ? "" : `\\b${weight}`;
+  };
 
   const styles: string[] = [];
   const define = (name: string, font: Font, size: number, colors: [fill: string, outline: string, shadow: string], outline: number, alignment: number) => {
-    const weight = nearestWeight(font, style.weight);
-    const bold = weight === 400 ? 0 : weight === 700 ? -1 : weight;
+    const bold = nearestWeight(font, style.weight) < 600 ? 0 : -1;
     const [main, edge, back] = colors;
     styles.push(`Style: ${name},${font.name},${num(size * (font.win[0] + font.win[1]))},${main},${main},${edge},${back},${bold},0,0,0,100,100,0,0,1,${num(outline)},0,${alignment},0,0,0,1`);
   };
@@ -173,10 +177,11 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
           texts.set(last, (texts.get(last) as string).slice(0, -end.length || undefined));
           texts.set(read[0], [...end].reverse().join("") + texts.get(read[0]));
         }
-        const reset = `\\r${scriptOf(run[0])}${suffix}${tags}`;
+        const script = scriptOf(run[0]);
+        const reset = `\\r${script}${suffix}${weigh(look[script].font)}${tags}`;
         if (tagsOf) {
           // libass puts neighbours that look the same in their own order again, which would turn Arabic words around that are
-          // in the order of the picture already. So every other word has another shadow color; no shadow is drawn here.
+          // in the order of the picture already. So every other word has another shadow color, though nobody can see that.
           return run
             .map((word, i) => {
               const own = `${reset}${i % 2 ? "\\4c&H000001&" : ""}${tagsOf(word)}`;
@@ -198,13 +203,20 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
       index === cue.from ? cue.start : words[index].start,
       index + 1 < cue.to ? words[index + 1].start : cue.end,
     ];
-    const lit = (word: PlacedWord): string => {
-      const own = look[scriptOf(word)].color;
+    /** How a word looks while it is spoken, and otherwise. */
+    const changing = (word: PlacedWord, on: string, off: string): string => {
       const [from, to] = spoken(word).map((t) => Math.round((t - cue.start) * 1000));
-      const on = fill(style.highlight === "box" ? readableOn(style.highlightColor) : style.highlightColor);
       const start = from <= 0 ? on : `\\t(${from},${from + 1},${on})`;
-      return to >= Math.round((cue.end - cue.start) * 1000) ? start : `${start}\\t(${to},${to + 1},${fill(own)})`;
+      return to >= Math.round((cue.end - cue.start) * 1000) ? start : `${start}\\t(${to},${to + 1},${off})`;
     };
+    const isBoxed = style.highlight === "box";
+    const lit = (word: PlacedWord): string => {
+      /** In its box, a word has no outline, */
+      const edge = (width: number) => (isBoxed && outline > 0 ? `\\bord${num(width)}` : "");
+      return changing(word, fill(isBoxed ? readableOn(style.highlightColor) : style.highlightColor) + edge(0), fill(look[scriptOf(word)].color) + edge(outline));
+    };
+    /** and no shadow, which would be seen through the box while that appears or goes. */
+    const shaded = (word: PlacedWord): string => (isBoxed ? changing(word, "\\4a&HFF&", `\\4a${assColor("#000000", shadow).slice(0, 4)}&`) : "");
 
     const [appearing, going] = fadesOf(cue, style);
     /** Lets what is there from one time to another come and go with the subtitle. */
@@ -221,11 +233,12 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
       const anchor = line.align === style.align ? "" : `\\an${ALIGNMENTS[line.align]}`;
       const place = `{${anchor}\\pos(${num(x)},${num(line.baseline + below)})${faded}}`;
       const first = scriptOf(line.words[0]);
-      if (shadow > 0) event(0, cue.start, cue.end, `${first} shadow`, place + lineText(line, " shadow", soft));
       // Nobody says what stands below a verse.
-      const isSaid = !line.words[0].below;
-      event(2, cue.start, cue.end, first, place + lineText(line, "", "", style.highlight === "none" || !isSaid ? undefined : lit));
-      if (style.highlight !== "box" || !isSaid) continue;
+      const isMarked = style.highlight !== "none" && !line.words[0].below;
+      // In the same pieces as the text: where letters reach over a space, a line is shorter in one piece.
+      if (shadow > 0) event(0, cue.start, cue.end, `${first} shadow`, place + lineText(line, " shadow", soft, isMarked ? shaded : undefined));
+      event(2, cue.start, cue.end, first, place + lineText(line, "", "", isMarked ? lit : undefined));
+      if (!isBoxed || !isMarked) continue;
       for (const word of line.words) {
         const [from, to] = spoken(word);
         const em = look[scriptOf(word)].size;

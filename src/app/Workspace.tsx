@@ -266,12 +266,17 @@ function useLeave() {
   return [() => (busy ? setAsking(true) : closeProject()), dialog] as const;
 }
 
+/** In these, all keys are their own, also those to undo something. */
+const ELSEWHERE = "textarea, input:not([type=range], [type=color], [type=checkbox], [type=radio]), [role=menu], [role=listbox], [role=dialog]";
+/** These have a use for some of the others. */
+const CONTROLS = "input, select, [role=slider]:not([data-position]), [role=separator]";
+
 /** `arranging`: what is chosen on the picture goes before what is played. */
 function useKeys(arranging: boolean) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as Element;
-      if (e.defaultPrevented || target.closest("input, textarea, select, [role=slider]:not([data-position]), [role=separator], [role=menu], [role=listbox], [role=dialog]")) return;
+      if (e.defaultPrevented || target.closest(ELSEWHERE)) return;
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
         const key = e.key.toLowerCase();
         if (key !== "z" && key !== "y") return;
@@ -280,7 +285,7 @@ function useKeys(arranging: boolean) {
         else undo();
         return;
       }
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || target.closest(CONTROLS)) return;
       // On many keyboards, + is typed with Shift.
       if (e.key === "+" || e.key === "=" || e.key === "-") return zoomBy(e.key === "-" ? 1 / ZOOM_STEP : ZOOM_STEP);
       if (e.shiftKey) return;

@@ -2,7 +2,7 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useM
 import { cueAt, cueLines } from "../pipeline/cues.ts";
 import { useSubtitles } from "../state/cues.ts";
 import { currentTime, onTick, usePlayback, useTime } from "../state/playback.ts";
-import { setStyle } from "../state/session.ts";
+import { setPlace } from "../state/session.ts";
 import { type Part, partsOf, placeOf, presenceAt, type SubtitleStyle } from "../style/style.ts";
 import { useT } from "./i18n.ts";
 import { Guides } from "./Layers.tsx";
@@ -90,6 +90,8 @@ export function Overlay({ style, ratio }: { style: SubtitleStyle; ratio: number 
   );
 }
 
+let drags = 0;
+
 /** What a subtitle shows in one place. It can be dragged, or moved with the arrow keys. */
 function Movable({ isVerse, lines, style, spoken }: Part<Shown> & { spoken?: number }) {
   const m = useT();
@@ -97,8 +99,6 @@ function Movable({ isVerse, lines, style, spoken }: Part<Shown> & { spoken?: num
   const grab = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const [guides, setGuides] = useState<{ x: boolean; y: boolean } | null>(null);
   const name = isVerse ? "verse" : style.versePlace && lines[0][0].below ? "below" : "all";
-  const move = (x: number, y: number) => setStyle(isVerse ? { versePlace: { align: style.align, width: style.width, x, y } } : { x, y });
-
   const place = (left: number, top: number) => {
     const own = box.current;
     if (!own) return;
@@ -110,12 +110,13 @@ function Movable({ isVerse, lines, style, spoken }: Part<Shown> & { spoken?: num
     if (middle.x) x = 50;
     if (middle.y) y = 50;
     setGuides(middle);
-    move(Math.round(x * 10) / 10, Math.round(y * 10) / 10);
+    setPlace(isVerse, { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }, `drag ${drags}`, Infinity);
   };
 
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 || !e.isPrimary) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    drags++;
     const own = e.currentTarget.getBoundingClientRect();
     const frame = frameOf(e.currentTarget).getBoundingClientRect();
     grab.current = { x: e.clientX, y: e.clientY, left: own.left - frame.left, top: own.top - frame.top };
@@ -135,7 +136,7 @@ function Movable({ isVerse, lines, style, spoken }: Part<Shown> & { spoken?: num
     if (!by) return;
     e.preventDefault();
     e.stopPropagation();
-    move(clamp(style.x + by[0]), clamp(style.y + by[1]));
+    setPlace(isVerse, { x: clamp(style.x + by[0]), y: clamp(style.y + by[1]) });
   };
 
   return (

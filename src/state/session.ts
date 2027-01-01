@@ -10,7 +10,7 @@ import type { Lang, Stretch, Word } from "../pipeline/types.ts";
 import type { Place, Verse } from "../quran/find.ts";
 import { quote } from "../quran/quote.ts";
 import { type Background, PLAIN } from "../scene/background.ts";
-import type { SubtitleStyle } from "../style/style.ts";
+import type { Place as Spot, SubtitleStyle } from "../style/style.ts";
 import { GeminiError, type GeminiErrorCode } from "../translate/gemini.ts";
 import { type TranslationProgress, type TranslationResult, translateWords } from "../translate/translate.ts";
 import { activeTrackOf, activeWordsOf } from "./cues.ts";
@@ -19,11 +19,13 @@ import { closeFiles, openFiles } from "./files.ts";
 import { type Appearance, type FrameShape, loadSettings, type Mode, openProject, type Project, saveProject, saveSettings, type TrackId, type TranslationTrack } from "./library.ts";
 import { linkOf, openLink } from "./link.ts";
 import { clearFailed, mediaDuration, playOnly, preservePlayback, resetPlayback } from "./playback.ts";
-import { type Arrangement, arrangementOf } from "./scene.ts";
 import { createStore, useStore } from "./store.ts";
 
-/** What a step took the place of: the words of a track, all that depends on where the recording is cut, or what is on the picture. */
-export type UndoEntry = { track: TrackId; words: Word[] } | { track: TrackId; cut: CutState } | { scene: Arrangement };
+/**
+ * What a step took the place of: the words of a track, with the surah that was chosen for them if that changed too; all
+ * that depends on where the recording is cut; or other parts of the project, such as its look.
+ */
+export type UndoEntry = { track: TrackId; words: Word[]; surah?: number } | { track: TrackId; cut: CutState } | { before: Partial<Project> };
 
 export interface TranslationErrorState {
   code: GeminiErrorCode;
@@ -48,7 +50,7 @@ export interface Session {
   translationError: TranslationErrorState | null;
   /** The browser refused to keep the transcript: it will be gone with the page. */
   unsaved: boolean;
-  /** Earlier and undone versions of the words, scoped to their track. */
+  /** The steps that can be undone, and those that were. */
   past: UndoEntry[];
   future: UndoEntry[];
 }
@@ -80,7 +82,10 @@ export const currentFile = () => file;
 
 session.subscribe(() => playOnly(session.get().project?.clips));
 
-const UNDO_STEPS = 100;
+const UNDO_STEPS = 200;
+
+/** One more step to undo. Those that were undone before it are gone. */
+const stepped = (step: UndoEntry) => ({ past: [...session.get().past.slice(1 - UNDO_STEPS), step], future: [] });
 
 // Saving
 
@@ -411,7 +416,7 @@ export async function regenerate({ langs, fast, surah, part }: AgainOptions): Pr
       onSound: (peaks) => void loud.push(peaks),
       onWords: (words) => void heard.push(...words),
     });
-    const { project: latest, past } = session.get();
+    const { project: latest } = session.get();
     if (!current() || !latest) return "stopped";
     if (part !== undefined) return putInPart(part, heard) ? "done" : "nothing";
 
@@ -429,8 +434,7 @@ export async function regenerate({ langs, fast, surah, part }: AgainOptions): Pr
         // The verses take the place of these words by themselves.
         ...(latest.murottal && { murottal: { surah, heard: words, since: { words: 0, heard: 0 } } }),
       },
-      past: [...past.slice(1 - UNDO_STEPS), { track: activeTrackOf(latest), cut: cutStateOf(latest) }],
-      future: [],
+      ...stepped({ track: activeTrackOf(latest), cut: cutStateOf(latest) }),
       progress: null,
     });
     return "done";
@@ -487,9 +491,9 @@ export function canCut(state = session.get()): boolean {
 
 /** Cuts the recording in another way. */
 function cut(clips: Clip[]) {
-  const { project, past } = session.get();
+  const { project } = session.get();
   if (!project || !canCut()) return;
-  session.set({ past: [...past.slice(1 - UNDO_STEPS), { track: activeTrackOf(project), cut: cutStateOf(project) }], future: [] });
+  session.set(stepped({ track: activeTrackOf(project), cut: cutStateOf(project) }));
   change(cutAnew(project, clips));
 }
 
@@ -594,31 +598,45 @@ function writeTrackWords(project: Project, track: TrackId, words: Word[]): Parti
 export const isLocked = (project: Project | null) => project?.murottal?.since !== undefined;
 
 function setTrackWords(track: TrackId, words: Word[]) {
-  const { project, past } = session.get();
+  const { project } = session.get();
   if (!project || isLocked(project)) return;
   const current = track === "original" ? project.words : (project.translations?.[track]?.words ?? project.words);
   if (words === current) return;
-  session.set({ past: [...past.slice(1 - UNDO_STEPS), { track, words: current }], future: [] });
+  session.set(stepped({ track, words: current }));
   change(writeTrackWords(project, track, words));
 }
 
+/** What a project has where `part` has something else. */
+const sameParts = (project: Project, part: Partial<Project>): Partial<Project> =>
+  Object.fromEntries(Object.keys(part).map((key) => [key, project[key as keyof Project]]));
+
 /** What is there now that going to this step takes the place of. */
 function stateFor(project: Project, step: UndoEntry): UndoEntry {
-  if ("scene" in step) return { scene: arrangementOf(project) };
+  if ("before" in step) return { before: sameParts(project, step.before) };
   const { track } = step;
   if ("cut" in step) return { track: activeTrackOf(project), cut: cutStateOf(project) };
-  return { track, words: track === "original" ? project.words : (project.translations?.[track]?.words ?? project.words) };
+  const words = track === "original" ? project.words : (project.translations?.[track]?.words ?? project.words);
+  return { track, words, ...("surah" in step && { surah: project.murottal?.surah }) };
 }
 
 /** What changes when this step is taken. */
 function changesIn(project: Project, step: UndoEntry): Partial<Project> {
-  if ("scene" in step) return step.scene;
-  return { ...("cut" in step ? step.cut : writeTrackWords(project, step.track, step.words)), activeTrack: step.track };
+  if ("before" in step) return step.before;
+  const { murottal } = project;
+  return {
+    ...("cut" in step ? step.cut : writeTrackWords(project, step.track, step.words)),
+    ...("surah" in step && murottal && { murottal: { ...murottal, surah: step.surah } }),
+    activeTrack: step.track,
+  };
 }
 
 /** Whether this step can be taken now. */
-export const canGoTo = (step: UndoEntry | undefined, state = session.get()): boolean =>
-  step !== undefined && ("scene" in step || (!isLocked(state.project) && (!("cut" in step) || canCut(state))));
+export function canGoTo(step: UndoEntry | undefined, state = session.get()): boolean {
+  if (!step) return false;
+  // A translation that is running would bring itself back.
+  if ("before" in step) return !("translations" in step.before) || !state.translation;
+  return !isLocked(state.project) && (!("cut" in step) || canCut(state));
+}
 
 function setActiveWords(words: Word[]) {
   const { project } = session.get();
@@ -631,7 +649,12 @@ export function undo() {
   const step = past.at(-1);
   if (!project || !step || !canGoTo(step)) return;
   session.set({ past: past.slice(0, -1), future: [stateFor(project, step), ...future] });
-  change(changesIn(project, step));
+  changeAndRemember(changesIn(project, step));
+}
+
+/** Undoes this step, if it's still there, and with it whatever was done since. */
+export function undoFrom(step: UndoEntry | undefined) {
+  while (step && session.get().past.includes(step) && canGoTo(session.get().past.at(-1))) undo();
 }
 
 export function redo() {
@@ -639,7 +662,7 @@ export function redo() {
   const [step, ...rest] = future;
   if (!project || !step || !canGoTo(step)) return;
   session.set({ past: [...past, stateFor(project, step)], future: rest });
-  change(changesIn(project, step));
+  changeAndRemember(changesIn(project, step));
 }
 
 /** Replaces activeWords[from..to), keeping the paragraph start where it was. */
@@ -769,7 +792,7 @@ export function placeVerse(verse: Verse, place: Place, cite: "id" | "en" | null)
 /** Keeps a quotation as it was heard, and doesn't bring it up again. */
 export function leaveAsHeard(start: number, end: number) {
   const { project } = session.get();
-  if (project) change({ leftAsHeard: [...(project.leftAsHeard ?? []), [start, end]] });
+  if (project) revise({ leftAsHeard: [...(project.leftAsHeard ?? []), [start, end]] });
 }
 
 // Recitations
@@ -790,14 +813,14 @@ export function showVerses(verses: Word[], count: number) {
 
 /** Puts verses in the place of all that was heard. Undoing this brings that back; null: it stays. */
 export function putVerses(verses: Word[] | null) {
-  const { project, past } = session.get();
+  const { project } = session.get();
   if (!project?.murottal?.since) return;
   const { since, ...murottal } = project.murottal;
   const words = unplacedIn(project);
   // All at once: whoever is told of a change must not see the verses in place and still asked for.
   session.set({
     project: { ...project, words: verses?.length ? [...words.slice(0, since.words), ...verses] : words, murottal },
-    ...(verses?.length && { past: [...past.slice(1 - UNDO_STEPS), { track: "original" as const, words }], future: [] }),
+    ...(verses?.length && stepped({ track: "original", words })),
   });
   save();
 }
@@ -806,8 +829,8 @@ export function putVerses(verses: Word[] | null) {
 export function putVersesAgain(verses: Word[], surah: number | undefined) {
   const { project } = session.get();
   if (!project?.murottal || isLocked(project)) return;
-  change({ murottal: { ...project.murottal, surah } });
-  setTrackWords("original", verses);
+  session.set(stepped({ track: "original", words: project.words, surah: project.murottal.surah }));
+  change({ words: verses, murottal: { ...project.murottal, surah } });
 }
 
 /** Puts other words, or none, in the place of words[from..to) of the original. */
@@ -828,7 +851,7 @@ export function deleteTranslation(lang: Lang) {
   const next = { ...project.translations };
   delete next[lang];
   const activeTrack = project.activeTrack === lang ? "original" : project.activeTrack;
-  change({ translations: Object.keys(next).length ? next : undefined, activeTrack });
+  revise({ translations: Object.keys(next).length ? next : undefined, activeTrack });
 }
 
 export function clearTranslationError() {
@@ -867,6 +890,8 @@ export async function startTranslation(options: StartTranslationOptions): Promis
     translationError: null,
   });
 
+  /** However many batches it takes, this is one step to undo. */
+  let isStep = false;
   const applyTrack = (result: TranslationResult) => {
     const latest = session.get().project;
     if (!latest || !current()) return;
@@ -883,7 +908,9 @@ export async function startTranslation(options: StartTranslationOptions): Promis
         translations: { ...latest.translations, [options.targetLang]: track },
         activeTrack: options.targetLang,
       },
+      ...(!isStep && stepped({ before: { translations: latest.translations, activeTrack: latest.activeTrack } })),
     });
+    isStep = true;
     save();
   };
 
@@ -919,62 +946,93 @@ export async function startTranslation(options: StartTranslationOptions): Promis
   }
 }
 
-// Settings
+// Settings, and what is on the picture
 
-export const rename = (name: string) => change({ name });
-
-/** Talks and recitations have their own subtitles, each like those of the last one. */
-const saveAppearance = ({ murottal, cues, style }: Project, part: Partial<Appearance>) =>
-  saveSettings(murottal ? { murottal: { cues, style, ...part } } : part);
-
-export function setCueOptions(part: Partial<CueOptions>) {
-  const { project } = session.get();
-  if (!project) return;
-  const cues = { ...project.cues, ...part };
-  saveAppearance(project, { cues });
-  change({ cues });
+/** Whether two parts of a project are alike. What both share isn't looked through. */
+function isAlike(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  const [one, other] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  return [...new Set([...Object.keys(one), ...Object.keys(other)])].every((key) => isAlike(one[key], other[key]));
 }
 
-export function setStyle(part: Partial<SubtitleStyle>) {
+/** What was chosen last is how the next recording starts. Talks and recitations each have their own subtitles. */
+function remember({ murottal, picture }: Project, part: Partial<Project>) {
+  const look: Partial<Appearance> = {
+    ...(part.cues && { cues: part.cues }),
+    ...(part.style && { style: part.style }),
+    // What is around a picture was chosen for that.
+    ...(!picture && "background" in part && { background: part.background }),
+  };
+  const shape = picture ? undefined : part.shape;
+  if (!shape && Object.keys(look).length === 0) return;
+  saveSettings({ ...(murottal ? { murottal: { ...loadSettings().murottal, ...look } } : look), ...(shape && { shape }) });
+}
+
+/** Changes the project, and with it what the next one starts with. */
+function changeAndRemember(part: Partial<Project>) {
   const { project } = session.get();
   if (!project) return;
-  const style = { ...project.style, ...part };
-  saveAppearance(project, { style });
-  change({ style });
+  remember(project, part);
+  change(part);
 }
 
 /** Moving a slider makes many changes. They are one step to undo, unless this much time passes between two (ms). */
 const PAUSE = 1000;
-let going: { step: UndoEntry; key: string; at: number } | null = null;
+let going: { step: { before: Partial<Project> }; key: string; at: number } | null = null;
 
-/** Changes what is on the picture. Changes with the same key that come one after the other are one step to undo. */
-export function arrange(part: Partial<Arrangement>, key?: string, pause = PAUSE) {
-  const { project, past } = session.get();
-  if (!project) return;
-  const goesOn = key !== undefined && going?.key === key && going.step === past.at(-1) && Date.now() - going.at < pause;
+/**
+ * Changes settings of the project, or what is on its picture. That is a step to undo, unless nothing is different. Changes
+ * with the same key that come one after the other are one step.
+ */
+export function revise(part: Partial<Project>, key?: string, pause = PAUSE) {
+  const { project, past, future } = session.get();
+  if (!project || isAlike(sameParts(project, part), part)) return;
+  const goesOn = key !== undefined && going?.key === key && going.step === past.at(-1) && !future.length && Date.now() - going.at < pause;
   if (!goesOn) {
-    const step = { scene: arrangementOf(project) };
-    session.set({ past: [...past.slice(1 - UNDO_STEPS), step], future: [] });
+    const step = { before: sameParts(project, part) };
+    session.set(stepped(step));
     going = key === undefined ? null : { step, key, at: 0 };
+  } else if (going && isAlike(going.step.before, part)) {
+    // Back where it was.
+    session.set({ past: past.slice(0, -1) });
+    going = null;
   }
   if (going) going.at = Date.now();
-  change(part);
+  changeAndRemember(part);
+}
+
+/** Sliders and color fields change a number or a color, and do that many times. Everything else is a step of its own. */
+const keyOf = (what: string, part: object): string | undefined =>
+  Object.values(part).every((value) => typeof value === "number" || /^#/.test(String(value))) ? `${what} ${Object.keys(part).join()}` : undefined;
+
+export const rename = (name: string) => revise({ name }, "name");
+
+export function setCueOptions(part: Partial<CueOptions>) {
+  const { project } = session.get();
+  if (project) revise({ cues: { ...project.cues, ...part } }, keyOf("cues", part));
+}
+
+export function setStyle(part: Partial<SubtitleStyle>, key = keyOf("style", part), pause?: number) {
+  const { project } = session.get();
+  if (project) revise({ style: { ...project.style, ...part } }, key, pause);
+}
+
+/** Changes where subtitles are; `isVerse`: the verses in them, which have a place of their own. */
+export function setPlace(isVerse: boolean, part: Partial<Spot>, key = keyOf(isVerse ? "verse" : "style", part), pause?: number) {
+  const place = session.get().project?.style.versePlace;
+  if (!isVerse) setStyle(part, key, pause);
+  else if (place) setStyle({ versePlace: { ...place, ...part } }, key, pause);
 }
 
 /** What is behind the layers. Where there is no picture, the next recording starts with it too. */
 export function setBackground(part: Partial<Background>) {
   const { project } = session.get();
-  if (!project) return;
-  const background = { ...PLAIN, ...project.background, ...part };
-  if (!project.picture) saveAppearance(project, { background });
-  arrange({ background }, `background ${Object.keys(part).join()}`);
+  if (project) revise({ background: { ...PLAIN, ...project.background, ...part } }, keyOf("background", part));
 }
 
 /** The shape of the frame; null: that of the recording's own picture. */
 export function setShape(shape: FrameShape | null) {
   const { project } = session.get();
-  if (!project) return;
-  if (!shape) return arrange({ framed: undefined });
-  if (!project.picture) saveSettings({ shape });
-  arrange({ shape, framed: project.picture && true });
+  if (project) revise(shape ? { shape, framed: project.picture && true } : { framed: undefined });
 }

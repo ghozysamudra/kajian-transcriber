@@ -8,10 +8,6 @@ import type { FrameShape, Project } from "./library.ts";
 
 // What a project has on its picture, see scene/scene.ts.
 
-/** All that says what it is. */
-export type Arrangement = Pick<Project, "background" | "layers" | "framed" | "shape">;
-export const arrangementOf = ({ background, layers, framed, shape }: Project): Arrangement => ({ background, layers, framed, shape });
-
 export const SHAPES: Record<FrameShape, [width: number, height: number]> = { "16:9": [16, 9], "9:16": [9, 16], "1:1": [1, 1] };
 
 /** The picture of the recording, if the frame is as large; otherwise the frame has a shape that was chosen. */

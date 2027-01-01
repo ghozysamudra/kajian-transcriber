@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { fitZoom, rulerSteps, setZoom, setZoomLevel, zoom, zoomBy, zoomLevel } from "./zoom.ts";
+import { fitZoom, rulerSteps, setZoom, setZoomLevel, zoom, ZOOM_STEP, zoomBy, zoomByPinch, zoomByWheel, zoomLevel } from "./zoom.ts";
 
 beforeEach(() => {
   zoom.set({ seconds: 3.2, farthest: 3.2 });
@@ -33,6 +33,23 @@ describe("zoom", () => {
       setZoomLevel(level);
       expect(zoomLevel(zoom.get())).toBeCloseTo(level);
     }
+  });
+
+  test("a pinch goes as far in every browser, and a turn of a wheel about as far as a button", () => {
+    fitZoom(3600, 720);
+    const from = (act: () => void) => {
+      setZoom(100);
+      act();
+      return 100 / zoom.get().seconds;
+    };
+    // As Chrome and Firefox tell of it: −100 ln(scale), in many small events.
+    const pinched = from(() => {
+      for (let i = 0; i < 20; i++) zoomByWheel((-100 * Math.log(1.5)) / 20);
+    });
+    expect(pinched).toBeCloseTo(2.25);
+    expect(from(() => zoomByPinch(1.5))).toBeCloseTo(pinched);
+    expect(from(() => zoomByPinch(1 / 1.5))).toBeCloseTo(1 / pinched);
+    for (const notch of [-48, -100, -120]) expect(from(() => zoomByWheel(notch))).toBeCloseTo(ZOOM_STEP, 1);
   });
 
   test("times on the ruler are never too close to each other", () => {

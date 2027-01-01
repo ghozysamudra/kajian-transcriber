@@ -37,6 +37,8 @@ export interface SubtitleStyle extends Place {
   belowScale: number;
   /** null: like the other text. */
   belowColor: string | null;
+  /** How far it is from the verse, in percent of the font size. null: as far as the letters need it, and what marks them. */
+  belowGap: number | null;
 
   /** What marks the word being spoken. */
   highlight: "none" | "color" | "box";
@@ -74,6 +76,7 @@ export const STYLE_DEFAULTS: SubtitleStyle = {
   arabicColor: null,
   belowScale: 0.75,
   belowColor: null,
+  belowGap: null,
   highlight: "none",
   highlightColor: "#ffd23f",
   outline: 7,
@@ -167,8 +170,11 @@ export function partsOf<W extends { quran?: string }>(lines: W[][], style: Subti
   return parts.filter(({ lines }) => lines.length > 0);
 }
 
-/** How far a verse is from what follows below it, at least, next to the font size. The box around a word needs more. */
-export const verseGap = ({ arabicScale, highlight }: SubtitleStyle) => arabicScale * (highlight === "box" ? 0.3 : 0.12);
+/** How far a verse has to be from what is below it, next to the font size. The box around a word needs more. */
+export const leastGap = ({ arabicScale, highlight }: SubtitleStyle) => arabicScale * (highlight === "box" ? 0.3 : 0.12);
+
+/** How far it is from its translation, where these aren't apart. */
+export const verseGap = (style: SubtitleStyle) => (style.belowGap === null ? leastGap(style) : style.belowGap / 100);
 
 /**
  * How far the parts of a subtitle go down, or up (negative), so that they don't cover each other. The verse makes room, as

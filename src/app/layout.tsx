@@ -5,7 +5,7 @@ import { type Cue, cueLines, type Shown } from "../pipeline/cues.ts";
 import { isArabic, isReference } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { arabicFont, latinFont, nearestWeight, writtenIn } from "../style/fonts.ts";
-import { makeRoom, partsOf, placeOf, type SubtitleStyle, verseGap } from "../style/style.ts";
+import { leastGap, makeRoom, partsOf, placeOf, type SubtitleStyle } from "../style/style.ts";
 import { Subtitle } from "./Subtitle.tsx";
 
 const wordsIn = (el: Element) => el.querySelectorAll<HTMLElement>("[data-word]");
@@ -49,7 +49,7 @@ export function settle(parts: readonly HTMLElement[], style: SubtitleStyle): voi
   if (!frame) return;
   for (const part of parts) part.style.transform = "";
   tighten(parts.flatMap((part) => [...part.querySelectorAll<HTMLElement>(".subtitle")]));
-  const shifts = makeRoom(parts.map((part) => rectIn(frame, part)), frame, verseGap(style) * emIn(style, frame));
+  const shifts = makeRoom(parts.map((part) => rectIn(frame, part)), frame, leastGap(style) * emIn(style, frame));
   parts.forEach((part, i) => {
     // In the unit of the frame, which can become larger or smaller.
     if (shifts[i]) part.style.transform = `translateY(${(shifts[i] / frame.height) * 100}cqh)`;
@@ -229,7 +229,7 @@ export async function layOut(
           const subtitle = subtitles[next++];
           return { box: rectIn(origin, subtitle), lines: measured(subtitle, lines.flat(), style.align) };
         });
-        const shifts = makeRoom(parts.map(({ box }) => box), frame, verseGap(style) * em);
+        const shifts = makeRoom(parts.map(({ box }) => box), frame, leastGap(style) * em);
         placed[b] = {
           boxes: parts.map(({ box }, i) => lower(box, shifts[i])),
           lines: parts.flatMap(({ lines }, i) =>

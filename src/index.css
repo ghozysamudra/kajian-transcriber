@@ -29,6 +29,10 @@
   #root {
     height: 100%;
   }
+  /* Dialogs and menus stand beside it, and so in front of everything in it. */
+  #root {
+    isolation: isolate;
+  }
   html {
     -webkit-text-size-adjust: 100%;
   }
@@ -206,8 +210,28 @@
 .subtitle:not([data-highlight="none"]) [data-said="true"] {
   color: var(--mark-color);
 }
+.subtitle[data-shadow] {
+  text-shadow: 0.03em 0.05em 0.09em var(--shadow-color);
+}
+/*
+ * In Safari and in saved files, letters with an outline cast the shadow of both. In Chrome and Firefox, it is that of the
+ * letters alone, which the outline hides, or which falls on it. There, a filter does better. It has to leave out the word in
+ * its box, as the box would cast a shadow too. In Safari, filters may cut off what reaches out of a line.
+ */
+@supports not (font: -apple-system-body) {
+  .subtitle[data-shadow="outline"] {
+    text-shadow: none;
+  }
+  .subtitle[data-shadow="outline"]:not([data-highlight="box"]) > span,
+  .subtitle[data-shadow="outline"] > .below,
+  .subtitle[data-shadow="outline"][data-highlight="box"] > :not(.below) [data-word]:not(:has([data-said="true"])) {
+    filter: drop-shadow(calc(var(--size) * 0.03cqmin) calc(var(--size) * 0.05cqmin) calc(var(--size) * 0.045cqmin) var(--shadow-color));
+  }
+}
+/* In its box there is no picture to set the word off from: an outline would only make its letters thicker. */
 .subtitle[data-highlight="box"] [data-said="true"] {
   text-shadow: none;
+  -webkit-text-stroke-width: 0;
 }
 .subtitle[data-highlight="box"] [data-said="true"]::before {
   background: var(--mark-box);

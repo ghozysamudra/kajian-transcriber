@@ -37,9 +37,9 @@ already in this repository, in `public/quran`.
 - **Lets you correct the text.** Click a word to hear it. Select words to edit them, or to have them heard again as
   another language. Words the models were unsure of are underlined with dots. Find and replace covers the whole
   transcript, and everything can be undone.
-- **Cuts the recording.** Zoom the timeline in until you see word by word, split at the playhead, and delete the parts you
-  don't need. Subtitles move along, and every export follows the cut. The file itself stays as it is, so a deleted part can
-  always be restored.
+- **Cuts the recording.** Zoom the timeline in until you see word by word, also by pinching on a trackpad, split at the
+  playhead, and delete the parts you don't need. Subtitles move along, and every export follows the cut. The file itself
+  stays as it is, so a deleted part can always be restored.
 - **Regenerates subtitles.** The whole recording, or only one part, is heard again, for example with other languages. The
   old text stays until this is done, and can be brought back.
 - **Recognizes quotations of the Quran.** The app suggests the surah and ayah of a recitation it finds. Once you agree,
@@ -53,7 +53,8 @@ already in this repository, in `public/quran`.
 - **Previews and styles them** on the video itself: fonts for Latin and Arabic letters (Arabic starts out in LPMQ Isep
   Misbah, the font of the Indonesian Ministry of Religious Affairs for the Quran), size, colors, outline, shadow, a box
   with its padding, a mark on the word being spoken, and subtitles that fade in and out. Drag the subtitle to place it.
-  An ayah and its translation can be apart, for example the ayah in the middle and the translation at the bottom.
+  Set how far an ayah is from its translation, or put them in different places, for example the ayah in the middle and the
+  translation at the bottom.
 - **Adds a background, images and videos.** Choose a solid color or a gradient, then put logos, photos and videos in
   front of it as layers: drag them to move them, drag a corner to resize them, change their order, and set when each is
   seen. A dark gradient behind the subtitles keeps them easy to read on a bright picture. A video recording can also be
@@ -61,8 +62,11 @@ already in this repository, in `public/quran`.
 - **Translates with your own Gemini API key (BYOK).** Translate Arabic, Indonesian or English transcripts into any of
   the three languages using a free Google AI Studio key, with an in-app step-by-step guide to create one. Translations
   live as separate editable tracks alongside the original transcript and work with preview and every export format.
-- **Exports** MP4 video with the styled subtitles burned in (full recording or a clip, for both video and audio-only
-  files), plus SRT, VTT, ASS (with fonts, colors and position) and plain text, with or without times.
+- **Undoes and redoes** every change to the text, the subtitles and their look, the layers and the cuts, up to 200 steps
+  while the transcript is open.
+- **Exports** MP4 video up to 4K with the styled subtitles burned in (full recording or a clip, for both video and
+  audio-only files), plus SRT, VTT, ASS (with fonts, colors and position), a Word document, which Google Docs opens too,
+  and plain text, with or without times.
 
 Transcripts are kept in the browser. The recording is not copied. Chrome and Edge keep a link to the file,
 so it opens again after a reload, sometimes after asking for permission. In Safari and Firefox, choose the file again.

@@ -85,13 +85,15 @@ export function readsRightToLeft(words: { text: string; quran?: string }[]): boo
   return arabic * 2 > all;
 }
 
+/** Whether a word is in Arabic script. Numbers and signs go with the language they were spoken in, or with the word before. */
+export const isInArabic = (w: { text: string; lang?: Lang }, before = false) => (/\p{L}/u.test(w.text) ? isArabic(w.text) : w.lang ? w.lang === "ar" : before);
+
 /** Runs of neighbouring words in Arabic script or not. */
 export function scriptRuns<T extends { text: string; lang?: Lang }>(words: T[]): { arabic: boolean; words: T[] }[] {
   const runs: { arabic: boolean; words: T[] }[] = [];
   for (const w of words) {
     const last = runs.at(-1);
-    // Numbers and signs go with the language they were spoken in.
-    const arabic = /\p{L}/u.test(w.text) ? isArabic(w.text) : w.lang ? w.lang === "ar" : (last?.arabic ?? false);
+    const arabic = isInArabic(w, last?.arabic);
     if (last && last.arabic === arabic) last.words.push(w);
     else runs.push({ arabic, words: [w] });
   }
@@ -101,15 +103,17 @@ export function scriptRuns<T extends { text: string; lang?: Lang }>(words: T[]):
 const RLM = "\u200F";
 
 /**
- * The words as one line of text. A full stop or comma at the edge of an Arabic phrase would jump to its other side in
- * players and editors that lay out every line from left to right; an invisible right-to-left mark keeps it in place.
+ * An Arabic phrase for a line that reads from left to right. There, a full stop or comma at its edge would jump to its other
+ * side; an invisible right-to-left mark keeps it in place.
  */
+export const heldInPlace = (phrase: string) => (/^[^\p{L}\p{N}]/u.test(phrase) ? RLM : "") + phrase + (/[^\p{L}\p{M}\p{N}]$/u.test(phrase) ? RLM : "");
+
+/** The words as one line of text, for players and editors that lay out every line from left to right. */
 export function lineText(words: Pick<Word, "text" | "lang">[]): string {
   return scriptRuns(words)
     .map((run) => {
       const text = run.words.map((w) => w.text).join(" ");
-      if (!run.arabic) return text;
-      return (/^[^\p{L}\p{N}]/u.test(text) ? RLM : "") + text + (/[^\p{L}\p{M}\p{N}]$/u.test(text) ? RLM : "");
+      return run.arabic ? heldInPlace(text) : text;
     })
     .join(" ");
 }

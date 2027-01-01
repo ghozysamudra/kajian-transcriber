@@ -38,9 +38,9 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
 - **Memperbaiki teks.** Klik sebuah kata untuk mendengarnya. Pilih beberapa kata untuk mengeditnya, atau agar
   didengarkan ulang sebagai bahasa lain. Kata yang kurang diyakini model diberi garis bawah titik-titik. Cari dan ganti
   berlaku untuk seluruh transkrip, dan semuanya bisa diurungkan.
-- **Memotong rekaman.** Perbesar garis waktu sampai terlihat kata demi kata, potong di posisi putar, lalu hapus bagian yang
-  tidak perlu. Subtitle ikut bergeser, dan semua ekspor mengikuti hasil potongan. File aslinya tidak berubah, jadi bagian
-  yang dihapus selalu bisa dikembalikan.
+- **Memotong rekaman.** Perbesar garis waktu sampai terlihat kata demi kata, juga dengan mencubit di trackpad, potong di
+  posisi putar, lalu hapus bagian yang tidak perlu. Subtitle ikut bergeser, dan semua ekspor mengikuti hasil potongan.
+  File aslinya tidak berubah, jadi bagian yang dihapus selalu bisa dikembalikan.
 - **Membuat ulang subtitle.** Seluruh rekaman atau satu bagian saja didengarkan lagi, misalnya dengan pilihan bahasa yang
   lain. Teks lama tetap ada sampai selesai, dan bisa dikembalikan.
 - **Mengenali kutipan Al-Qur'an.** Aplikasi mengusulkan surah dan ayat dari bacaan yang ditemukannya. Setelah Anda
@@ -54,7 +54,8 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
 - **Melihat pratinjau dan mengatur gayanya** langsung di atas video: font untuk huruf Latin dan Arab (bawaan untuk Arab:
   LPMQ Isep Misbah, font Al-Qur'an dari Kementerian Agama RI), ukuran, warna, garis tepi, bayangan, kotak beserta
   padding-nya, penanda pada kata yang sedang diucapkan, serta subtitle yang muncul dan hilang perlahan (fade). Seret
-  subtitle untuk memindahkannya. Ayat dan terjemahannya bisa dipisah, misalnya ayat di tengah dan terjemahannya di bawah.
+  subtitle untuk memindahkannya. Jarak antara ayat dan terjemahannya bisa diatur, atau keduanya dipisah, misalnya ayat di
+  tengah dan terjemahannya di bawah.
 - **Menambahkan latar, gambar, dan video.** Beri latar polos atau gradasi, lalu taruh logo, foto, dan video di depannya
   sebagai lapisan: seret untuk memindahkannya, tarik sudutnya untuk mengubah ukurannya, atur urutannya, dan tentukan kapan
   masing-masing tampil. Gradasi gelap di belakang subtitle menjaga teksnya tetap mudah dibaca di atas gambar yang terang.
@@ -62,8 +63,11 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
 - **Menerjemahkan dengan kunci API Gemini sendiri (BYOK).** Terjemahkan transkrip Arab, Indonesia, atau Inggris ke bahasa
   lain memakai kunci Google AI Studio gratis, lengkap dengan panduan langkah demi langkah di dalam aplikasi. Hasil
   terjemahan disimpan sebagai jalur terpisah yang dapat diedit, dipratinjau, dan diekspor ke semua format.
-- **Mengekspor** video MP4 dengan subtitle bergaya yang menyatu dengan gambar (rekaman penuh atau klip, untuk file video
-  maupun audio saja), juga SRT, VTT, ASS (dengan font, warna, dan posisi), serta teks biasa dengan atau tanpa waktu.
+- **Mengurungkan dan mengulangi** setiap perubahan pada teks, subtitle dan gayanya, lapisan, serta potongan, sampai 200
+  langkah selama transkripnya terbuka.
+- **Mengekspor** video MP4 sampai 4K dengan subtitle bergaya yang menyatu dengan gambar (rekaman penuh atau klip, untuk
+  file video maupun audio saja), juga SRT, VTT, ASS (dengan font, warna, dan posisi), dokumen Word yang juga dibuka oleh
+  Google Docs, serta teks biasa dengan atau tanpa waktu.
 
 Transkrip disimpan di browser. Rekamannya tidak disalin. Chrome dan Edge menyimpan tautan ke filenya, sehingga rekaman
 terbuka lagi setelah halaman dimuat ulang, kadang setelah meminta izin. Di Safari dan Firefox, pilih kembali filenya.

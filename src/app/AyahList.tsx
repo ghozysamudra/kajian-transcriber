@@ -11,12 +11,12 @@ import { commentaryOf, useWords } from "../state/cues.ts";
 import { facts } from "../state/facts.ts";
 import { placeAgain, placement, textsOf } from "../state/murottal.ts";
 import { currentTime, seek } from "../state/playback.ts";
-import { editText, isLocked, replaceOriginal, session, undo, useSession } from "../state/session.ts";
+import { editText, isLocked, replaceOriginal, session, useSession } from "../state/session.ts";
 import { useStore } from "../state/store.ts";
 import { AyahEditor } from "./AyahEditor.tsx";
 import { Editor } from "./Editor.tsx";
 import { t, useT } from "./i18n.ts";
-import { IconButton, showError, toasts, undoable } from "./parts.tsx";
+import { IconButton, showError, toasts, undoable, undoButton } from "./parts.tsx";
 import { SurahPicker } from "./SurahPicker.tsx";
 import type { Editing } from "./Transcript.tsx";
 import { directionOf, follow, type Found, foundIn, reveal, sameFound, sameWords, Words } from "./Words.tsx";
@@ -35,7 +35,7 @@ export function usePlacementToast() {
         toasts.add({
           title: passages.join(", "),
           description: m.placedDesc(count, unsure),
-          actions: [{ children: m.undo, size: "sm", variant: "secondary", onClick: undo }],
+          actions: [undoButton()],
         });
       }),
     [],

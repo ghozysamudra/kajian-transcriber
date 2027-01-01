@@ -102,13 +102,19 @@ async function pickVideoEncoder(
   return fallback ? { codec: fallback, hardwareAcceleration: "no-preference" } : null;
 }
 
+const QUALITIES: Record<VideoExportQuality, Quality> = { high: QUALITY_HIGH, medium: QUALITY_MEDIUM };
+
+/** Whether this browser can make a video of this size. */
+export const canEncode = async ({ width, height }: Frame, quality: VideoExportQuality) =>
+  (await pickVideoEncoder(width, height, QUALITIES[quality], true)) !== null;
+
 /**
  * Runs the MP4 decode / subtitle composite / WebCodecs encode pipeline. Designed to work identically in a dedicated
  * Web Worker (`OffscreenCanvas`) or on the main thread (`HTMLCanvasElement`).
  */
 export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer | null> {
   const { file, words, cues, placed, style, frame, from, to, parts, quality, maxFrameRate, scene, writable, signal, onProgress, createCanvas } = job;
-  const preset = quality === "high" ? QUALITY_HIGH : QUALITY_MEDIUM;
+  const preset = QUALITIES[quality];
 
   // It's closed when this function ends, so whatever still reads it has to be awaited, also in a `return`.
   using input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });

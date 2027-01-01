@@ -19,6 +19,15 @@ export function setZoom(seconds: number) {
 /** Above 1, less of the recording is shown, larger. */
 export const zoomBy = (factor: number) => setZoom(zoom.get().seconds / factor);
 
+/** How far a wheel zooms: a turn of a mouse's is one event, a pinch on a trackpad many small ones. */
+const WHEEL = { most: 20, factor: 0.02 };
+
+/** Zooms by how far a wheel was turned (px). That is also how most browsers tell of a pinch on a trackpad. */
+export const zoomByWheel = (turned: number) => zoomBy(Math.exp(-Math.min(WHEEL.most, Math.max(-WHEEL.most, turned)) * WHEEL.factor));
+
+/** Zooms by how much further apart two fingers are on a trackpad. There is little room for them, so that counts twice, as for a wheel. */
+export const zoomByPinch = (growth: number) => zoomBy(growth ** 2);
+
 /** From as far as it goes until all of the recording is in view. */
 export function fitZoom(duration: number, width: number) {
   const farthest = width > 0 ? Math.max(USUAL, (duration / width) * 100) : USUAL;

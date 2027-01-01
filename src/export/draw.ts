@@ -8,25 +8,39 @@ import type { Frame, Placed, Rect } from "./ass.ts";
 export type Canvas2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export type ExportCanvas = HTMLCanvasElement | OffscreenCanvas;
 
-export const SHAPE_SIZES: Record<FrameShape, Record<"1080p" | "720p", Frame>> = {
-  "16:9": { "1080p": { width: 1920, height: 1080 }, "720p": { width: 1280, height: 720 } },
-  "9:16": { "1080p": { width: 1080, height: 1920 }, "720p": { width: 720, height: 1280 } },
-  "1:1": { "1080p": { width: 1080, height: 1080 }, "720p": { width: 720, height: 720 } },
+/** Lines of a picture that is wider than high. 2160 are 4K. */
+const SIZES = ["2160p", "1080p", "720p"] as const;
+type Size = (typeof SIZES)[number];
+
+export const SHAPE_SIZES: Record<FrameShape, Record<Size, Frame>> = {
+  "16:9": { "2160p": { width: 3840, height: 2160 }, "1080p": { width: 1920, height: 1080 }, "720p": { width: 1280, height: 720 } },
+  "9:16": { "2160p": { width: 2160, height: 3840 }, "1080p": { width: 1080, height: 1920 }, "720p": { width: 720, height: 1280 } },
+  "1:1": { "2160p": { width: 2160, height: 2160 }, "1080p": { width: 1080, height: 1080 }, "720p": { width: 720, height: 720 } },
 };
 
-export type ExportResolution = "original" | "1080p" | "720p";
+export type ExportResolution = "original" | Size;
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
-/** Computes H.264-safe (even) output dimensions for a video or audio-only recording. */
+/**
+ * Computes H.264-safe (even) output dimensions for a video or audio-only recording. Apart from the original size, they are
+ * as large as fits in 3840 × 2160 and so on, upright or not. A smaller picture is enlarged: its subtitles are sharper then.
+ */
 export function outputDimensions(picture: Frame | undefined, shape: FrameShape, resolution: ExportResolution): Frame {
-  if (!picture) return SHAPE_SIZES[shape][resolution === "720p" ? "720p" : "1080p"];
-  if (resolution === "original") return { width: even(picture.width), height: even(picture.height) };
-  const cap = resolution === "720p" ? 720 : 1080;
-  const shorter = Math.min(picture.width, picture.height);
-  if (shorter <= cap) return { width: even(picture.width), height: even(picture.height) };
-  const scale = cap / shorter;
+  if (!picture) return SHAPE_SIZES[shape][resolution === "original" ? "1080p" : resolution];
+  let scale = 1;
+  if (resolution !== "original") {
+    const { width, height } = SHAPE_SIZES["16:9"][resolution];
+    scale = Math.min(width / Math.max(picture.width, picture.height), height / Math.min(picture.width, picture.height));
+  }
   return { width: even(picture.width * scale), height: even(picture.height * scale) };
+}
+
+/** What there is to choose from. A size that is about that of the picture itself isn't another choice. */
+export function resolutionsFor(picture: Frame | undefined, shape: FrameShape): ExportResolution[] {
+  if (!picture) return [...SIZES];
+  const isOther = (size: Size) => Math.abs(outputDimensions(picture, shape, size).width / picture.width - 1) > 0.07;
+  return ["original", ...SIZES.filter(isOther)];
 }
 
 /** Computes the aspect-ratio-preserving destination rectangle to draw `src` into `dst` (contain fit). */
@@ -285,15 +299,14 @@ export function drawSubtitle(
         // Firefox turns a bracket around only next to something that reads from right to left.
         const text = piece.rtl && !piece.isWord ? `${shown}\u200F` : shown;
         ctx.direction = piece.rtl ? "rtl" : "ltr";
-        const dropShadow = useShadow && !(isMarked && style.highlight === "box");
-        if (useOutline) {
-          setShadow(dropShadow);
+        // In its box, a word needs nothing to set it off from the picture.
+        const isBoxed = isMarked && style.highlight === "box";
+        setShadow(useShadow && !isBoxed);
+        if (useOutline && !isBoxed) {
           ctx.strokeStyle = style.outlineColor;
           ctx.lineWidth = (style.outline / 100) * (word.below ? belowEm : em);
           ctx.strokeText(text, piece.x, line.baseline);
           setShadow(false);
-        } else {
-          setShadow(dropShadow);
         }
         ctx.fillStyle = !isMarked ? color : style.highlight === "box" ? spokenBoxText : style.highlightColor;
         ctx.fillText(text, piece.x, line.baseline);

@@ -1,7 +1,7 @@
 import type { Lang } from "../pipeline/types.ts";
-import { attachFile, changeLanguage, continueTranscription, forgetLink, reopenFile, session, undo } from "../state/session.ts";
+import { attachFile, changeLanguage, continueTranscription, forgetLink, reopenFile, session } from "../state/session.ts";
 import { t } from "./i18n.ts";
-import { showError, toasts } from "./parts.tsx";
+import { showError, toasts, undoButton } from "./parts.tsx";
 import { chooseFile } from "./pick.ts";
 
 /** Hears a part of the recording again in one language, and says how it went. */
@@ -11,7 +11,7 @@ export function hearAgain(from: number, to: number, lang: Lang) {
   void toasts
     .promise(changeLanguage(from, to, lang), {
       loading: { title: m.listeningAgainAs(langName) },
-      success: { title: m.heardAgainAs(langName), actions: [{ children: m.undo, size: "sm", variant: "secondary", onClick: undo }] },
+      success: () => ({ title: m.heardAgainAs(langName), actions: [undoButton()] }),
       error: (error: Error) => ({ title: m.textUnchanged, description: error.message, variant: "error" as const }),
     })
     ?.catch(() => {});

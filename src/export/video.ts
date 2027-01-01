@@ -13,7 +13,7 @@ import { type ExportResolution, outputDimensions } from "./draw.ts";
 import { runVideoEncode, type VideoExportProgress, type VideoExportQuality } from "./video-core.ts";
 import type { SaveFileHandleLike, SerializedFontFace, VideoWorkerReply, VideoWorkerRequest } from "./video.worker.ts";
 
-export type { VideoExportProgress, VideoExportQuality } from "./video-core.ts";
+export { canEncode, type VideoExportProgress, type VideoExportQuality } from "./video-core.ts";
 export type { SaveFileHandleLike } from "./video.worker.ts";
 
 export interface VideoExportOptions {

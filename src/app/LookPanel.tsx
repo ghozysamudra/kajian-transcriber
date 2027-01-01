@@ -3,9 +3,9 @@ import { type ReactNode, useMemo } from "react";
 import { useActiveTrack, useSubtitles } from "../state/cues.ts";
 import type { FrameShape } from "../state/library.ts";
 import { SHAPES } from "../state/scene.ts";
-import { setShape, setStyle, useSession } from "../state/session.ts";
+import { setPlace, setShape, setStyle, useSession } from "../state/session.ts";
 import { ARABIC_FONTS, arabicFont, type Font, LATIN_FONTS, latinFont, nearestWeight } from "../style/fonts.ts";
-import { matchesPreset, type Place, PRESETS, STYLE_DEFAULTS, type SubtitleStyle, takenApart } from "../style/style.ts";
+import { matchesPreset, type Place, PRESETS, STYLE_DEFAULTS, type SubtitleStyle, takenApart, verseGap } from "../style/style.ts";
 import { useT } from "./i18n.ts";
 import { ColorRow, percent, PlaceGrid, Range, Row, Section, Toggle } from "./parts.tsx";
 import { Subtitle } from "./Subtitle.tsx";
@@ -79,6 +79,8 @@ export function LookPanel() {
       {verses && (
         <Section title={m.belowSection}>
           <Range label={m.arabicScaleLabel} min={0.55} max={1.3} step={0.05} value={style.belowScale} onChange={(belowScale) => setStyle({ belowScale })} format={percent} />
+          {/* Apart from the verse, it is where it was put. */}
+          {!versePlace && <Range label={m.belowGapLabel} min={0} max={300} step={1} value={Math.round(verseGap(style) * 100)} onChange={(belowGap) => setStyle({ belowGap })} />}
           <Toggle label={m.ownColorLabel} checked={style.belowColor !== null} onChange={(own) => setStyle({ belowColor: own ? "#f3ead2" : null })} />
           {style.belowColor !== null && <ColorRow label={m.colorLabel} value={style.belowColor} onChange={(belowColor) => setStyle({ belowColor })} />}
         </Section>
@@ -147,8 +149,8 @@ export function LookPanel() {
         {(verses || versePlace) && (
           <Toggle label={m.versesApart} checked={versePlace !== null} onChange={(apart) => setStyle(apart ? takenApart(style) : { versePlace: null })} />
         )}
-        {versePlace && <PlaceSettings name={m.ayahLabel} hint={m.positionHint} place={versePlace} onChange={(part) => setStyle({ versePlace: { ...versePlace, ...part } })} />}
-        <PlaceSettings {...(versePlace ? { name: onlyBelow ? m.ayahMeaning : m.besidesVerses } : { hint: m.positionHint })} place={style} onChange={setStyle} />
+        {versePlace && <PlaceSettings name={m.ayahLabel} hint={m.positionHint} place={versePlace} onChange={(part) => setPlace(true, part)} />}
+        <PlaceSettings {...(versePlace ? { name: onlyBelow ? m.ayahMeaning : m.besidesVerses } : { hint: m.positionHint })} place={style} onChange={(part) => setPlace(false, part)} />
       </Section>
 
       <Section title={m.fadeSection}>

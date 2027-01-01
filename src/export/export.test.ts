@@ -4,7 +4,7 @@ import { isArabic } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { presenceAt, STYLE_DEFAULTS } from "../style/style.ts";
 import { type Placed, toAss } from "./ass.ts";
-import { audioFrameTimes, type Canvas2D, containRect, cueBounds, drawSubtitle, outputDimensions, parseClock, spokenWordAt } from "./draw.ts";
+import { audioFrameTimes, type Canvas2D, containRect, cueBounds, drawSubtitle, outputDimensions, parseClock, resolutionsFor, spokenWordAt } from "./draw.ts";
 import { toSrt, toText, toVtt } from "./plain.ts";
 
 /** One word a second. */
@@ -73,6 +73,50 @@ describe("styled subtitles", () => {
     expect(ass).not.toContain("shadow,,");
   });
 
+  test("the spoken word has no outline while it's in its box", () => {
+    const words = say("satu dua");
+    const marked = (style: Partial<typeof STYLE_DEFAULTS>) => toAss(words, whole(words), place(words, [0, 1], false), { ...STYLE_DEFAULTS, ...style }, frame, "t").match(/^Dialogue: .*,Latin,,.*$/m)?.[0];
+    const [first, second] = [...(marked({ highlight: "box" })?.matchAll(/\{([^}]*)\}(?=satu|dua)/g) ?? [])].map(([, tags]) => tags);
+    const outline = /^Style: Latin,(?:[^,]*,){15}([\d.]+),/m.exec(toAss(words, whole(words), place(words, [0, 1], false), STYLE_DEFAULTS, frame, "t"))?.[1];
+    expect(Number(outline)).toBeGreaterThan(0);
+    expect(first).toMatch(new RegExp(`\\\\1c&H[0-9A-F]+&\\\\bord0\\\\t\\(1000,1001,\\\\1c&HFFFFFF&\\\\bord${outline}\\)$`));
+    expect(second).toMatch(/\\t\(1000,1001,\\1c&H[0-9A-F]+&\\bord0\)$/);
+    // Without an outline there is none to come back, and a word in another color keeps its own.
+    expect(marked({ highlight: "box", outline: 0 })).not.toContain("\\bord");
+    expect(marked({ highlight: "color" })).not.toContain("\\bord");
+  });
+
+  test("a weight between regular and bold is said in the text, as renderers only take these two from a style", () => {
+    const words = say("satu قل dua");
+    const weights = (weight: number) => {
+      const ass = toAss(words, whole(words), place(words, [0, 1, 2], false), { ...STYLE_DEFAULTS, weight, shadow: 0 }, frame, "t");
+      return [/^Style: Latin,(?:[^,]*,){6}(-?\d+),/m.exec(ass)?.[1], ass.match(/\{[^}]*\}/g)?.map((tags) => /\\b(\d+)/.exec(tags)?.[1])];
+    };
+    // The place, then a piece in each script. The Arabic font has one weight only.
+    expect(weights(400)).toEqual(["0", [undefined, undefined, undefined, undefined]]);
+    expect(weights(500)).toEqual(["0", [undefined, "500", undefined, "500"]]);
+    expect(weights(700)).toEqual(["-1", [undefined, undefined, undefined, undefined]]);
+    expect(weights(800)).toEqual(["-1", [undefined, "800", undefined, "800"]]);
+  });
+
+  test("a shadow is in the same pieces as its text, and a word in its box has none", () => {
+    const words = say("قل هو الله");
+    const events = (style: Partial<typeof STYLE_DEFAULTS>) => {
+      const ass = toAss(words, whole(words), place(words, [2, 1, 0], true), { ...STYLE_DEFAULTS, shadow: 70, ...style }, frame, "t");
+      return ["Arabic", "Arabic shadow"].map((name) => new RegExp(`^Dialogue: .*,${name},,.*$`, "m").exec(ass)?.[0] ?? "");
+    };
+    const pieces = (style: Partial<typeof STYLE_DEFAULTS>) => events(style).map((event) => event.match(/\u202b[^\u202c]*/g)?.map((piece) => piece.slice(1)));
+    expect(pieces({})).toEqual([["قل هو الله"], ["قل هو الله"]]);
+    expect(pieces({ highlight: "color" })).toEqual([["الله", "هو", "قل"], ["الله", "هو", "قل"]]);
+    expect(pieces({ highlight: "box" })).toEqual([["الله", "هو", "قل"], ["الله", "هو", "قل"]]);
+
+    const [, shadow] = events({ highlight: "box" });
+    expect(shadow).toContain("\\4a&HFF&\\t(1000,1001,\\4a&H4D&)}\u202bقل");
+    expect(shadow).toContain("\\t(1000,1001,\\4a&HFF&)\\t(2000,2001,\\4a&H4D&)}\u202bهو");
+    expect(shadow).toContain("\\t(2000,2001,\\4a&HFF&)}\u202bالله");
+    expect(events({ highlight: "color" })[1]).not.toContain("\\4a");
+  });
+
   test("a verse apart from its translation has a box of its own, and its own side", () => {
     const words = say("قل هو satu dua");
     const [verse] = place(words, [1, 0], true);
@@ -127,13 +171,42 @@ describe("plain files", () => {
 });
 
 describe("video export helpers", () => {
-  test("outputDimensions keeps even H.264 sizes and scales down cleanly", () => {
+  test("outputDimensions keeps even H.264 sizes and scales cleanly", () => {
     expect(outputDimensions({ width: 1920, height: 1080 }, "16:9", "original")).toEqual({ width: 1920, height: 1080 });
     expect(outputDimensions({ width: 1920, height: 1080 }, "16:9", "720p")).toEqual({ width: 1280, height: 720 });
     expect(outputDimensions({ width: 1080, height: 1920 }, "9:16", "720p")).toEqual({ width: 720, height: 1280 });
     expect(outputDimensions({ width: 853, height: 481 }, "16:9", "original")).toEqual({ width: 854, height: 482 });
     expect(outputDimensions(undefined, "9:16", "1080p")).toEqual({ width: 1080, height: 1920 });
     expect(outputDimensions(undefined, "1:1", "720p")).toEqual({ width: 720, height: 720 });
+    expect(outputDimensions({ width: 640, height: 360 }, "16:9", "1080p")).toEqual({ width: 1920, height: 1080 });
+    expect(outputDimensions({ width: 3840, height: 1608 }, "16:9", "1080p")).toEqual({ width: 1920, height: 804 });
+  });
+
+  test("4K is as large as fits in 3840 × 2160, whatever shape a picture has", () => {
+    const large = (width: number, height: number) => Object.values(outputDimensions({ width, height }, "16:9", "2160p"));
+    expect(large(1920, 1080)).toEqual([3840, 2160]);
+    expect(large(1280, 720)).toEqual([3840, 2160]);
+    expect(large(1080, 1920)).toEqual([2160, 3840]);
+    expect(large(1440, 1080)).toEqual([2880, 2160]);
+    expect(large(1920, 804)).toEqual([3840, 1608]);
+    expect(large(853, 481)).toEqual([3830, 2160]);
+    expect(large(5120, 2880)).toEqual([3840, 2160]);
+    expect(outputDimensions(undefined, "16:9", "2160p")).toEqual({ width: 3840, height: 2160 });
+    expect(outputDimensions(undefined, "9:16", "2160p")).toEqual({ width: 2160, height: 3840 });
+    expect(outputDimensions(undefined, "1:1", "2160p")).toEqual({ width: 2160, height: 2160 });
+  });
+
+  test("only sizes that aren't about the picture's own can be chosen", () => {
+    const sizes = (width: number, height: number) => resolutionsFor({ width, height }, "16:9").slice(1);
+    expect(sizes(1920, 1080)).toEqual(["2160p", "720p"]);
+    expect(sizes(1920, 1088)).toEqual(["2160p", "720p"]);
+    expect(sizes(720, 1280)).toEqual(["2160p", "1080p"]);
+    expect(sizes(640, 360)).toEqual(["2160p", "1080p", "720p"]);
+    expect(sizes(3840, 2160)).toEqual(["1080p", "720p"]);
+    expect(sizes(4096, 2160)).toEqual(["1080p", "720p"]);
+    expect(sizes(3840, 1600)).toEqual(["1080p", "720p"]);
+    expect(sizes(5120, 2160)).toEqual(["2160p", "1080p", "720p"]);
+    expect(resolutionsFor(undefined, "9:16")).toEqual(["2160p", "1080p", "720p"]);
   });
 
   test("parseClock reads mm:ss, h:mm:ss and seconds, rejecting invalid inputs", () => {
@@ -227,7 +300,11 @@ describe("video export helpers", () => {
     ]);
     expect(new Set(written.map(({ align }) => align))).toEqual(new Set(["left"]));
     // As in the preview, larger Arabic letters have no thicker outline.
-    expect(new Set(outlines)).toEqual(new Set([7.2]));
+    expect(outlines).toEqual([7.2, 7.2, 7.2, 7.2]);
+    // The word that is said has none in its box. The bracket next to it isn't in there.
+    outlines.length = 0;
+    drawSubtitle(paper, line, { ...STYLE_DEFAULTS, size: 10, outline: 10, highlight: "box" }, frame, 1);
+    expect(outlines).toEqual([7.2, 7.2, 7.2]);
   });
 
   test("containRect preserves aspect ratio, snaps 1px rounding, and flags letterboxing accurately", () => {

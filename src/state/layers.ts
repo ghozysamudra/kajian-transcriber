@@ -2,7 +2,7 @@ import { toFile } from "../pipeline/clips.ts";
 import type { Layer } from "../scene/scene.ts";
 import { keepFile } from "./files.ts";
 import { layersOf, RECORDING } from "./scene.ts";
-import { arrange, session } from "./session.ts";
+import { revise, session } from "./session.ts";
 
 // Changes to the layers on the picture. Each is a step to undo.
 
@@ -25,13 +25,13 @@ export function addLayer(layer: Omit<Layer, "id" | "file">, blob?: Blob): { id: 
   const kept = blob ? keepFile(project.id, added.file as string, blob) : Promise.resolve();
   const layers = all();
   const at = layer.shade ? layers.length : layers.findLastIndex(({ shade }) => !shade) + 1;
-  arrange({ layers: [...layers.slice(0, at), added, ...layers.slice(at)] });
+  revise({ layers: [...layers.slice(0, at), added, ...layers.slice(at)] });
   return { id: added.id, kept };
 }
 
-/** Changes a layer. With a key, this goes on with the last change, see `arrange`. */
+/** Changes a layer. With a key, this goes on with the last change, see `revise`. */
 export function setLayer(id: string, part: Partial<Layer>, key?: string, pause?: number) {
-  arrange({ layers: all().map((layer) => (layer.id === id ? { ...layer, ...part } : layer)) }, key && `${id} ${key}`, pause);
+  revise({ layers: all().map((layer) => (layer.id === id ? { ...layer, ...part } : layer)) }, key && `${id} ${key}`, pause);
 }
 
 /** Gives a layer another file, in the same place. */
@@ -49,12 +49,12 @@ export function moveLayer(id: string, to: number) {
   const layers = all();
   const layer = layers.find((l) => l.id === id);
   const others = layers.filter((l) => l.id !== id);
-  if (layer && layers.indexOf(layer) !== to) arrange({ layers: [...others.slice(0, to), layer, ...others.slice(to)] });
+  if (layer && layers.indexOf(layer) !== to) revise({ layers: [...others.slice(0, to), layer, ...others.slice(to)] });
 }
 
 /** The picture of the recording can only be hidden. */
 export function removeLayer(id: string) {
-  if (id !== RECORDING) arrange({ layers: all().filter((layer) => layer.id !== id) });
+  if (id !== RECORDING) revise({ layers: all().filter((layer) => layer.id !== id) });
 }
 
 /** Says when a layer is seen, in times of what comes out; null: all the time. */

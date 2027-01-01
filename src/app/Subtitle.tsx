@@ -39,9 +39,10 @@ const kindOf = (line: Shown[]) => (line[0]?.below ? "below" : line.some((w) => w
 export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: SubtitleStyle; /** The place of the word being spoken. */ spoken?: number }) {
   const latin = latinFont(style.font);
   const arabic = arabicFont(style.arabicFont);
+  const [outlined, shaded] = [style.outline > 0 && !style.box, style.shadow > 0 && !style.box];
   const css = {
     "--size": style.size,
-    "--outline": style.outline > 0 && !style.box ? `${style.outline / 100}em` : undefined,
+    "--outline": outlined ? `${style.outline / 100}em` : undefined,
     "--outline-color": style.outlineColor,
     "--arabic-font": `"${arabic.css}", "${arabic.name}", serif`,
     "--arabic-scale": `${style.arabicScale}em`,
@@ -53,12 +54,12 @@ export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: Su
     "--verse-gap": `${verseGap(style)}em`,
     "--mark-color": style.highlight === "box" ? readableOn(style.highlightColor) : style.highlightColor,
     "--mark-box": style.highlightColor,
+    "--shadow-color": shaded ? `rgb(0 0 0 / ${style.shadow / 100})` : undefined,
     color: style.color,
     fontFamily: `"${latin.css}", "${latin.name}", sans-serif`,
     fontWeight: nearestWeight(latin, style.weight),
     textAlign: style.align,
     textTransform: style.uppercase ? "uppercase" : undefined,
-    textShadow: style.shadow > 0 && !style.box ? `0.03em 0.05em 0.09em rgb(0 0 0 / ${style.shadow / 100})` : undefined,
     ...(style.box && {
       background: `color-mix(in srgb, ${style.boxColor} ${style.boxOpacity * 100}%, transparent)`,
       borderRadius: `${style.boxRadius / 100}em`,
@@ -67,7 +68,7 @@ export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: Su
   } as CSSProperties;
 
   return (
-    <span className="subtitle" style={css} data-highlight={style.highlight}>
+    <span className="subtitle" style={css} data-highlight={style.highlight} data-shadow={shaded ? (outlined ? "outline" : "letters") : undefined}>
       {lines.map((line, l) => (
         <span key={l} dir={readsRightToLeft(line) ? "rtl" : "ltr"} className={kindOf(line)}>
           {(line[0]?.below ? [{ arabic: false, words: line }] : scriptRuns(line)).map((run, r) => {

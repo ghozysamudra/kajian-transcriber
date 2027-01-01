@@ -50,25 +50,45 @@ export function rowsOf(words: Word[]): Row[] {
   return rows;
 }
 
-/** What is recited, in short: "Al-Fatihah, Al-Mulk 1–10". Somebody who recites a verse again doesn't start anew. */
-export function summaryOf(rows: Row[]): { passages: string[]; count: number; unsure: number } {
-  const passages: Reference[] = [];
-  let [count, unsure] = [0, 0];
-  for (const { surah, ayah, unsure: isUnsure } of rows) {
-    if (isUnsure) unsure++;
-    if (!surah || !ayah) continue;
-    count++;
+/** Verses that are recited in one go, and the row they start with. */
+export interface Passage extends Reference {
+  first: Row;
+}
+
+/** Divides a recitation into passages. Somebody who recites a verse again doesn't start anew. */
+export function passagesOf(rows: Row[]): Passage[] {
+  const passages: Passage[] = [];
+  /** The basmalah in front of a surah. */
+  let opening: Row | undefined;
+  for (const row of rows) {
+    const { surah, ayah } = row;
+    if (!surah) continue;
+    if (!ayah) {
+      opening = row;
+      continue;
+    }
     const last = passages.at(-1);
     if (last?.surah === surah && ayah <= last.last + 1 && ayah >= last.ayah) last.last = Math.max(last.last, ayah);
-    else passages.push({ surah, ayah, last: ayah });
+    // All that is said before the first verse goes with it.
+    else passages.push({ surah, ayah, last: ayah, first: !last ? rows[0] : opening?.surah === surah ? opening : row });
+    opening = undefined;
   }
-  const textOf = ({ surah, ayah, last }: Reference) => {
-    const name = SURAH_NAMES[surah - 1];
-    if (ayah === 1 && last === SURAH_LENGTHS[surah - 1]) return name;
-    return `${name} ${last > ayah ? `${ayah}–${last}` : ayah}`;
-  };
-  return { passages: passages.map(textOf), count, unsure };
+  return passages;
 }
+
+/** "Al-Mulk 1–10", or only the name if it's all of the surah. */
+export function passageName({ surah, ayah, last }: Reference): string {
+  const name = SURAH_NAMES[surah - 1];
+  if (ayah === 1 && last === SURAH_LENGTHS[surah - 1]) return name;
+  return `${name} ${last > ayah ? `${ayah}–${last}` : ayah}`;
+}
+
+/** What is recited, in short: "Al-Fatihah, Al-Mulk 1–10". */
+export const summaryOf = (rows: Row[]): { passages: string[]; count: number; unsure: number } => ({
+  passages: passagesOf(rows).map(passageName),
+  count: rows.filter(({ ayah }) => ayah).length,
+  unsure: rows.filter(({ unsure }) => unsure).length,
+});
 
 /** The words of a verse, recited from `start` to `end`: longer ones take more of the time. */
 export function versed(texts: string[], ref: string, start: number, end: number): Word[] {

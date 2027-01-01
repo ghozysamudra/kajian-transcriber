@@ -23,7 +23,7 @@ import {
 import { GeminiError, type GeminiErrorCode, testGeminiKey } from "../translate/gemini.ts";
 import { previewTranslationWork } from "../translate/translate.ts";
 import { type Messages, t, useT } from "./i18n.ts";
-import { Row, Toggle, toasts } from "./parts.tsx";
+import { Row, Toggle, toasts, undoable } from "./parts.tsx";
 
 export function formatGeminiError(code: GeminiErrorCode, fallback: string, m: Messages): string {
   switch (code) {
@@ -182,7 +182,7 @@ export function TranslateDialog({ open, onOpenChange }: { open: boolean; onOpenC
 
   const onDeleteTrack = () => {
     deleteTranslation(targetLang);
-    toasts.add({ title: m.translateDeletedToast(m.langs[targetLang]) });
+    undoable(m.translateDeletedToast(m.langs[targetLang]));
   };
 
   return (
