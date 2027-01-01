@@ -5,11 +5,13 @@ import { clock, exact } from "../export/plain.ts";
 import { BACKGROUNDS, cssOf, matchesLook, PLAIN } from "../scene/background.ts";
 import { SHORTEST } from "../scene/bars.ts";
 import { isPlacedAt, placedAt, withinScales } from "../scene/drag.ts";
+import { shifted } from "../scene/rows.ts";
 import { isSeen, type Layer, scaleOf } from "../scene/scene.ts";
 import { type Shade, SHADE_SIDES, shadeCss } from "../scene/shade.ts";
+import { type Track, trackOf, tracksOf } from "../scene/tracks.ts";
 import { lengthOf } from "../state/cut.ts";
 import { files } from "../state/files.ts";
-import { moveLayer, setLayer, showBetween } from "../state/layers.ts";
+import { moveTrack, setLayer, shiftLayer, showBetween } from "../state/layers.ts";
 import type { FrameShape } from "../state/library.ts";
 import { currentTime, playback, seek } from "../state/playback.ts";
 import { isBackdropHidden, ratioOf, RECORDING, SHAPE_NAMES } from "../state/scene.ts";
@@ -20,7 +22,6 @@ import { addFiles, addShade, addText, copyChosen, nameOf, removeChosen, replaceW
 import { TimeField } from "./AyahEditor.tsx";
 import { useT } from "./i18n.ts";
 import {
-  type AppIcon,
   CaretDownIcon,
   CaretUpIcon,
   ClockIcon,
@@ -28,18 +29,14 @@ import {
   EyeIcon,
   EyeSlashIcon,
   FillIcon,
-  FilmIcon,
   GripIcon,
   IconSwap,
-  ImageIcon,
+  KIND_ICONS,
   ImageMissingIcon,
   LayersIcon,
   PlayIcon,
   PlusIcon,
-  RecordingIcon,
   RefreshIcon,
-  ShadeIcon,
-  TextIcon,
   TrashIcon,
 } from "./icons.tsx";
 import { useLayers, useShown } from "./Layers.tsx";
@@ -49,8 +46,6 @@ import { ColorRow, IconButton, Keys, percent, PlaceGrid, Row, Segments, Toggle }
 import { chooseAdded } from "./pick.ts";
 import { Section, Setting, useIsGathered } from "./settings.tsx";
 import { LetterSettings, TextPlacement } from "./TextSettings.tsx";
-
-const KINDS: Record<Layer["kind"], AppIcon> = { recording: RecordingIcon, image: ImageIcon, video: FilmIcon, shade: ShadeIcon, text: TextIcon };
 
 /** What is on the picture besides the subtitles: a list from the front to the back, and the settings of what is chosen in it. */
 export function LayersPanel() {
@@ -86,7 +81,7 @@ export function LayersPanel() {
 
 /** Adds a layer of a kind. */
 function AddButton({ kind, label, keys, onAdd }: { kind: Exclude<Layer["kind"], "recording">; label: string; keys?: readonly string[]; onAdd: () => void }) {
-  const Icon = KINDS[kind];
+  const Icon = KIND_ICONS[kind];
   const m = useT();
   return (
     <Tooltip
@@ -125,7 +120,8 @@ function LayerList({ layers, chosen }: { layers: Layer[]; chosen: string }) {
   const [moved, setMoved] = useState("");
   const focus = useRef<string | null>(null);
   const m = useT();
-  const rows = layers.toReversed();
+  const tracks = tracksOf(layers).reverse();
+  const trackName = (track: Track) => track.layers.map(nameOf).join(", ");
 
   const handleOf = (id: string) => list.current?.querySelector<HTMLElement>(`[data-handle="${id}"]`);
   /** Moving a row in the page takes the focus away from it. */
@@ -148,11 +144,11 @@ function LayerList({ layers, chosen }: { layers: Layer[]; chosen: string }) {
   }, [isDragged]);
 
   const moveTo = (id: string, gap: number) => {
-    const from = rows.findIndex((layer) => layer.id === id);
-    const to = Math.min(rows.length - 1, Math.max(0, gap > from ? gap - 1 : gap));
+    const from = tracks.findIndex((track) => track.id === id);
+    const to = Math.min(tracks.length - 1, Math.max(0, gap > from ? gap - 1 : gap));
     if (from < 0 || to === from) return;
-    moveLayer(id, rows.length - 1 - to);
-    setMoved(m.layerMoved(nameOf(rows[from]), to + 1, rows.length));
+    moveTrack(id, tracks.length - 1 - to);
+    setMoved(m.layerMoved(trackName(tracks[from]), to + 1, tracks.length));
   };
   const handle = (id: string): ComponentProps<"button"> => ({
     onPointerDown: (e) => {
@@ -178,24 +174,58 @@ function LayerList({ layers, chosen }: { layers: Layer[]; chosen: string }) {
     onKeyDown: (e) => {
       if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
       e.preventDefault();
-      const at = rows.findIndex((layer) => layer.id === id);
+      const at = tracks.findIndex((track) => track.id === id);
       moveTo(id, e.key === "ArrowUp" ? at - 1 : at + 2);
       focus.current = id;
     },
   });
-  const from = rows.findIndex(({ id }) => id === grab.current?.id);
+  const from = tracks.findIndex(({ id }) => id === grab.current?.id);
   const isMarked = (at: number) => gap === at && from >= 0 && at !== from && at !== from + 1;
+  const gripFor = (track: Track) => (
+    <Tooltip
+      content={m.layerOrderHint}
+      render={
+        <button
+          type="button"
+          data-handle={track.id}
+          aria-label={m.layerOrder(trackName(track))}
+          className="grid h-9 w-6 cursor-grab touch-none place-items-center rounded text-kumo-subtle select-none outline-kumo-focus hover:text-kumo-default focus-visible:outline-2 active:cursor-grabbing"
+          {...handle(track.id)}
+        >
+          <GripIcon size={16} />
+        </button>
+      }
+    />
+  );
 
   return (
     <>
       <ul ref={list} aria-label={m.layersSection} className="flex flex-col">
-        {rows.map((layer, i) => (
+        {tracks.map((track, i) => (
           <li
-            key={layer.id}
+            key={track.id}
             data-row
-            className={cn("relative", isMarked(i) && MARK, i === rows.length - 1 && isMarked(rows.length) && cn(MARK, "before:top-auto before:-bottom-px"), isDragged && i === from && "opacity-50")}
+            className={cn(
+              "relative",
+              isMarked(i) && MARK,
+              i === tracks.length - 1 && isMarked(tracks.length) && cn(MARK, "before:top-auto before:-bottom-px"),
+              isDragged && i === from && "opacity-50",
+            )}
           >
-            <LayerRow layer={layer} isChosen={layer.id === chosen} handle={handle(layer.id)} />
+            {track.layers.length === 1 ? (
+              <LayerRow layer={track.layers[0]} isChosen={track.layers[0].id === chosen} before={gripFor(track)} />
+            ) : (
+              <div className="flex items-stretch">
+                <span className="relative grid w-7 shrink-0 place-items-center before:absolute before:inset-y-2 before:end-0.5 before:w-0.5 before:rounded-full before:bg-kumo-line">
+                  {gripFor(track)}
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col ps-1">
+                  {track.layers.map((layer) => (
+                    <LayerRow key={layer.id} layer={layer} isChosen={layer.id === chosen} isGrouped />
+                  ))}
+                </div>
+              </div>
+            )}
           </li>
         ))}
         <li>
@@ -220,12 +250,14 @@ interface ListRowProps {
   onChoose: () => void;
   before?: ReactNode;
   after?: ReactNode;
+  /** Part of a track with several layers, which has one handle on the side. */
+  isGrouped?: boolean;
 }
 
-function ListRow({ name, detail, thumb, isChosen, onChoose, before, after }: ListRowProps) {
+function ListRow({ name, detail, thumb, isChosen, onChoose, before, after, isGrouped = false }: ListRowProps) {
   return (
-    <div className={cn("flex items-center rounded-lg pe-1 hover:bg-kumo-tint", isChosen && "bg-kumo-tint ring ring-kumo-line")}>
-      <span className="grid w-7 shrink-0 place-items-center">{before}</span>
+    <div className={cn("flex items-center rounded-lg pe-1 hover:bg-kumo-tint", isGrouped && "ps-1.5", isChosen && "bg-kumo-tint ring ring-kumo-line")}>
+      {!isGrouped && <span className="grid w-7 shrink-0 place-items-center">{before}</span>}
       <button type="button" aria-pressed={isChosen} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md py-1.5 text-start outline-kumo-focus focus-visible:outline-2" onClick={onChoose}>
         <span className="grid h-9 w-12 shrink-0 place-items-center overflow-hidden rounded bg-neutral-500 text-white ring ring-kumo-hairline *:size-full *:object-cover">{thumb}</span>
         <span className="min-w-0">
@@ -238,7 +270,7 @@ function ListRow({ name, detail, thumb, isChosen, onChoose, before, after }: Lis
   );
 }
 
-function LayerRow({ layer, isChosen, handle }: { layer: Layer; isChosen: boolean; handle: ComponentProps<"button"> }) {
+function LayerRow({ layer, isChosen, before, isGrouped }: { layer: Layer; isChosen: boolean; before?: ReactNode; isGrouped?: boolean }) {
   const file = useStore(files, (s) => s.loaded[layer.file ?? ""]);
   const shown = useShown(layer);
   const length = useSession((s) => (s.project ? lengthOf(s.project) : 0));
@@ -246,7 +278,7 @@ function LayerRow({ layer, isChosen, handle }: { layer: Layer; isChosen: boolean
   const name = nameOf(layer);
   const isPartly = shown.start > 0 || shown.end < length;
   const detail = layer.hidden ? m.layerHidden : file === null ? m.layerMissing : isPartly ? `${clock(shown.start)} – ${clock(Math.min(shown.end, length))}` : undefined;
-  const Icon = file === null ? ImageMissingIcon : KINDS[layer.kind];
+  const Icon = file === null ? ImageMissingIcon : KIND_ICONS[layer.kind];
 
   const onChoose = () => {
     choose(layer.id);
@@ -259,34 +291,20 @@ function LayerRow({ layer, isChosen, handle }: { layer: Layer; isChosen: boolean
       detail={detail}
       isChosen={isChosen}
       onChoose={onChoose}
+      isGrouped={isGrouped}
       thumb={
         layer.shade ? (
           <span style={{ background: shadeCss(layer.shade) }} />
         ) : file && layer.kind === "video" ? (
           // Safari shows nothing of a video that isn't played, unless it's told where to go.
-          <video src={`${file.url}#t=0.1`} muted playsInline preload="metadata" />
+          <video src={`${file.url}#t=${Math.min(layer.duration ?? 0.1, (layer.from ?? 0) + 0.1)}`} width={48} height={36} muted playsInline preload="metadata" />
         ) : file ? (
           <img src={file.url} alt="" draggable={false} />
         ) : (
           <Icon className="p-2" aria-hidden />
         )
       }
-      before={
-        <Tooltip
-          content={m.layerOrderHint}
-          render={
-            <button
-              type="button"
-              data-handle={layer.id}
-              aria-label={m.layerOrder(name)}
-              className="grid h-9 w-6 cursor-grab touch-none place-items-center rounded text-kumo-subtle outline-kumo-focus hover:text-kumo-default focus-visible:outline-2 active:cursor-grabbing"
-              {...handle}
-            >
-              <GripIcon size={16} />
-            </button>
-          }
-        />
-      }
+      before={before}
       after={
         <IconButton
           size="sm"
@@ -304,20 +322,26 @@ function LayerRow({ layer, isChosen, handle }: { layer: Layer; isChosen: boolean
 function LayerSettings({ layer }: { layer: Layer }) {
   const isGathered = useIsGathered();
   const isMissing = useStore(files, (s) => s.loaded[layer.file ?? ""] === null) && !isGathered;
-  const ids = useLayers().map(({ id }) => id);
-  const at = ids.indexOf(layer.id);
+  const layers = useLayers();
+  const tracks = tracksOf(layers);
+  const at = tracks.findIndex(({ id }) => id === trackOf(layer));
+  const clips = useSession((s) => s.project?.clips);
+  const length = useSession((s) => (s.project ? lengthOf(s.project) : 0));
+  const timing = { clips, length };
+  const canMove = (direction: 1 | -1) => (layer.id === RECORDING ? at + direction >= 0 && at + direction < tracks.length : shifted(layers, layer, direction, timing, "") !== null);
+  const move = (direction: 1 | -1) => (layer.id === RECORDING ? moveTrack(RECORDING, at + direction) : shiftLayer(layer.id, direction));
   const m = useT();
   const set = (part: Partial<Layer>) => setLayer(layer.id, part, Object.keys(part).join());
   const replace = () => chooseAdded(layer.kind === "video" ? "video" : "image", ([file]) => void replaceWith(layer, file), false);
   return (
     <>
       <Section
-        icon={KINDS[layer.kind]}
+        icon={KIND_ICONS[layer.kind]}
         title={nameOf(layer)}
         action={
           <div className="flex shrink-0">
-            <IconButton size="sm" label={m.layerForward} icon={CaretUpIcon} disabled={at === ids.length - 1} onClick={() => moveLayer(layer.id, at + 1)} />
-            <IconButton size="sm" label={m.layerBackward} icon={CaretDownIcon} disabled={at === 0} onClick={() => moveLayer(layer.id, at - 1)} />
+            <IconButton size="sm" label={m.layerForward} icon={CaretUpIcon} disabled={!canMove(1)} onClick={() => move(1)} />
+            <IconButton size="sm" label={m.layerBackward} icon={CaretDownIcon} disabled={!canMove(-1)} onClick={() => move(-1)} />
             {layer.file && <IconButton size="sm" label={m.layerReplace} icon={RefreshIcon} onClick={replace} />}
             {layer.id !== RECORDING && !layer.shade && <IconButton size="sm" label={m.layerCopy} keys={COPY_KEYS} icon={CopyIcon} onClick={copyChosen} />}
             {layer.id !== RECORDING && <IconButton size="sm" label={m.layerRemove} icon={TrashIcon} onClick={removeChosen} />}

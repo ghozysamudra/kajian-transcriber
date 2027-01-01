@@ -22,13 +22,15 @@ interface Props {
   onQuery: (query: string) => void;
   /** Looks for something in the text instead. */
   onFindText: () => void;
+  /** Whether layers can be arranged now, so that actions apply to the chosen one. */
+  arranging: boolean;
   /** On small screens, the search goes out of the way with what is below it. */
   compact?: boolean;
   ref?: Ref<{ find: () => void }>;
 }
 
 /** All settings: first those used most, then the others by what they are about. The search finds what else the app can do, too. */
-export function SettingsPanel({ tab, onTab, query, onQuery, onFindText, compact = false, ref }: Props) {
+export function SettingsPanel({ tab, onTab, query, onQuery, onFindText, arranging, compact = false, ref }: Props) {
   const wanted = useDeferredValue(query);
   const sought = useMemo(() => wordsOf(wanted), [wanted]);
   const isSeeking = sought.length > 0;
@@ -151,7 +153,7 @@ export function SettingsPanel({ tab, onTab, query, onQuery, onFindText, compact 
         <ShownContext value={context}>
           {isChoosing && !isSeeking && <p className="px-4 py-3 text-pretty text-kumo-subtle">{m.favoritesHint}</p>}
           {shown === "all" && Panel ? <Panel /> : <Everything />}
-          {shown === "found" && <FoundFeatures onFindText={onFindText} />}
+          {shown === "found" && <FoundFeatures onFindText={onFindText} isArranging={arranging} />}
         </ShownContext>
       </SoughtContext>
       {count === 0 && isSeeking && (

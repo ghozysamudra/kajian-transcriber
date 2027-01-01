@@ -5,7 +5,7 @@ import { currentTime, seek, togglePlay } from "../state/playback.ts";
 import { closeProject, redo, stopTranscription, undo, useSession } from "../state/session.ts";
 import { useStore } from "../state/store.ts";
 import { arranged, BACKDROP, choose } from "./arranged.ts";
-import { addText, copyChosen, removeChosen } from "./arranging.ts";
+import { addText, copyChosen, removeChosen, splitChosen } from "./arranging.ts";
 import { usePlacementToast } from "./AyahList.tsx";
 import { removeCurrent, splitNow } from "./cutting.ts";
 import { CutTools } from "./CutTools.tsx";
@@ -136,7 +136,7 @@ export function Workspace() {
 
   usePlacementToast();
   const recited = useSession((s) => s.project?.murottal !== undefined);
-  const settingsPanel = <SettingsPanel ref={settings} tab={tab} onTab={setTab} query={query} onQuery={setQuery} onFindText={onFindText} compact={!wide} />;
+  const settingsPanel = <SettingsPanel ref={settings} tab={tab} onTab={setTab} query={query} onQuery={setQuery} onFindText={onFindText} arranging={arranging} compact={!wide} />;
   const onOpenTranslate = () => openDialog("translate");
 
   return (
@@ -166,8 +166,8 @@ export function Workspace() {
           <section aria-label={m.previewRegion} className="preview flex min-h-0 min-w-0 flex-col justify-center gap-4 p-5">
             <Stage arranging={arranging} onArrange={onArrange} />
             <Transport />
-            <CutTools />
-            <Timeline onArrange={onArrange} />
+            <CutTools arranging={arranging} />
+            <Timeline arranging={arranging} onArrange={onArrange} />
           </section>
           <SplitHandle
             orientation="vertical"
@@ -199,10 +199,10 @@ export function Workspace() {
             <Transport tools={{ open: cutting, toggle: () => setCutting(!cutting) }} />
             {cutting && (
               <div className="appear [--from:-0.25rem]">
-                <CutTools />
+                <CutTools arranging={arranging} />
               </div>
             )}
-            <Timeline closeup={cutting} onArrange={onArrange} />
+            <Timeline closeup={cutting} arranging={arranging} onArrange={onArrange} />
           </section>
           <SplitHandle
             orientation="horizontal"
@@ -327,7 +327,7 @@ function useKeys({ arranging, onFind }: { arranging: boolean; onFind: () => void
       if (e.shiftKey) return;
       // In a list to choose from, letters go to what starts with them.
       const isLetter = !e.repeat && !target.closest("[role=combobox]");
-      if (e.key === "s" && isLetter) return splitNow();
+      if (e.key === "s" && isLetter) return void ((arranging && splitChosen()) || splitNow());
       if (e.key === "t" && isLetter) {
         // Or it would be the first letter of the text.
         e.preventDefault();

@@ -3,6 +3,7 @@ import type { Scene } from "../export/compose.ts";
 import { PLAIN } from "../scene/background.ts";
 import { titleOf } from "../scene/lettering.ts";
 import { type Layer, rectOf, scaleOf, shownOf } from "../scene/scene.ts";
+import type { Timing } from "../scene/tracks.ts";
 import { lengthOf } from "./cut.ts";
 import { files } from "./files.ts";
 import type { FrameShape, Project } from "./library.ts";
@@ -39,6 +40,9 @@ export function layersOf({ layers, picture }: Pick<Project, "layers" | "picture"
   }
   return last.all;
 }
+
+/** What the times of its layers depend on. */
+export const timingOf = (project: Pick<Project, "clips" | "duration">): Timing => ({ clips: project.clips, length: lengthOf(project) });
 
 /** When a layer of a project is seen, in times of what comes out. */
 export const shownIn = (project: Pick<Project, "clips" | "duration">, layer: Layer) => shownOf(layer, project.clips, lengthOf(project));

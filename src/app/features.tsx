@@ -1,5 +1,6 @@
 import { useContext, useLayoutEffect } from "react";
 import { canCut, useSession } from "../state/session.ts";
+import { removeChosen, splitChosen, useChosenLayer } from "./arranging.ts";
 import { removeCurrent, splitNow } from "./cutting.ts";
 import { openDialog } from "./dialogs.ts";
 import { useExports } from "./ExportMenu.tsx";
@@ -21,12 +22,13 @@ export interface Feature {
 }
 
 /** What the app can do besides its settings, as far as it's of use now. */
-function useFeatures(onFindText: () => void): Feature[] {
+function useFeatures(onFindText: () => void, isArranging: boolean): Feature[] {
   const isEmpty = useSession((s) => !s.project?.words.length);
   const isRecited = useSession((s) => s.project?.murottal !== undefined);
   const isTranslating = useSession((s) => s.translation !== null);
   const isFree = useSession(canCut);
   const isCut = useSession((s) => (s.project?.clips?.length ?? 1) > 1);
+  const isChosen = useChosenLayer(isArranging) !== undefined;
   const isDark = useMode() === "dark";
   const isIndonesian = useLocale() === "id";
   const { installed, install } = useInstall();
@@ -34,8 +36,8 @@ function useFeatures(onFindText: () => void): Feature[] {
   const all: (Feature & { isOff?: boolean })[] = [
     { id: "translate", name: m.translateBtn, icon: TranslateIcon, run: () => openDialog("translate"), isOff: isRecited || isEmpty || isTranslating },
     { id: "find", name: m.findAndReplace, icon: SearchIcon, run: onFindText, isOff: isEmpty },
-    { id: "split", name: m.splitHere, icon: ScissorsIcon, detail: "S", run: splitNow, isOff: !isFree },
-    { id: "removePart", name: m.removePart, icon: TrashIcon, detail: "Delete", run: removeCurrent, isOff: !isFree || !isCut },
+    { id: "split", name: m.splitHere, icon: ScissorsIcon, detail: "S", run: isChosen ? splitChosen : splitNow, isOff: !isFree && !isChosen },
+    { id: "removePart", name: isChosen ? m.removeLayer : m.removePart, icon: TrashIcon, detail: "Delete", run: isChosen ? removeChosen : removeCurrent, isOff: !isChosen && (!isFree || !isCut) },
     { id: "again", name: m.regenerate, icon: RefreshIcon, run: () => openDialog("again"), isOff: !isFree },
     { id: "mode", name: isDark ? m.lightMode : m.darkMode, icon: isDark ? SunIcon : MoonIcon, run: () => setMode(isDark ? "light" : "dark") },
     { id: "locale", name: m.switchLocaleLabel, icon: GlobeIcon, run: () => setLocale(isIndonesian ? "en" : "id") },
@@ -46,9 +48,9 @@ function useFeatures(onFindText: () => void): Feature[] {
 }
 
 /** The features among what was looked for. Nobody has to know whether what they want is a setting. */
-export function FoundFeatures({ onFindText }: { onFindText: () => void }) {
+export function FoundFeatures({ onFindText, isArranging }: { onFindText: () => void; isArranging: boolean }) {
   const exports = useExports().flatMap(({ items }) => items);
-  const features = useFeatures(onFindText);
+  const features = useFeatures(onFindText, isArranging);
   const isEmpty = useSession((s) => !s.project?.words.length);
   const m = useT();
   return (

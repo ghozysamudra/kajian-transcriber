@@ -27,8 +27,8 @@ import type { Frame, Placed } from "./ass.ts";
 import { bitrateOf, leastBitrate, type VideoExportQuality } from "./bitrate.ts";
 import { Composer, type ReadyScene, writeScene } from "./compose.ts";
 import { audioFrameTimes, type Canvas2D, containRect, type ExportCanvas, SubtitlePainter } from "./draw.ts";
-import { Footage, rateOf } from "./footage.ts";
-import { MIX, piecesOfLayer, piecesOfParts, type Voice, writeMix } from "./mix.ts";
+import { rateOf, soundIn } from "./footage.ts";
+import { MIX, piecesOfParts, type Voice, voicesOf, writeMix } from "./mix.ts";
 import { soundConfig, together, type Writer, writeCopy, writePictures, writeSound } from "./splice.ts";
 
 export type { VideoExportQuality } from "./bitrate.ts";
@@ -152,7 +152,7 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
     audioCodec && audioCodec !== "aac" && (await canEncodeAudio("aac")) ? { codec: "aac" } : {};
 
   /** The sound of the recording, where it can't be taken as it is: with an effect on it, or together with others. */
-  const spoken = (): Voice[] => (audioTrack ? [{ track: audioTrack, volume: 1, pieces: piecesOfParts(inTracks), effect }] : []);
+  const spoken = (): Voice[] => (audioTrack ? [{ open: async () => ({ track: audioTrack, first: 0, [Symbol.dispose]: () => {} }), volume: 1, pieces: piecesOfParts(inTracks), effect }] : []);
   const isChanged = audioTrack !== null && effect !== undefined && effect.kind !== "none";
 
   let started = 0;
@@ -245,24 +245,11 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
     if (shown && !(await shown.canDecode())) throw new Error("Could not export this video (undecodable_source_codec).");
 
     const changes = [...audioFrameTimes(words, cues, style, from, to), ...layers.flatMap(({ shown }) => [shown.start - from, shown.end - from])];
-    const voices: Voice[] = [];
-    const opened: Footage[] = [];
-    try {
-      for (const { kind, blob, volume, ...layer } of layers) {
-        const pieces = kind === "video" && volume ? piecesOfLayer(layer, from, to) : [];
-        if (!blob || !volume || pieces.length === 0) continue;
-        const footage = await Footage.open(blob);
-        opened.push(footage);
-        const track = await footage.sound().catch(() => null);
-        if (track) voices.push({ track, volume, pieces: pieces.map(({ at, start, end }) => ({ at, start: footage.first + start, end: footage.first + end })) });
-      }
-      if (voices.length > 0 || isChanged) voices.unshift(...spoken());
-      const moving = Math.max(shown ? await rateOf(shown) : 0, composer.moving.length > 0 ? composer.rate : 0);
-      const rate = Math.min(moving || USUAL_RATE, maxFrameRate ?? Infinity);
-      return await saveDrawn(canvas, rate, (out) => writeScene(shown, inTracks, out, { ctx, composer, painter, from, changes, maxRate: maxFrameRate }), voices);
-    } finally {
-      for (const footage of opened) footage[Symbol.dispose]();
-    }
+    const added = voicesOf(layers, from, to).map(({ layer: { blob, volume = 0 }, pieces }): Voice => ({ open: async () => (blob ? await soundIn(blob) : null), volume, pieces }));
+    const voices = added.length > 0 || isChanged ? [...spoken(), ...added] : [];
+    const moving = Math.max(shown ? await rateOf(shown) : 0, composer.moving.length > 0 ? composer.rate : 0);
+    const rate = Math.min(moving || USUAL_RATE, maxFrameRate ?? Infinity);
+    return await saveDrawn(canvas, rate, (out) => writeScene(shown, inTracks, out, { ctx, composer, painter, from, changes, maxRate: maxFrameRate }), voices);
   }
 
   if (videoTrack) {

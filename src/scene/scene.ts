@@ -41,13 +41,17 @@ export interface Layer {
   /** How round its corners are: at 1, a square is a circle. */
   radius: number;
   hidden?: boolean;
+  /** Which track of the timeline it's on, see tracks.ts. Those from before there were tracks have none. */
+  track?: string;
   /** When it's seen, in times of the file: so it stays with what is said when the recording is cut. None: all the time. */
   start?: number;
   end?: number;
-  /** Of a video: how long it is (s), whether it starts again when it's over, and how loud it is, from 0 to 1. */
+  /** Of a video: how long its file is (s), whether it starts again when it's over, and how loud it is, from 0 to 1. */
   duration?: number;
   loop?: boolean;
   volume?: number;
+  /** Of a video: where in its file it starts (s). One that starts again does so at the beginning of the file. */
+  from?: number;
 }
 
 const limit = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
@@ -87,14 +91,19 @@ export const cornerOf = ({ radius }: Pick<Layer, "radius">, { width, height }: R
 const AT_THE_END = 0.05;
 
 /** When a layer is seen, in times of what comes out. A video that doesn't start again is gone when it's over. */
-export function shownOf({ start, end, duration, loop }: Pick<Layer, "start" | "end" | "duration" | "loop">, clips: readonly Clip[] | undefined, length: number): Stretch {
+export function shownOf({ start, end, duration, loop, from = 0 }: Pick<Layer, "start" | "end" | "duration" | "loop" | "from">, clips: readonly Clip[] | undefined, length: number): Stretch {
   const placed = (time: number) => (clips ? fromFile(clips, time) : time);
-  const from = start === undefined ? 0 : placed(start);
-  const to = end === undefined || placed(end) >= length - AT_THE_END ? Infinity : placed(end);
-  return { start: from, end: duration !== undefined && !loop ? Math.min(to, from + duration) : to };
+  const first = start === undefined ? 0 : placed(start);
+  // What it was seen with is cut away at the end: it isn't seen where the player stops either.
+  if (start !== undefined && length > 0 && first >= length - AT_THE_END) return { start: first, end: first };
+  const last = end === undefined || placed(end) >= length - AT_THE_END ? Infinity : placed(end);
+  return { start: first, end: duration !== undefined && !loop ? Math.min(last, first + duration - from) : last };
 }
 
 export const isSeen = ({ start, end }: Stretch, time: number) => time >= start && time < end;
 
-/** Where a video is after the layer has been seen for this long (s). */
-export const positionIn = ({ duration }: Pick<Layer, "duration">, since: number) => (duration ? Math.max(0, since) % duration : 0);
+/** Where a video is in its file after the layer has been seen for this long (s). */
+export function positionIn({ duration, loop, from = 0 }: Pick<Layer, "duration" | "loop" | "from">, since: number): number {
+  const at = from + Math.max(0, since);
+  return loop && duration ? at % duration : at;
+}

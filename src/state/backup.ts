@@ -218,11 +218,13 @@ const layer = object<Layer>({
   opacity: number,
   radius: number,
   hidden: maybe(flag),
+  track: maybe(id),
   start: maybe(number),
   end: maybe(number),
   duration: maybe(number),
   loop: maybe(flag),
   volume: maybe(number),
+  from: maybe(number),
 });
 
 const track = object<TranslationTrack>({

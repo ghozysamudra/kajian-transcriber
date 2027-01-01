@@ -24,6 +24,7 @@ const layers: Layer[] = [
   { ...layer, id: "l1", kind: "image", name: "Poster", file: "f1" },
   { ...layer, id: "l2", kind: "text", text: { ...LETTERING, content: "Judul\nkedua", width: 40 } },
   { ...layer, id: "l3", kind: "shade", shade: { from: "bottom", color: "#000000", reach: 0.5 }, start: 1, end: 2 },
+  { ...layer, id: "l4", kind: "video", name: "Klip", file: "f2", duration: 9, from: 4, volume: 0.5, track: "l1", start: 3, end: 6 },
 ];
 
 /** With something in all its parts. */

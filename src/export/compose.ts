@@ -38,8 +38,10 @@ export interface ReadyScene {
 /** Players and files round times (s). */
 const ROUNDING = 1e-4;
 
-/** All that is given to a worker and not copied. */
-export const bitmapsOf = ({ layers }: ReadyScene) => layers.flatMap(({ image }) => image?.bitmap ?? []);
+/** All that is given to a worker and not copied. Layers that look the same share one. */
+export const bitmapsOf = ({ layers }: ReadyScene) => [...new Set(layers.flatMap(({ image }) => image?.bitmap ?? []))];
+
+const isVideo = (part: ReadyLayer): part is ReadyLayer & { layer: { blob: Blob } } => part.layer.kind === "video" && part.layer.blob !== undefined;
 
 /** Draws a scene, one time after the other. */
 export class Composer implements Disposable {
@@ -49,28 +51,48 @@ export class Composer implements Disposable {
   readonly rate: number;
   private readonly scene: ReadyScene;
   private readonly frame: Frame;
-  private readonly footage: Map<ReadyLayer, Footage>;
+  /** The videos that are seen now. There can be many others, and every one that is open takes up memory. */
+  private readonly footage = new Map<ReadyLayer, Footage>();
   /** What is at the back and stays as it is for a while: the background, and what doesn't move in front of it. */
   private readonly back: { canvas: ExportCanvas; ctx: Canvas2D; of: ReadyLayer[] | null };
 
-  private constructor(scene: ReadyScene, frame: Frame, footage: Map<ReadyLayer, Footage>, canvas: ExportCanvas) {
+  private constructor(scene: ReadyScene, frame: Frame, rate: number, canvas: ExportCanvas) {
     this.scene = scene;
     this.frame = frame;
-    this.footage = footage;
+    this.rate = rate;
     this.back = { canvas, ctx: canvas.getContext("2d", { alpha: false }) as Canvas2D, of: null };
-    this.moving = [...footage.keys()].map(({ layer }) => layer.shown);
-    this.rate = Math.max(1, ...[...footage.values()].map(({ rate }) => rate));
+    this.moving = scene.layers.filter(isVideo).map(({ layer }) => layer.shown);
   }
 
   static async open(scene: ReadyScene, frame: Frame, createCanvas: (width: number, height: number) => ExportCanvas): Promise<Composer> {
-    const footage = new Map<ReadyLayer, Footage>();
-    for (const part of scene.layers) if (part.layer.kind === "video" && part.layer.blob) footage.set(part, await Footage.open(part.layer.blob));
-    return new Composer(scene, frame, footage, createCanvas(frame.width, frame.height));
+    let rate = 1;
+    for (const blob of new Map(scene.layers.filter(isVideo).map(({ layer }) => [layer.file, layer.blob])).values()) {
+      using footage = await Footage.open(blob);
+      rate = Math.max(rate, footage.rate);
+    }
+    return new Composer(scene, frame, rate, createCanvas(frame.width, frame.height));
+  }
+
+  /** Opens the videos that are seen from now on, and closes those that are over. One that was split goes on with the same file, which is where it has to be. */
+  private async goTo(seen: readonly ReadyLayer[]) {
+    const over = [...this.footage.keys()].filter((part) => !seen.includes(part));
+    for (const part of seen.filter(isVideo)) {
+      if (this.footage.has(part)) continue;
+      const at = over.findIndex(({ layer }) => layer.file === part.layer.file);
+      const [before] = at < 0 ? [] : over.splice(at, 1);
+      this.footage.set(part, (before && this.footage.get(before)) ?? (await Footage.open(part.layer.blob)));
+      if (before) this.footage.delete(before);
+    }
+    for (const part of over) {
+      this.footage.get(part)?.[Symbol.dispose]();
+      this.footage.delete(part);
+    }
   }
 
   /** Draws all that is seen at a time of what comes out. `recording` is the picture of it at that time. */
   async draw(ctx: Canvas2D, time: number, recording: VideoSample | null) {
     const seen = this.scene.layers.filter(({ layer }) => isSeen(layer.shown, time));
+    await this.goTo(seen);
     const pictures = await Promise.all(seen.map((part) => (part.layer.kind === "recording" ? recording : this.pictureOf(part, time))));
     // Most often that is the recording, with a few things in front of it.
     const cover = seen.findLastIndex((part, i) => this.isCover(part, pictures[i]));
@@ -86,7 +108,7 @@ export class Composer implements Disposable {
   private async pictureOf(part: ReadyLayer, time: number): Promise<VideoSample | null> {
     const { layer } = part;
     const since = time - layer.shown.start;
-    return (await this.footage.get(part)?.pictureAt(layer.loop ? positionIn(layer, since + ROUNDING) : since)) ?? null;
+    return (await this.footage.get(part)?.pictureAt(positionIn(layer, layer.loop ? since + ROUNDING : since))) ?? null;
   }
 
   private isCover({ layer, rect, corner }: ReadyLayer, picture: VideoSample | null): boolean {

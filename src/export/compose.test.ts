@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { timesBetween } from "./compose.ts";
+import { bitmapsOf, type ReadyLayer, type SeenLayer, timesBetween } from "./compose.ts";
 import { answerOf, levelsOf } from "../media/effect.ts";
-import { addTo, MIX, piecesOfLayer, piecesOfParts, roomFor, toEars } from "./mix.ts";
+import { PLAIN } from "../scene/background.ts";
+import { addTo, MIX, piecesOfLayer, piecesOfParts, roomFor, toEars, type Voice, voicesOf, writeMix } from "./mix.ts";
 
 describe("the pictures of a saved video with layers", () => {
   test("are drawn when something changes, as long as nothing moves", () => {
@@ -24,6 +25,14 @@ describe("the pictures of a saved video with layers", () => {
   });
 });
 
+describe("layers that look the same", () => {
+  test("share what is drawn of them, which can be given away only once", () => {
+    const [one, other] = [{}, {}] as ImageBitmap[];
+    const ready = (bitmap?: ImageBitmap) => ({ ...(bitmap && { image: { bitmap, x: 0, y: 0 } }) }) as ReadyLayer;
+    expect(bitmapsOf({ background: PLAIN, layers: [ready(one), ready(), ready(other), ready(one)] })).toEqual([one, other]);
+  });
+});
+
 describe("the sound of a saved video with layers", () => {
   test("has the parts of the recording one after the other", () => {
     expect(piecesOfParts([{ start: 2, end: 5 }, { start: 9, end: 10 }])).toEqual([{ at: 0, start: 2, end: 5 }, { at: 3, start: 9, end: 10 }]);
@@ -40,6 +49,62 @@ describe("the sound of a saved video with layers", () => {
     expect(piecesOfLayer(layer, 5, 8)).toEqual([{ at: 0, start: 2, end: 4 }, { at: 2, start: 0, end: 1 }]);
     expect(piecesOfLayer(layer, 0, 3)).toEqual([]);
     expect(piecesOfLayer({ ...layer, duration: undefined }, 0, 9)).toEqual([]);
+  });
+
+  test("starts where the video does, which then repeats all of it", () => {
+    const layer = { shown: { start: 3, end: 12 }, duration: 4, from: 1 };
+    expect(piecesOfLayer(layer, 0, 20)).toEqual([{ at: 3, start: 1, end: 4 }]);
+    expect(piecesOfLayer(layer, 4, 20)).toEqual([{ at: 0, start: 2, end: 4 }]);
+    expect(piecesOfLayer({ ...layer, loop: true }, 0, 20)).toEqual([{ at: 3, start: 1, end: 4 }, { at: 6, start: 0, end: 4 }, { at: 10, start: 0, end: 2 }]);
+  });
+
+  const video = (id: string, start: number, end: number, more: Partial<SeenLayer> = {}): SeenLayer => ({
+    id,
+    kind: "video",
+    name: id,
+    file: "f",
+    blob: new Blob([]),
+    width: 16,
+    height: 9,
+    x: 50,
+    y: 50,
+    scale: 1,
+    opacity: 1,
+    radius: 0,
+    duration: 60,
+    volume: 0.5,
+    shown: { start, end },
+    ...more,
+  });
+  const voices = (...layers: SeenLayer[]) => voicesOf(layers, 0, 100).map(({ layer: { id }, pieces }) => [id, ...pieces.map(({ at, start, end }) => [at, start, end].map((time) => +time.toFixed(4)))]);
+
+  test("goes on without a gap where a video is split", () => {
+    expect(voices(video("b", 15.123, 20, { from: 5.123 }), video("a", 10, 15.1234))).toEqual([["a", [10, 0, 10]]]);
+    // Where something is cut out of the middle, it's two pieces of the same voice.
+    expect(voices(video("a", 10, 15), video("b", 15, 20, { from: 9 }))).toEqual([["a", [10, 0, 5], [15, 9, 14]]]);
+    // One that starts again does so within its pieces.
+    expect(voices(video("a", 0, 7, { duration: 5, loop: true }), video("b", 7, 12, { duration: 5, loop: true, from: 2 }))).toEqual([["a", [0, 0, 5], [5, 0, 5], [10, 0, 2]]]);
+  });
+
+  test("is another voice for another file, another volume, and for what is heard at the same time", () => {
+    expect(voices(video("a", 0, 10), video("b", 5, 12), video("c", 12, 20, { file: "g" }), video("d", 20, 30, { volume: 1 }), video("e", 20, 30))).toEqual([
+      ["a", [0, 0, 10], [20, 0, 10]],
+      ["b", [5, 0, 7]],
+      ["c", [12, 0, 8]],
+      ["d", [20, 0, 10]],
+    ]);
+    expect(voices(video("a", 0, 10, { volume: 0 }), video("b", 0, 10, { volume: undefined }), video("c", 0, 10, { blob: undefined }), video("d", 200, 210))).toEqual([]);
+  });
+
+  test("is only read from a file when it's about to be heard", async () => {
+    const seconds = (samples: number) => samples / MIX.sampleRate;
+    const log: string[] = [];
+    const voice = (name: string, at: number): Voice => ({ volume: 1, pieces: [{ at, start: 0, end: 1 }], open: async () => (log.push(`${name} at ${log.filter((line) => line === "block").length}`), null) });
+    const out = { add: async () => void log.push("block") } as unknown as Parameters<typeof writeMix>[2];
+    let done = 0;
+    for await (const time of writeMix([voice("late", seconds(3 * 8192 + 1)), voice("first", 0), voice("never", 90)], seconds(5 * 8192), out)) done = time;
+    expect(done).toBeCloseTo(seconds(5 * 8192));
+    expect(log.filter((line) => line !== "block")).toEqual(["first at 0", "late at 3"]);
   });
 
   test("is for two ears, whatever it was recorded for", () => {

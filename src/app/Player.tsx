@@ -11,9 +11,9 @@ import { decodeSound, useSession } from "../state/session.ts";
 import { useTiming, versesTimed } from "../state/timing.ts";
 import { STYLE_DEFAULTS } from "../style/style.ts";
 import { BACKDROP, choose } from "./arranged.ts";
-import { ROW, rowCount, useBars } from "./bars.ts";
+import { useRowCount } from "./bars.ts";
 import { DropArea } from "./DropArea.tsx";
-import { Added, Grips, lookOf, useLayers, useSeen } from "./Layers.tsx";
+import { Added, Grips, lookOf, useLayers, useLoadedVideos, useSeen } from "./Layers.tsx";
 import { Overlay } from "./Overlay.tsx";
 import { Relink } from "./Relink.tsx";
 import { t, useT } from "./i18n.ts";
@@ -37,17 +37,18 @@ export function Stage({ arranging, onArrange }: StageProps) {
   const { failed, silent } = usePlayback((s) => s);
   const unusable = useSession((s) => s.error?.final ?? false);
   const layers = useLayers();
-  const rows = rowCount(useBars());
+  const rows = useRowCount();
+  const loaded = useLoadedVideos(layers);
   /** What is in front is said by `z-index`, not here: a video that is moved in the page would start anew. */
   const added = layers.filter(({ id }) => id !== RECORDING).sort((a, b) => (a.id < b.id ? -1 : 1));
 
   return (
-    <div className="stage shrink-0" style={{ "--ratio": ratio, "--bars": `${rows * ROW}px` } as CSSProperties}>
+    <div className="stage shrink-0" style={{ "--ratio": ratio, "--rows": rows } as CSSProperties}>
       <div className="frame rounded-lg" style={{ background: cssOf(background) }}>
         <div className="layers" onClick={() => (arranging ? choose(BACKDROP) : togglePlay())}>
           {source && !failed && picture ? <Recording key={source} source={source} ratio={ratio} /> : null}
           {added.map((layer) => (
-            <Added key={layer.id} layer={layer} order={layers.indexOf(layer)} ratio={ratio} />
+            <Added key={layer.id} layer={layer} order={layers.indexOf(layer)} ratio={ratio} isLoaded={loaded.has(layer.id)} />
           ))}
         </div>
         {source && !failed && !picture ? <audio key={source} ref={attach} src={source} preload="auto" /> : null}
