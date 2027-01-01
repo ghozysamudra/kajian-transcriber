@@ -4,6 +4,7 @@ import type { Frame, Rect } from "../export/ass.ts";
 import type { Stretch } from "../pipeline/types.ts";
 import { dragged, resized, type Side } from "../scene/drag.ts";
 import { cornerOf, isSeen, type Layer, positionIn, rectOf } from "../scene/scene.ts";
+import { shadeCss } from "../scene/shade.ts";
 import { accompany } from "../state/accompany.ts";
 import { files } from "../state/files.ts";
 import { setLayer } from "../state/layers.ts";
@@ -57,12 +58,12 @@ export const lookOf = (layer: Layer, order: number, ratio: number, isSeen: boole
   visibility: isSeen ? undefined : "hidden",
 });
 
-/** An image or a video that was added. */
+/** What was added: an image, a video or a shade. */
 export function Added({ layer, order, ratio }: { layer: Layer; order: number; ratio: number }) {
   const file = useStore(files, (s) => s.loaded[layer.file ?? ""]);
-  const seen = useSeen(layer);
+  const style = lookOf(layer, order, ratio, useSeen(layer));
+  if (layer.shade) return <div style={{ ...style, background: shadeCss(layer.shade) }} />;
   if (!file) return null;
-  const style = lookOf(layer, order, ratio, seen);
   return layer.kind === "video" ? <Moving key={file.url} layer={layer} url={file.url} style={style} /> : <img src={file.url} alt="" draggable={false} style={style} />;
 }
 
@@ -88,7 +89,7 @@ export function Guides({ x, y }: { x: boolean; y: boolean }) {
   );
 }
 
-/** Whether a layer is as large as the frame, or larger. */
+/** Whether a layer is a picture as large as the frame, or larger. */
 const isWide = (layer: Layer, ratio: number) => {
   const { x, y, width, height } = rectOf(layer, { width: ratio, height: 1 });
   return x < 0.01 && y < 0.01 && x + width > ratio - 0.01 && y + height > 0.99;
@@ -118,12 +119,13 @@ const SLIP = 4;
 let drags = 0;
 
 /**
- * Lets layers be dragged, and made larger or smaller by their corners. While they are arranged, that is all of them.
- * Otherwise a click on the picture starts and stops the player, so it's only those in front of it.
+ * Lets layers be dragged, and made larger or smaller by their corners. While they are arranged, that is all of them, except
+ * shades, which have no place. Otherwise a click on the picture starts and stops the player, so it's only those in front of it.
  * `children` are in front of all layers. Only the corners of the chosen one are in front of them, so they can be reached.
  */
 export function Grips({ ratio, arranging, onArrange, children }: { ratio: number; arranging: boolean; onArrange: () => void; children: ReactNode }) {
-  const layers = useLayers();
+  const all = useLayers();
+  const layers = all.filter(({ shade }) => !shade);
   const chosen = useStore(arranged, (s) => s.chosen);
   const box = useRef<HTMLDivElement>(null);
   const grab = useRef<Grab | null>(null);
@@ -186,7 +188,7 @@ export function Grips({ ratio, arranging, onArrange, children }: { ratio: number
     <>
       <div ref={box} className="pointer-events-none absolute inset-0 isolate *:pointer-events-auto" {...dragging}>
         {layers.slice(first).map((layer) => (
-          <Grip key={layer.id} layer={layer} order={layers.indexOf(layer) + 1} ratio={ratio} isChosen={layer === current} onChoose={() => take(layer.id)} />
+          <Grip key={layer.id} layer={layer} order={all.indexOf(layer) + 1} ratio={ratio} isChosen={layer === current} onChoose={() => take(layer.id)} />
         ))}
         {guides && <Guides {...guides} />}
       </div>

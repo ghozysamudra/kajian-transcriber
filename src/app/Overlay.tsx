@@ -1,16 +1,16 @@
-import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { cueAt, cueLines } from "../pipeline/cues.ts";
 import { useSubtitles } from "../state/cues.ts";
-import { usePlayback, useTime } from "../state/playback.ts";
+import { currentTime, onTick, usePlayback, useTime } from "../state/playback.ts";
 import { setStyle } from "../state/session.ts";
-import { placeOf, type SubtitleStyle } from "../style/style.ts";
+import { type Part, partsOf, placeOf, presenceAt, type SubtitleStyle } from "../style/style.ts";
 import { useT } from "./i18n.ts";
 import { Guides } from "./Layers.tsx";
-import { tighten } from "./layout.tsx";
-import { Subtitle } from "./Subtitle.tsx";
+import { settle } from "./layout.tsx";
+import { type Shown, Subtitle } from "./Subtitle.tsx";
 
 /** Shown until there is a transcript, so that the look can be set up in the meantime. */
-const SAMPLE = [
+const SAMPLE: Shown[][] = [
   [
     ..."مَنْ خَرَجَ فِي طَلَبِ الْعِلْمِ".split(" "),
     ..."siapa yang keluar menuntut ilmu".split(" "),
@@ -19,12 +19,17 @@ const SAMPLE = [
 
 const SNAP = 1.6;
 const clamp = (n: number) => Math.min(100, Math.max(0, n));
+/** The picture. */
+const frameOf = (part: HTMLElement) => part.offsetParent as HTMLElement;
+const subtitlesIn = (box: HTMLElement | null) => [...(box?.querySelectorAll<HTMLElement>(".subtitle") ?? [])];
 
-/** The subtitle of the moment on the picture. It can be dragged, or moved with the arrow keys. */
-export function Overlay({ style }: { style: SubtitleStyle }) {
+/** How long a slider rests before it's shown what it does (ms). */
+const REST = 300;
+
+/** The subtitle of the moment on the picture, which is this wide next to its height. */
+export function Overlay({ style, ratio }: { style: SubtitleStyle; ratio: number }) {
   const { words, cues } = useSubtitles();
   const playing = usePlayback((s) => s.playing);
-  const m = useT();
   // While paused, the nearest subtitle stays so there is something to look at.
   const at = useTime((time) => cueAt(cues, time, !playing));
   const cue = cues[at] ?? (playing ? undefined : cues[0]);
@@ -34,27 +39,70 @@ export function Overlay({ style }: { style: SubtitleStyle }) {
     while (i + 1 < cue.to && words[i + 1].start <= time) i++;
     return i;
   });
-
-  const box = useRef<HTMLButtonElement>(null);
-  const grab = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
-  const [guides, setGuides] = useState<{ x: boolean; y: boolean } | null>(null);
+  const parts = useMemo(() => partsOf<Shown>(cue ? cueLines(words, cue) : SAMPLE, style), [words, cue, style]);
 
   // Text that wraps leaves its box too wide; fonts that arrive later change where it wraps.
+  const box = useRef<HTMLDivElement>(null);
   const [fonts, fontsChanged] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     document.fonts.addEventListener("loadingdone", fontsChanged);
     return () => document.fonts.removeEventListener("loadingdone", fontsChanged);
   }, []);
   useLayoutEffect(() => {
-    if (box.current) tighten(box.current.querySelectorAll<HTMLElement>(".subtitle"));
-  }, [words, cue, style, fonts]);
+    if (box.current) settle([...box.current.querySelectorAll<HTMLElement>(":scope > button")], style);
+  }, [parts, style, fonts, ratio]);
+
+  // It comes and goes as in a saved video. While paused, it's there to be looked at.
+  useLayoutEffect(() => {
+    const subtitles = subtitlesIn(box.current);
+    const show = () => {
+      const presence = cue && playing ? presenceAt(cue, currentTime(), style) : 1;
+      for (const subtitle of subtitles) subtitle.style.opacity = String(presence);
+    };
+    show();
+    return onTick(show);
+  }, [parts, cue, playing, style]);
+  // So nothing would be seen of a change to that: it's shown once.
+  const { fadeIn, fadeOut } = style;
+  const known = useRef(style);
+  useEffect(() => {
+    const isNew = known.current.fadeIn !== fadeIn || known.current.fadeOut !== fadeOut;
+    known.current = style;
+    const seconds = fadeIn + fadeOut;
+    if (!isNew || playing || seconds === 0) return;
+    let shown: Animation[] = [];
+    const timer = setTimeout(() => {
+      shown = subtitlesIn(box.current).map((subtitle) => subtitle.animate({ opacity: [1, 0, 1], offset: [0, fadeOut / seconds, 1] }, seconds * 1000));
+    }, REST);
+    return () => {
+      clearTimeout(timer);
+      for (const animation of shown) animation.cancel();
+    };
+  }, [fadeIn, fadeOut, playing]);
 
   if (words.length > 0 && !cue) return null;
-  const lines = cue ? cueLines(words, cue) : SAMPLE;
+  return (
+    <div ref={box} className="contents">
+      {parts.map((part) => (
+        <Movable key={String(part.isVerse)} {...part} spoken={spoken < 0 ? undefined : spoken} />
+      ))}
+    </div>
+  );
+}
+
+/** What a subtitle shows in one place. It can be dragged, or moved with the arrow keys. */
+function Movable({ isVerse, lines, style, spoken }: Part<Shown> & { spoken?: number }) {
+  const m = useT();
+  const box = useRef<HTMLButtonElement>(null);
+  const grab = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const [guides, setGuides] = useState<{ x: boolean; y: boolean } | null>(null);
+  const name = isVerse ? "verse" : style.versePlace && lines[0][0].below ? "below" : "all";
+  const move = (x: number, y: number) => setStyle(isVerse ? { versePlace: { align: style.align, width: style.width, x, y } } : { x, y });
 
   const place = (left: number, top: number) => {
-    const [own, frame] = [box.current, box.current?.parentElement];
-    if (!own || !frame) return;
+    const own = box.current;
+    if (!own) return;
+    const frame = frameOf(own);
     const [freeX, freeY] = [frame.clientWidth - own.offsetWidth, frame.clientHeight - own.offsetHeight];
     let x = freeX > 1 ? clamp((left / freeX) * 100) : 50;
     let y = freeY > 1 ? clamp((top / freeY) * 100) : 50;
@@ -62,14 +110,14 @@ export function Overlay({ style }: { style: SubtitleStyle }) {
     if (middle.x) x = 50;
     if (middle.y) y = 50;
     setGuides(middle);
-    setStyle({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
+    move(Math.round(x * 10) / 10, Math.round(y * 10) / 10);
   };
 
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 || !e.isPrimary) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const own = e.currentTarget.getBoundingClientRect();
-    const frame = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
+    const frame = frameOf(e.currentTarget).getBoundingClientRect();
     grab.current = { x: e.clientX, y: e.clientY, left: own.left - frame.left, top: own.top - frame.top };
   };
   const onPointerMove = (e: PointerEvent) => {
@@ -83,11 +131,11 @@ export function Overlay({ style }: { style: SubtitleStyle }) {
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const step = e.shiftKey ? 5 : 1;
-    const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-    if (!move) return;
+    const by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (!by) return;
     e.preventDefault();
     e.stopPropagation();
-    setStyle({ x: clamp(style.x + move[0]), y: clamp(style.y + move[1]) });
+    move(clamp(style.x + by[0]), clamp(style.y + by[1]));
   };
 
   return (
@@ -96,7 +144,7 @@ export function Overlay({ style }: { style: SubtitleStyle }) {
       <button
         ref={box}
         type="button"
-        aria-label={m.overlayPositionLabel(Math.round(style.x), Math.round(style.y))}
+        aria-label={m.overlayPositionLabel(m.overlayParts[name], Math.round(style.x), Math.round(style.y))}
         className="cursor-grab touch-none select-none rounded-sm outline-1 outline-offset-4 outline-transparent transition-[outline-color] hover:outline-white/60 focus-visible:outline-2 focus-visible:outline-kumo-focus active:cursor-grabbing"
         style={placeOf(style)}
         onPointerDown={onPointerDown}
@@ -105,7 +153,7 @@ export function Overlay({ style }: { style: SubtitleStyle }) {
         onPointerCancel={drop}
         onKeyDown={onKeyDown}
       >
-        <Subtitle lines={lines} style={style} spoken={spoken < 0 ? undefined : spoken} />
+        <Subtitle lines={lines} style={style} spoken={spoken} />
       </button>
     </>
   );

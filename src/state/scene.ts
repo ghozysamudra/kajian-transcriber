@@ -72,9 +72,13 @@ export function isComposed(project: Project): boolean {
 /** What is saved of a layer's file; none: it has one that isn't there any more. */
 const blobOf = ({ file }: Layer) => (file ? files.get().loaded[file]?.blob : undefined);
 
-/** What is on the picture of the video that is saved; none: no more than the recording has by itself. */
+/**
+ * What is on the picture of the video that is saved; none: no more than the recording has by itself, which is faster to save.
+ * Subtitles that come and go slowly need pictures in between too, as a recording can have few or none.
+ */
 export function sceneOf(project: Project): Scene | undefined {
-  if (!isComposed(project)) return;
+  const { fadeIn, fadeOut } = project.style;
+  if (!isComposed(project) && fadeIn + fadeOut === 0) return;
   const layers = layersOf(project).filter((layer) => !layer.hidden && (!layer.file || blobOf(layer)));
   return { background: project.background ?? PLAIN, layers: layers.map((layer) => ({ ...layer, shown: shownIn(project, layer), blob: blobOf(layer) })) };
 }

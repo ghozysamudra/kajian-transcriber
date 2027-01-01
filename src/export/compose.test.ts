@@ -14,8 +14,12 @@ describe("the pictures of a saved video with layers", () => {
     expect(timesBetween(1, 1 + 1 / 30, [], [{ start: 0, end: 9 }], 30)).toEqual([]);
   });
 
-  test("are never so short that nobody sees them", () => {
-    expect(timesBetween(0, 1, [0.004, 0.5, 0.51, 0.995], [], 25)).toEqual([0.5]);
+  test("are never so short that nobody sees them, and what has changed is seen all the same", () => {
+    expect(timesBetween(0, 1, [0.004, 0.5, 0.51, 0.995], [], 25)).toEqual([expect.closeTo(1 / 60, 5), 0.51]);
+    // A recording that moves shows it with its next picture, one with few pictures wouldn't do so for a while.
+    for (const rate of [24, 25, 30, 60]) expect(timesBetween(2, 2 + 1 / rate, [2.004, 2 + 0.5 / rate], [], 25)).toEqual([]);
+    expect(timesBetween(2, 2.1, [2.004, 2.05], [], 25)).toEqual([expect.closeTo(2 + 1 / 60, 5), 2.05]);
+    expect(timesBetween(0, 1, [0.299], [{ start: 0.3, end: 0.35 }], 30)).toEqual([0.3, expect.closeTo(1 / 3, 5)]);
   });
 });
 

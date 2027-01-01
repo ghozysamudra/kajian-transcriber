@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { ARABIC_FONTS, arabicFont, QURAN_FONT, writtenIn } from "./fonts.ts";
-import { matchesPreset, PRESETS, STYLE_DEFAULTS, upToDate } from "./style.ts";
+import { fadesOf, makeRoom, matchesPreset, type Part, partsOf, PRESETS, presenceAt, STYLE_DEFAULTS, takenApart, upToDate } from "./style.ts";
 
 test("the Qur'an is written in the font of its own, unless somebody chooses another", () => {
   expect(QURAN_FONT.name).toBe("LPMQ Isep Misbah");
@@ -39,4 +39,95 @@ test("a preset that was chosen in an earlier version gets the new font, but no o
   expect(mushaf && matchesPreset({ ...before, ...upToDate(before) }, mushaf)).toBe(true);
   const own = { arabicFont: "Amiri", arabicScale: 1.6 };
   expect(upToDate(own)).toEqual(own);
+});
+
+describe("a verse apart from its translation", () => {
+  const verse: { text: string; quran?: string }[] = [{ text: "قُلْ", quran: "112:1:1" }, { text: "هُوَ", quran: "112:1:2" }];
+  const below: typeof verse = [{ text: "Katakanlah" }, { text: "Dialah" }];
+  const versePlace = { align: "center", x: 50, y: 40, width: 70 } as const;
+  const shown = (parts: Part<{ text: string }>[]) => parts.map(({ isVerse, lines, style: { y, width, size } }) => ({ isVerse, lines: lines.length, y, width, size }));
+
+  test("is one part until it's taken apart", () => {
+    expect(shown(partsOf([verse, below], STYLE_DEFAULTS))).toEqual([{ isVerse: false, lines: 2, y: 92, width: 84, size: 5.4 }]);
+    expect(shown(partsOf([verse, below], { ...STYLE_DEFAULTS, versePlace }))).toEqual([
+      { isVerse: true, lines: 1, y: 40, width: 70, size: 5.4 },
+      { isVerse: false, lines: 1, y: 92, width: 84, size: 5.4 },
+    ]);
+  });
+
+  test("leaves all that isn't a verse where it was", () => {
+    const style = { ...STYLE_DEFAULTS, versePlace };
+    expect(shown(partsOf([below], style))).toEqual([{ isVerse: false, lines: 1, y: 92, width: 84, size: 5.4 }]);
+    expect(partsOf([verse], style).map(({ isVerse }) => isVerse)).toEqual([true]);
+    // "Allah berfirman: قُلْ" is something that is said, and a verse with a word of somebody in it is a verse.
+    expect(partsOf([[...below, verse[0]]], style)[0].isVerse).toBe(false);
+    expect(partsOf([[below[0], ...verse]], style)[0].isVerse).toBe(true);
+  });
+
+  test("stays there when another look is chosen", () => {
+    for (const { look } of PRESETS) expect(Object.keys(look)).not.toEqual(expect.arrayContaining(["versePlace"]));
+    expect(matchesPreset({ ...STYLE_DEFAULTS, versePlace, x: 5 }, PRESETS[0].look)).toBe(true);
+  });
+
+  test("goes to the middle, and the rest away from there", () => {
+    expect(takenApart(STYLE_DEFAULTS)).toEqual({ versePlace: { align: "center", x: 50, y: 50, width: 84 }, y: 92 });
+    expect([8, 50, 70, 80].map((y) => takenApart({ ...STYLE_DEFAULTS, y }).y)).toEqual([8, 92, 92, 80]);
+  });
+});
+
+describe("a subtitle that comes and goes slowly", () => {
+  const cue = { start: 10, end: 14 };
+  const fades = { fadeIn: 0.4, fadeOut: 0.8 };
+
+  test("is there bit by bit, and gone at its end", () => {
+    expect([9, 10, 10.2, 10.4, 12, 13.2, 13.6, 14, 15].map((time) => Number(presenceAt(cue, time, fades).toFixed(3)))).toEqual([0, 0, 0.5, 1, 1, 1, 0.5, 0, 0]);
+  });
+
+  test("is all there from the beginning to the end without that", () => {
+    expect([10, 12, 14].map((time) => presenceAt(cue, time, STYLE_DEFAULTS))).toEqual([1, 1, 1]);
+    expect([10, 14].map((time) => presenceAt(cue, time, { fadeIn: 0, fadeOut: 0.8 }))).toEqual([1, 0]);
+  });
+
+  test("is there for at least half of its time, however short that is", () => {
+    expect(fadesOf(cue, fades)).toEqual([0.4, 0.8]);
+    const [appearing, going] = fadesOf({ start: 1, end: 2.2 }, fades);
+    expect([appearing, going].map((s) => Number(s.toFixed(3)))).toEqual([0.2, 0.4]);
+    expect(presenceAt({ start: 1, end: 2.2 }, 1.5, fades)).toBe(1);
+    expect(fadesOf({ start: 1, end: 1 }, fades)).toEqual([0, 0]);
+  });
+
+  test("still does so with another look", () => {
+    for (const { look } of PRESETS) expect(Object.keys(look).filter((key) => key.startsWith("fade"))).toEqual([]);
+    expect(matchesPreset({ ...STYLE_DEFAULTS, ...fades }, PRESETS[0].look)).toBe(true);
+  });
+});
+
+describe("parts of a subtitle that would cover each other", () => {
+  const frame = { width: 1000, height: 500 };
+  const box = (y: number, height: number, x = 300) => ({ x, y, width: 400, height });
+  /** Adding 0 makes 0 of −0. */
+  const room = (verse: ReturnType<typeof box>, rest: ReturnType<typeof box>) => makeRoom([verse, rest], frame, 10).map((by) => by + 0);
+
+  test("stay where they are if they don't", () => {
+    expect(room(box(100, 100), box(400, 80))).toEqual([0, 0]);
+    expect(room(box(100, 100, 0), box(150, 80, 500))).toEqual([0, 0]);
+    expect(makeRoom([box(100, 100)], frame, 10)).toEqual([0, 0]);
+  });
+
+  test("the verse gives way, up or down, as its translation is where the other subtitles are", () => {
+    expect(room(box(150, 200), box(300, 150))).toEqual([-60, 0]);
+    expect(room(box(150, 200), box(50, 120))).toEqual([30, 0]);
+  });
+
+  test("the translation moves only if the verse is at the edge", () => {
+    expect(room(box(20, 300), box(280, 150))).toEqual([-20, 30]);
+    expect(room(box(180, 300), box(60, 150))).toEqual([20, -20]);
+  });
+
+  test("what is too much for the frame is cut off at the edge, not written over", () => {
+    const [verse, rest] = room(box(20, 400), box(280, 200));
+    expect([verse, rest]).toEqual([-130, 20]);
+    // There is still the gap of 10 between the two.
+    expect(280 + rest - (20 + verse + 400)).toBe(10);
+  });
 });

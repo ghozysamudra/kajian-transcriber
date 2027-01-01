@@ -1,9 +1,9 @@
 import type { CSSProperties } from "react";
-import { isArabic, readsRightToLeft, scriptRuns } from "../pipeline/text.ts";
+import { isArabic, isReference, readsRightToLeft, scriptRuns } from "../pipeline/text.ts";
 import { arabicFont, latinFont, nearestWeight, writtenIn } from "../style/fonts.ts";
-import { readableOn, type SubtitleStyle } from "../style/style.ts";
+import { readableOn, type SubtitleStyle, verseGap } from "../style/style.ts";
 
-interface Shown {
+export interface Shown {
   text: string;
   quran?: string;
   /** Its place in the transcript. */
@@ -17,6 +17,21 @@ interface Shown {
  * a translation such as "izin-Nya", unless they are so long that they may not fit.
  */
 const isWhole = (w: Shown) => w.text.includes("\u00A0") || (w.below && w.text.length <= 16);
+
+/**
+ * Goes before a Latin word in a line that reads from right to left. Without it, Firefox and Safari count the box of the
+ * first word of a phrase among the Arabic before it, and "5 waktu" would be "waktu 5".
+ */
+const LEFT_TO_RIGHT = "\u200E";
+
+/** What is around a word, and the word. */
+const AROUND = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{M}\p{N}]*)$/su;
+
+/**
+ * A word in three pieces, the middle one being what is marked. That is all of it, except in a line that reads from right
+ * to left: there, what ends a Latin phrase stands on the other side of it, and the box would go around all of the phrase.
+ */
+const piecesOf = (text: string, isApart: boolean) => (isApart && AROUND.exec(text)?.slice(1)) || ["", text, ""];
 
 const kindOf = (line: Shown[]) => (line[0]?.below ? "below" : line.some((w) => w.quran && isArabic(w.text)) ? "verse" : undefined);
 
@@ -35,7 +50,7 @@ export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: Su
     "--verse-line": arabic.verseLine,
     "--below-scale": `${style.belowScale}em`,
     "--below-color": style.belowColor ?? style.color,
-    "--verse-gap": style.highlight === "box" ? 0.3 : 0.12,
+    "--verse-gap": `${verseGap(style)}em`,
     "--mark-color": style.highlight === "box" ? readableOn(style.highlightColor) : style.highlightColor,
     "--mark-box": style.highlightColor,
     color: style.color,
@@ -47,23 +62,28 @@ export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: Su
     ...(style.box && {
       background: `color-mix(in srgb, ${style.boxColor} ${style.boxOpacity * 100}%, transparent)`,
       borderRadius: `${style.boxRadius / 100}em`,
-      padding: "0.32em 0.6em",
+      padding: `${style.boxPadY / 100}em ${style.boxPadX / 100}em`,
     }),
   } as CSSProperties;
 
   return (
-    <span className="subtitle" style={css} data-highlight={spoken === undefined ? undefined : style.highlight}>
+    <span className="subtitle" style={css} data-highlight={style.highlight}>
       {lines.map((line, l) => (
         <span key={l} dir={readsRightToLeft(line) ? "rtl" : "ltr"} className={kindOf(line)}>
           {(line[0]?.below ? [{ arabic: false, words: line }] : scriptRuns(line)).map((run, r) => {
             const words = run.words.map((w, i) => {
-              const text = run.arabic ? writtenIn(arabic, w.text) : w.text;
-              const Mark = spoken !== undefined && w.index === spoken && style.highlight !== "none" ? "mark" : isWhole(w) ? "span" : undefined;
+              const isApart = !run.arabic && readsRightToLeft(line) && !isReference(w);
+              const [before, text, after] = piecesOf(run.arabic ? writtenIn(arabic, w.text) : w.text, isApart);
               return (
                 <span key={i} data-word>
                   {i > 0 && " "}
-                  {/* The space before it is not part of this, or the line could not end there. */}
-                  {Mark ? <Mark className={isWhole(w) ? "whitespace-nowrap" : undefined}>{text}</Mark> : text}
+                  {before}
+                  {isApart && LEFT_TO_RIGHT}
+                  {/* The space before it is not part of this, or the line could not end there. Nobody says what stands below a verse. */}
+                  <span className={isWhole(w) ? "whitespace-nowrap" : undefined} data-said={w.below ? undefined : spoken !== undefined && w.index === spoken}>
+                    {text}
+                  </span>
+                  {after}
                 </span>
               );
             });

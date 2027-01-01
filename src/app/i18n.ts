@@ -207,8 +207,9 @@ const id = {
   regeneratedNothing: "Tidak ada suara percakapan yang terdengar.",
 
   // Overlay
-  overlayPositionLabel: (x: number, y: number) =>
-    `Posisi subtitle: ${x}% dari kiri, ${y}% dari atas. Geser dengan tombol panah.`,
+  overlayPositionLabel: (part: string, x: number, y: number) =>
+    `Posisi ${part}: ${x}% dari kiri, ${y}% dari atas. Geser dengan tombol panah.`,
+  overlayParts: { all: "subtitle", verse: "ayat", below: "terjemahan" },
 
   // Text panel, Transcript, SubtitleList, FindBar, SelectionBar
   textRegion: "Teks",
@@ -379,14 +380,21 @@ const id = {
   outlineAndShadow: "Garis tepi & bayangan",
   opacityLabel: "Opasitas",
   roundCornersLabel: "Sudut membulat",
+  paddingXLabel: "Padding horizontal",
+  paddingYLabel: "Padding vertikal",
   outlineLabel: "Garis tepi",
   outlineColorLabel: "Warna garis tepi",
   shadowLabel: "Bayangan",
   positionSection: "Posisi",
   videoShapeLabel: "Rasio video",
   videoShapeAria: "Rasio video untuk subtitle",
-  positionHint: "Pilih posisi, atau seret subtitle langsung di pratinjau.",
+  versesApart: "Pisahkan ayat dan terjemahannya",
+  besidesVerses: "Terjemahan dan subtitle lain",
+  positionHint: "Pilih posisi, atau seret langsung di pratinjau.",
   widestLineLabel: "Lebar maksimal",
+  fadeSection: "Transisi",
+  fadeInLabel: "Muncul perlahan (fade in)",
+  fadeOutLabel: "Hilang perlahan (fade out)",
   posRows: { Top: "Atas", Middle: "Tengah", Bottom: "Bawah" } as Record<string, string>,
   posCols: { left: "kiri", center: "tengah", right: "kanan" } as Record<string, string>,
 
@@ -399,6 +407,7 @@ const id = {
   layersDropAll: "Lepaskan rekamannya, atau gambar dan video untuk ditambahkan",
   addImage: "Tambah gambar",
   addVideo: "Tambah video",
+  addShade: "Tambah gradasi gelap",
   addFailed: (name: string) => `“${name}” tidak dapat ditambahkan`,
   addProblems: {
     image: "Browser ini tidak dapat membaca gambarnya. Simpan sebagai JPG atau PNG, lalu coba lagi.",
@@ -410,6 +419,7 @@ const id = {
   addNotKeptTitle: (name: string) => `“${name}” tidak dapat disimpan`,
   addNotKeptDesc: "Mungkin ruang di browser ini tidak cukup. Filenya akan hilang saat halaman ditutup.",
   layerRecording: "Rekaman",
+  layerShade: "Gradasi",
   layerBackdrop: "Latar belakang",
   layerGripLabel: (name: string, x: number, y: number) => `${name}: ${x}% dari kiri, ${y}% dari atas. Geser dengan tombol panah.`,
   layerOrder: (name: string) => `Ubah urutan ${name}`,
@@ -434,6 +444,16 @@ const id = {
   layerTimes: "Waktu tampil",
   layerAlways: "Sepanjang video",
   layerPartly: "Sebagian",
+  shadeHint: "Ada di belakang subtitle, agar teksnya lebih mudah dibaca.",
+  shadeSides: {
+    bottom: "Dari bawah",
+    top: "Dari atas",
+    left: "Dari kiri",
+    right: "Dari kanan",
+    middle: "Dari tengah",
+    all: "Merata",
+  } as Record<string, string>,
+  shadeReach: "Jangkauan",
   addedVideoSection: "Pemutaran",
   layerLoop: "Putar berulang",
   layerVolume: "Volume",
@@ -787,8 +807,9 @@ const en: Messages = {
   regeneratedNothing: "No speech was heard.",
 
   // Overlay
-  overlayPositionLabel: (x: number, y: number) =>
-    `Subtitle position: ${x}% from the left, ${y}% from the top. Move it with the arrow keys.`,
+  overlayPositionLabel: (part: string, x: number, y: number) =>
+    `${part} position: ${x}% from the left, ${y}% from the top. Move it with the arrow keys.`,
+  overlayParts: { all: "Subtitle", verse: "Ayah", below: "Translation" },
 
   // Text panel, Transcript, SubtitleList, FindBar, SelectionBar
   textRegion: "Text",
@@ -959,14 +980,21 @@ const en: Messages = {
   outlineAndShadow: "Outline and shadow",
   opacityLabel: "Opacity",
   roundCornersLabel: "Round corners",
+  paddingXLabel: "Horizontal padding",
+  paddingYLabel: "Vertical padding",
   outlineLabel: "Outline",
   outlineColorLabel: "Outline color",
   shadowLabel: "Shadow",
   positionSection: "Position",
   videoShapeLabel: "Video shape",
   videoShapeAria: "Shape of the video the subtitles are for",
-  positionHint: "Pick a place, or drag the subtitle on the picture.",
+  versesApart: "Separate the ayah and its translation",
+  besidesVerses: "Translation and other subtitles",
+  positionHint: "Pick a place, or drag it on the picture.",
   widestLineLabel: "Widest line",
+  fadeSection: "Transition",
+  fadeInLabel: "Fade in",
+  fadeOutLabel: "Fade out",
   posRows: { Top: "Top", Middle: "Middle", Bottom: "Bottom" },
   posCols: { left: "left", center: "center", right: "right" },
 
@@ -979,6 +1007,7 @@ const en: Messages = {
   layersDropAll: "Drop the recording, or images and videos to add",
   addImage: "Add image",
   addVideo: "Add video",
+  addShade: "Add dark gradient",
   addFailed: (name: string) => `“${name}” could not be added`,
   addProblems: {
     image: "This browser cannot read the image. Save it as JPG or PNG, then try again.",
@@ -990,6 +1019,7 @@ const en: Messages = {
   addNotKeptTitle: (name: string) => `“${name}” could not be saved`,
   addNotKeptDesc: "There may not be enough room in this browser. The file will be gone when the page is closed.",
   layerRecording: "Recording",
+  layerShade: "Gradient",
   layerBackdrop: "Background",
   layerGripLabel: (name: string, x: number, y: number) => `${name}: ${x}% from the left, ${y}% from the top. Move it with the arrow keys.`,
   layerOrder: (name: string) => `Change the order of ${name}`,
@@ -1014,6 +1044,16 @@ const en: Messages = {
   layerTimes: "Shown",
   layerAlways: "All the time",
   layerPartly: "Part of the time",
+  shadeHint: "It is behind the subtitles, so that they are easier to read.",
+  shadeSides: {
+    bottom: "From the bottom",
+    top: "From the top",
+    left: "From the left",
+    right: "From the right",
+    middle: "From the middle",
+    all: "Even",
+  },
+  shadeReach: "Reach",
   addedVideoSection: "Playback",
   layerLoop: "Repeat",
   layerVolume: "Volume",

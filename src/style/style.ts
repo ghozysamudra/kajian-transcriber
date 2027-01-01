@@ -1,5 +1,25 @@
-/** How subtitles look. Lengths are relative, so the same style fits any video. */
-export interface SubtitleStyle {
+import type { Stretch } from "../pipeline/types.ts";
+
+/** Where text is in the picture. */
+export interface Place {
+  align: "left" | "center" | "right";
+  /** Position in the picture in percent; 0 and 100 touch its edges. */
+  x: number;
+  y: number;
+  /** Lines wrap at this share of the picture's width. */
+  width: number;
+}
+
+/** Where something is, in the unit of whatever it is in. */
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** How subtitles look, and where they are. Lengths are relative, so the same style fits any video. */
+export interface SubtitleStyle extends Place {
   font: string;
   weight: number;
   /** Font size, in percent of the shorter side of the picture. */
@@ -30,14 +50,17 @@ export interface SubtitleStyle {
   box: boolean;
   boxColor: string;
   boxOpacity: number;
+  /** How round its corners are, and how far it goes beyond the text, in percent of the font size. */
   boxRadius: number;
+  boxPadX: number;
+  boxPadY: number;
 
-  align: "left" | "center" | "right";
-  /** Position in the picture in percent; 0 and 100 touch its edges. */
-  x: number;
-  y: number;
-  /** Lines wrap at this share of the picture's width. */
-  width: number;
+  /** Where the verses of the Qur'an are, while their translation stays with the other subtitles. null: they are there too. */
+  versePlace: Place | null;
+
+  /** How long a subtitle takes to appear, and to go (s). 0: it does so at once. */
+  fadeIn: number;
+  fadeOut: number;
 }
 
 export const STYLE_DEFAULTS: SubtitleStyle = {
@@ -60,16 +83,21 @@ export const STYLE_DEFAULTS: SubtitleStyle = {
   boxColor: "#000000",
   boxOpacity: 0.72,
   boxRadius: 22,
+  boxPadX: 60,
+  boxPadY: 32,
   align: "center",
   x: 50,
   y: 92,
   width: 84,
+  versePlace: null,
+  fadeIn: 0,
+  fadeOut: 0,
 };
 
-type Look = Omit<SubtitleStyle, "x" | "y" | "align" | "width">;
-const { x: _x, y: _y, align: _align, width: _width, ...LOOK } = STYLE_DEFAULTS;
+type Look = Omit<SubtitleStyle, keyof Place | "versePlace" | "fadeIn" | "fadeOut">;
+const { x: _x, y: _y, align: _align, width: _width, versePlace: _versePlace, fadeIn: _fadeIn, fadeOut: _fadeOut, ...LOOK } = STYLE_DEFAULTS;
 
-/** Presets change the look and leave the subtitles where they are. */
+/** Presets change the look, and neither where the subtitles are nor how they come and go. */
 export const PRESETS: readonly { name: string; look: Look }[] = [
   { name: "Classic", look: LOOK },
   { name: "Box", look: { ...LOOK, weight: 600, outline: 0, shadow: 0, box: true } },
@@ -110,15 +138,74 @@ export const matchesPreset = (style: SubtitleStyle, look: Look) =>
   (Object.keys(look) as (keyof Look)[]).every((key) => style[key] === look[key]);
 
 /** Puts the point (x %, y %) of a subtitle on the point (x %, y %) of the picture, so that 0 and 100 touch its edges. */
-export const placeOf = (style: SubtitleStyle) =>
+export const placeOf = ({ x, y, width }: Place) =>
   ({
     position: "absolute",
     width: "max-content",
-    maxWidth: `${style.width}%`,
-    left: `${style.x}%`,
-    top: `${style.y}%`,
-    translate: `${-style.x}% ${-style.y}%`,
+    maxWidth: `${width}%`,
+    left: `${x}%`,
+    top: `${y}%`,
+    translate: `${-x}% ${-y}%`,
   }) as const;
+
+/** What a subtitle shows in one place, with the style that puts it there. */
+export interface Part<W> {
+  isVerse: boolean;
+  lines: W[][];
+  style: SubtitleStyle;
+}
+
+/** A subtitle in one part, or in two if the verses of the Qur'an have a place of their own. */
+export function partsOf<W extends { quran?: string }>(lines: W[][], style: SubtitleStyle): Part<W>[] {
+  const { versePlace } = style;
+  /** A few other words can be among those of a verse, if somebody put them there. */
+  const isVerse = (line: W[]) => versePlace !== null && line.filter((w) => w.quran).length * 2 > line.length;
+  const parts = [
+    { isVerse: true, lines: lines.filter(isVerse), style: { ...style, ...versePlace } },
+    { isVerse: false, lines: lines.filter((line) => !isVerse(line)), style },
+  ];
+  return parts.filter(({ lines }) => lines.length > 0);
+}
+
+/** How far a verse is from what follows below it, at least, next to the font size. The box around a word needs more. */
+export const verseGap = ({ arabicScale, highlight }: SubtitleStyle) => arabicScale * (highlight === "box" ? 0.3 : 0.12);
+
+/**
+ * How far the parts of a subtitle go down, or up (negative), so that they don't cover each other. The verse makes room, as
+ * its translation is where all other subtitles are. That moves only when the verse is at the edge of the frame. What is too
+ * much for the frame is cut off there.
+ */
+export function makeRoom([verse, rest]: readonly Box[], frame: Pick<Box, "width" | "height">, gap: number): [verse: number, rest: number] {
+  if (!rest || verse.x >= rest.x + rest.width || rest.x >= verse.x + verse.width) return [0, 0];
+  const isAbove = verse.y + verse.height / 2 <= rest.y + rest.height / 2;
+  const [upper, lower] = isAbove ? [verse, rest] : [rest, verse];
+  const missing = Math.max(0, upper.y + upper.height + gap - lower.y);
+  const above = Math.max(0, upper.y);
+  const below = Math.max(0, frame.height - lower.y - lower.height);
+  const then = Math.min(Math.max(0, missing - (isAbove ? above : below)), isAbove ? below : above);
+  return isAbove ? [then - missing, then] : [missing - then, -then];
+}
+
+/** Takes the verses apart from the rest: they go to the middle. If the rest is there, that goes to the bottom. */
+export const takenApart = ({ y, width }: Place): Pick<SubtitleStyle, "versePlace" | "y"> => ({
+  versePlace: { align: "center", x: 50, y: 50, width },
+  y: Math.abs(y - 50) < 25 ? STYLE_DEFAULTS.y : y,
+});
+
+type Fades = Pick<SubtitleStyle, "fadeIn" | "fadeOut">;
+
+/** How long this subtitle takes to appear and to go (s). If that is more than half of its time, it does both faster. */
+export function fadesOf({ start, end }: Stretch, { fadeIn, fadeOut }: Fades): [appearing: number, going: number] {
+  const share = Math.min(1, (end - start) / 2 / (fadeIn + fadeOut || 1));
+  return [fadeIn * share, fadeOut * share];
+}
+
+/** How much of a subtitle is there at a time: nothing at 0, all at 1. */
+export function presenceAt(cue: Stretch, time: number, fades: Fades): number {
+  const [appearing, going] = fadesOf(cue, fades);
+  const [since, left] = [time - cue.start, cue.end - time];
+  return Math.min(1, Math.max(0, Math.min(appearing > 0 ? since / appearing : 1, going > 0 ? left / going : 1)));
+}
 
 /** Black or white, whichever is easier to read on a colour. */
 export function readableOn(hex: string): string {

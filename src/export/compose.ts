@@ -4,13 +4,14 @@ import { secondsOf } from "../pipeline/clips.ts";
 import type { Stretch } from "../pipeline/types.ts";
 import { type Background, paintBackground } from "../scene/background.ts";
 import { cornerOf, isSeen, type Layer, positionIn, rectOf } from "../scene/scene.ts";
+import { paintShade, type Shade } from "../scene/shade.ts";
 import type { Frame, Rect } from "./ass.ts";
 import { type Canvas2D, containRect, type ExportCanvas, type SubtitlePainter } from "./draw.ts";
 import { Footage } from "./footage.ts";
 import { BLINK, pacer, type Writer } from "./splice.ts";
 
 // Draws the pictures of a saved video that has more on it than the recording and its subtitles, as the preview does in
-// app/Layers.tsx. Images are drawn once, by the page itself: it reads all that it shows.
+// app/Layers.tsx. Images and shades are drawn once, images by the page itself: it reads all that it shows.
 
 /** A layer that is seen, and when that is in what comes out. */
 export type SeenLayer = Layer & { shown: Stretch; blob?: Blob };
@@ -27,7 +28,7 @@ export interface ReadyLayer {
   /** On whole pixels: between them, its edges would be blurred. */
   rect: Rect;
   corner: number;
-  /** An image as it's seen in the frame, and where that is. */
+  /** An image or a shade as it's seen in the frame, and where that is. */
   image?: { bitmap: ImageBitmap; x: number; y: number };
 }
 
@@ -75,15 +76,26 @@ async function drawn({ layer, rect, corner }: ReadyLayer, frame: Frame): Promise
   return { bitmap: await createImageBitmap(canvas), x, y };
 }
 
-/** Places the layers in the frame, and draws the images. Those that can't be read any more are left out. */
+async function shaded(shade: Shade, frame: Frame): Promise<ReadyLayer["image"]> {
+  const { canvas, ctx } = canvasFor(frame.width, frame.height);
+  paintShade(ctx, shade, frame);
+  return { bitmap: await createImageBitmap(canvas), x: 0, y: 0 };
+}
+
+/** Places the layers in the frame, and draws what doesn't move. Images that can't be read any more are left out. */
 export async function readyScene({ background, layers }: Scene, frame: Frame): Promise<ReadyScene> {
   const ready: ReadyLayer[] = [];
   for (const layer of layers) {
     const placed = placeIn(layer, frame);
-    const image = layer.kind === "image" ? await drawn(placed, frame).catch(() => undefined) : undefined;
-    // What was drawn already takes the place of the file.
-    if (layer.kind !== "image") ready.push(placed);
-    else if (image) ready.push({ ...placed, layer: { ...layer, blob: undefined }, image });
+    if (layer.shade) {
+      ready.push({ ...placed, image: await shaded(layer.shade, frame) });
+    } else if (layer.kind === "image") {
+      const image = await drawn(placed, frame).catch(() => undefined);
+      // What was drawn already takes the place of the file.
+      if (image) ready.push({ ...placed, layer: { ...layer, blob: undefined }, image });
+    } else {
+      ready.push(placed);
+    }
   }
   return { background, layers: ready };
 }
@@ -100,7 +112,7 @@ export class Composer implements Disposable {
   private readonly scene: ReadyScene;
   private readonly frame: Frame;
   private readonly footage: Map<ReadyLayer, Footage>;
-  /** What is at the back and stays as it is for a while: the background, and images in front of it. */
+  /** What is at the back and stays as it is for a while: the background, and images and shades in front of it. */
   private readonly back: { canvas: ExportCanvas; ctx: Canvas2D; of: ReadyLayer[] | null };
 
   private constructor(scene: ReadyScene, frame: Frame, footage: Map<ReadyLayer, Footage>, canvas: ExportCanvas) {
@@ -177,19 +189,25 @@ function drawLayer(ctx: Canvas2D, { layer, rect, corner, image }: ReadyLayer, pi
   ctx.restore();
 }
 
+/** A recording with more pictures a second than this shows every change soon enough, and stays as even as it is. */
+const FLUENT = 22;
+
 /**
  * When other pictures are needed after the one at `from` and before `to`, while that of the recording stays the same:
  * where a video moves, as many a second as it has, and elsewhere at the `changes`.
  */
 export function timesBetween(from: number, to: number, changes: readonly number[], moving: readonly Stretch[], rate: number): number[] {
-  const seen = moving.map(({ start, end }) => ({ start: Math.max(from, start), end: Math.min(to, end) })).filter(({ start, end }) => end > start);
-  const even = seen.flatMap(({ start, end }) => Array.from({ length: Math.ceil((end - start) * rate - ROUNDING) }, (_, k) => start + k / rate));
-  const other = changes.filter((time) => time > from && time < to && !seen.some(({ start, end }) => time >= start && time < end));
   // No picture is seen for less than half as long as one of the videos.
   const least = 0.5 / Math.max(30, rate);
+  const seen = moving.map(({ start, end }) => ({ start: Math.max(from, start), end: Math.min(to, end) })).filter(({ start, end }) => end > start);
+  const even = seen.flatMap(({ start, end }) => Array.from({ length: Math.ceil((end - start) * rate - ROUNDING) }, (_, k) => start + k / rate));
+  const other = (to - from) * FLUENT < 1 ? [] : changes.filter((time) => time > from && time < to && !seen.some(({ start, end }) => time >= start && time < end));
   const times: number[] = [];
-  for (const time of [...even, ...other].sort((a, b) => a - b)) {
-    if (time - (times.at(-1) ?? from) >= least && to - time >= least) times.push(time);
+  // A change comes a little later rather than not at all. Of two that are next to each other the later one counts, as that is what stays.
+  for (const time of [...even.filter((time) => time - from >= least), ...other.map((time) => Math.max(time, from + least))].sort((a, b) => a - b)) {
+    if (to - time < least) break;
+    if (times.length > 0 && time - times[times.length - 1] < least) times.pop();
+    times.push(time);
   }
   return times;
 }

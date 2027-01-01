@@ -2,7 +2,7 @@ import { type Cue, cueAt } from "../pipeline/cues.ts";
 import type { Word } from "../pipeline/types.ts";
 import type { FrameShape } from "../state/library.ts";
 import { arabicFont, latinFont, nearestWeight } from "../style/fonts.ts";
-import { readableOn, type SubtitleStyle } from "../style/style.ts";
+import { fadesOf, presenceAt, readableOn, type SubtitleStyle } from "../style/style.ts";
 import type { Frame, Placed, Rect } from "./ass.ts";
 
 export type Canvas2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -70,14 +70,17 @@ export function spokenWordAt(words: Word[], cue: Cue, time: number, highlight: S
   return i;
 }
 
+/** So many pictures a second show a subtitle that appears or goes. */
+const FADE_RATE = 30;
+
 /**
  * Sorted output-relative timestamps (s) in `[0, to - from)` for audio-only video export: exact subtitle and spoken-word
- * transitions, plus heartbeat frames at most `maxStep` seconds apart so seeking stays responsive in every player.
+ * transitions and fades, plus heartbeat frames at most `maxStep` seconds apart so seeking stays responsive in every player.
  */
 export function audioFrameTimes(
   words: Word[],
   cues: Cue[],
-  highlight: SubtitleStyle["highlight"],
+  style: Pick<SubtitleStyle, "highlight" | "fadeIn" | "fadeOut">,
   from: number,
   to: number,
   maxStep = 2,
@@ -94,18 +97,22 @@ export function audioFrameTimes(
     if (cue.start >= to) break;
     push(cue.start);
     push(cue.end);
-    if (highlight !== "none") {
+    const [appearing, going] = fadesOf(cue, style);
+    for (let i = 1; i <= Math.ceil(appearing * FADE_RATE); i++) push(cue.start + Math.min(appearing, i / FADE_RATE));
+    for (let i = 0; i < Math.ceil(going * FADE_RATE); i++) push(cue.end - going + i / FADE_RATE);
+    if (style.highlight !== "none") {
       for (let i = cue.from + 1; i < cue.to; i++) push(words[i].start);
     }
   }
   raw.sort((a, b) => a - b);
 
-  // Deduplicate timestamps closer than 1/60 s and subdivide long unchanged stretches.
+  // Of two timestamps closer than 1/60 s only the later one counts, as that is what stays. The video has to begin at 0.
+  // Long unchanged stretches are subdivided.
   const minStep = 1 / 60;
   const times: number[] = [];
   for (const t of raw) {
+    if (times.length > 1 && t - times[times.length - 1] < minStep) times.pop();
     const prev = times.at(-1);
-    if (prev !== undefined && t - prev < minStep) continue;
     if (prev !== undefined && t - prev > maxStep) {
       const steps = Math.ceil((t - prev) / maxStep);
       for (let k = 1; k < steps; k++) times.push(prev + ((t - prev) * k) / steps);
@@ -162,21 +169,16 @@ function drawMetrics(style: SubtitleStyle, frame: Frame): DrawMetrics {
 export function cueBounds(placed: Placed, style: SubtitleStyle, frame: Frame): Rect {
   const em = (style.size / 100) * Math.min(frame.width, frame.height);
   const maxEm = Math.max(em, em * style.arabicScale);
-  let left = placed.box.x;
-  let top = placed.box.y;
-  let right = placed.box.x + placed.box.width;
-  let bottom = placed.box.y + placed.box.height;
-
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const r of [...placed.boxes, ...placed.lines.flatMap(({ words }) => words.map(({ rect }) => rect))]) {
+    left = Math.min(left, r.x);
+    top = Math.min(top, r.y);
+    right = Math.max(right, r.x + r.width);
+    bottom = Math.max(bottom, r.y + r.height);
+  }
   for (const line of placed.lines) {
-    if (line.left < left) left = line.left;
-    if (line.right > right) right = line.right;
-    for (const word of line.words) {
-      const r = word.rect;
-      if (r.x < left) left = r.x;
-      if (r.y < top) top = r.y;
-      if (r.x + r.width > right) right = r.x + r.width;
-      if (r.y + r.height > bottom) bottom = r.y + r.height;
-    }
+    left = Math.min(left, line.left);
+    right = Math.max(right, line.right);
   }
 
   const outlinePad = !style.box && style.outline > 0 ? (style.outline / 100) * maxEm : 0;
@@ -217,18 +219,20 @@ export function drawSubtitle(
 
   ctx.save();
   ctx.textBaseline = "alphabetic";
+  // Never from the right: next to other words, fonts let the first letter of an Arabic word reach over the right edge of its place.
+  ctx.textAlign = "left";
   ctx.lineJoin = "round";
   ctx.miterLimit = 2;
 
   if (style.box) {
-    const { x, y, width, height } = placed.box;
-    const radius = Math.min((em * style.boxRadius) / 100, width / 2, height / 2);
     ctx.save();
     ctx.globalAlpha = style.boxOpacity;
     ctx.fillStyle = style.boxColor;
-    ctx.beginPath();
-    ctx.roundRect(x, y, width, height, radius);
-    ctx.fill();
+    for (const { x, y, width, height } of placed.boxes) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, Math.min((em * style.boxRadius) / 100, width / 2, height / 2));
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -251,12 +255,12 @@ export function drawSubtitle(
   }
 
   let shadowActive = false;
-  const setShadow = (on: boolean, wordEm: number) => {
+  const setShadow = (on: boolean) => {
     if (on) {
       ctx.shadowColor = shadowColor;
-      ctx.shadowOffsetX = 0.03 * wordEm;
-      ctx.shadowOffsetY = 0.05 * wordEm;
-      ctx.shadowBlur = 0.09 * wordEm;
+      ctx.shadowOffsetX = 0.03 * em;
+      ctx.shadowOffsetY = 0.05 * em;
+      ctx.shadowBlur = 0.09 * em;
       shadowActive = true;
     } else if (shadowActive) {
       ctx.shadowColor = "transparent";
@@ -269,40 +273,31 @@ export function drawSubtitle(
 
   for (const line of placed.lines) {
     for (const word of line.words) {
-      const wordEm = word.below ? belowEm : word.arabic ? arabicEm : em;
       const isSpoken = spokenIndex >= 0 && word.index === spokenIndex && style.highlight !== "none";
-      const text = !word.arabic && style.uppercase ? word.text.toLocaleUpperCase() : word.text;
-      const fill = isSpoken
-        ? style.highlight === "box"
-          ? spokenBoxText
-          : style.highlightColor
-        : word.arabic
-          ? (style.arabicColor ?? style.color)
-          : word.below
-            ? (style.belowColor ?? style.color)
-            : style.color;
-
-      const rtl = word.arabic || line.rtl;
+      const color = word.arabic ? (style.arabicColor ?? style.color) : word.below ? (style.belowColor ?? style.color) : style.color;
       ctx.font = word.below ? belowCss : word.arabic ? arabicCss : latinCss;
       // Otherwise that of the page, for which Scheherazade New puts the vowel signs of a lam-alif in the wrong place.
       ctx.lang = word.arabic ? "ar" : "inherit";
-      ctx.direction = rtl ? "rtl" : "ltr";
-      ctx.textAlign = rtl ? "right" : "left";
-      const x = rtl ? word.rect.x + word.rect.width : word.rect.x;
-      const y = line.baseline;
 
-      const dropShadow = useShadow && !(isSpoken && style.highlight === "box");
-      if (useOutline) {
-        setShadow(dropShadow, wordEm);
-        ctx.strokeStyle = style.outlineColor;
-        ctx.lineWidth = (style.outline / 100) * wordEm;
-        ctx.strokeText(text, x, y);
-        setShadow(false, wordEm);
-      } else {
-        setShadow(dropShadow, wordEm);
+      for (const piece of word.pieces ?? [{ text: word.text, x: word.rect.x, rtl: word.arabic || line.rtl, isWord: true }]) {
+        const isMarked = isSpoken && piece.isWord;
+        const shown = !word.arabic && style.uppercase ? piece.text.toLocaleUpperCase() : piece.text;
+        // Firefox turns a bracket around only next to something that reads from right to left.
+        const text = piece.rtl && !piece.isWord ? `${shown}\u200F` : shown;
+        ctx.direction = piece.rtl ? "rtl" : "ltr";
+        const dropShadow = useShadow && !(isMarked && style.highlight === "box");
+        if (useOutline) {
+          setShadow(dropShadow);
+          ctx.strokeStyle = style.outlineColor;
+          ctx.lineWidth = (style.outline / 100) * (word.below ? belowEm : em);
+          ctx.strokeText(text, piece.x, line.baseline);
+          setShadow(false);
+        } else {
+          setShadow(dropShadow);
+        }
+        ctx.fillStyle = !isMarked ? color : style.highlight === "box" ? spokenBoxText : style.highlightColor;
+        ctx.fillText(text, piece.x, line.baseline);
       }
-      ctx.fillStyle = fill;
-      ctx.fillText(text, x, y);
     }
   }
 
@@ -394,13 +389,17 @@ export class SubtitlePainter {
     const { cueIndex } = this.prepare(time);
     const d = this.dirty;
     if (cueIndex < 0 || !this.overlay || !d || d.width <= 0 || d.height <= 0) return false;
+    // All of it at once: on its own, a letter that can be seen through would show its outline.
+    target.globalAlpha = presenceAt(this.cues[cueIndex], time, this.style);
     target.drawImage(this.overlay, d.x, d.y, d.width, d.height, d.x, d.y, d.width, d.height);
+    target.globalAlpha = 1;
     return true;
   }
 
   /**
    * Draws directly onto a solid-background canvas (for audio-only video export), repainting only the union of the
-   * previous and current subtitle dirty rectangles. Returns true if the canvas pixels changed.
+   * previous and current subtitle dirty rectangles. Returns true if the canvas pixels changed. Subtitles that fade are not
+   * drawn like this, see `sceneOf`.
    */
   paintDirect(target: Canvas2D, time: number, background: string): boolean {
     const cueIndex = cueAt(this.cues, time, false);

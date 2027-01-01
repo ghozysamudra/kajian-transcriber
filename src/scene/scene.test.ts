@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { BACKGROUNDS, type Background, lineOf, matchesLook, PLAIN, stopsOf } from "./background.ts";
 import { dragged, isPlacedAt, placedAt, resized } from "./drag.ts";
 import { isSeen, type Layer, positionIn, rectOf, scaleOf, shownOf } from "./scene.ts";
+import { type Shade, SHADE_SIDES, shadeCss, shadeStops } from "./shade.ts";
 
 const layer = (more: Partial<Layer> = {}): Layer => ({ id: "a", kind: "image", name: "photo", width: 400, height: 300, x: 50, y: 50, scale: 1, opacity: 1, radius: 0, ...more });
 const frame = { width: 1600, height: 900 };
@@ -64,6 +65,39 @@ describe("the background", () => {
     expect(line(180)).toEqual([800, 0, 800, 900]);
     expect(line(90)).toEqual([0, 450, 1600, 450]);
     expect(line(45, { width: 100, height: 100 })).toEqual([0, 100, 100, 0]);
+  });
+});
+
+describe("a shade", () => {
+  const shade = (more: Partial<Shade> = {}): Shade => ({ from: "bottom", color: "#102030", reach: 0.5, ...more });
+  /** How much of the color is left there, from 0 to 1. */
+  const left = (shade: Shade, at: number) => Number.parseInt((shadeStops(shade).findLast(([stop]) => stop <= at + 1e-9) ?? shadeStops(shade)[0])[1].slice(7), 16) / 255;
+
+  test("is over all of the frame, whatever its shape", () => {
+    expect(rectOf(layer({ kind: "shade", shade: shade(), width: 1, height: 1, scale: 0.2 }), frame)).toEqual({ x: 0, y: 0, ...frame });
+  });
+
+  test("fades slowly at both ends, and is gone where its reach ends", () => {
+    expect([0, 0.25, 0.5, 1].map((at) => Math.round(left(shade(), at) * 100))).toEqual([100, 50, 0, 0]);
+    const steps = shadeStops(shade()).map(([, color]) => Number.parseInt(color.slice(7), 16));
+    const falls = steps.slice(1).map((step, i) => steps[i] - step);
+    expect(Math.min(...falls)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(falls[0], falls[11])).toBeLessThan(falls[5] / 4);
+  });
+
+  test("has the same color everywhere, so that it isn't gray in between", () => {
+    for (const from of SHADE_SIDES) expect(shadeStops(shade({ from })).every(([, color]) => /^#102030[0-9a-f]{2}$/.test(color))).toBe(true);
+  });
+
+  test("goes to both sides from the middle, and nowhere if it's the same everywhere", () => {
+    const middle = shadeStops(shade({ from: "middle" }));
+    expect([middle[0], middle[12], middle[24]]).toEqual([[0.25, "#10203000"], [0.5, "#102030ff"], [0.75, "#10203000"]]);
+    // A gradient takes only stops that are in order, and between 0 and 1.
+    const ats = shadeStops(shade({ from: "middle", reach: 1 })).map(([at]) => at);
+    expect(ats).toEqual([...ats].sort((a, b) => a - b));
+    expect([ats[0], ats[24]]).toEqual([0, 1]);
+    expect(new Set(shadeStops(shade({ from: "all" })).map(([, color]) => color))).toEqual(new Set(["#102030ff"]));
+    expect(shadeCss(shade({ from: "left" }))).toMatch(/^linear-gradient\(90deg, #102030ff 0%, .*#10203000 50%\)$/);
   });
 });
 

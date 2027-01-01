@@ -2,9 +2,9 @@ import { describe, expect, test } from "vitest";
 import type { Cue } from "../pipeline/cues.ts";
 import { isArabic } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
-import { STYLE_DEFAULTS } from "../style/style.ts";
+import { presenceAt, STYLE_DEFAULTS } from "../style/style.ts";
 import { type Placed, toAss } from "./ass.ts";
-import { audioFrameTimes, containRect, cueBounds, outputDimensions, parseClock, spokenWordAt } from "./draw.ts";
+import { audioFrameTimes, type Canvas2D, containRect, cueBounds, drawSubtitle, outputDimensions, parseClock, spokenWordAt } from "./draw.ts";
 import { toSrt, toText, toVtt } from "./plain.ts";
 
 /** One word a second. */
@@ -15,13 +15,14 @@ const whole = (words: Word[]): Cue[] => [{ from: 0, to: words.length, start: 0, 
 /** One line, its words in the order given from left to right. */
 const place = (words: Word[], order: number[], rtl: boolean): Placed[] => [
   {
-    box: { x: 10, y: 20, width: 300, height: 40 },
+    boxes: [{ x: 10, y: 20, width: 300, height: 40 }],
     lines: [
       {
         left: 0,
         right: order.length * 50,
         baseline: 700,
         rtl,
+        align: "center",
         words: order.map((index, i) => ({ index, at: index, text: words[index].text, arabic: isArabic(words[index].text), rect: { x: i * 50, y: 660, width: 45, height: 50 } })),
       },
     ],
@@ -72,6 +73,34 @@ describe("styled subtitles", () => {
     expect(ass).not.toContain("shadow,,");
   });
 
+  test("a verse apart from its translation has a box of its own, and its own side", () => {
+    const words = say("قل هو satu dua");
+    const [verse] = place(words, [1, 0], true);
+    const [below] = place(words, [2, 3], false);
+    const placed = [{ boxes: [verse.boxes[0], { ...below.boxes[0], y: 600 }], lines: [{ ...verse.lines[0], align: "right" as const }, below.lines[0]] }];
+    const ass = toAss(words, whole(words), placed, { ...STYLE_DEFAULTS, box: true }, frame, "t");
+    expect(ass.match(/,Box,,0,0,0,,\{\\pos\([\d.,]+\)/g)?.map((l) => l.slice(l.indexOf("(")))).toEqual(["(10,20)", "(10,600)"]);
+    // Only what isn't on the side that the style has says so.
+    expect(ass.match(/^Style: Arabic,.*/m)?.[0].split(",")[18]).toBe("2");
+    const sideOf = (name: string) => new RegExp(`,${name},,0,0,0,,\\{(\\\\an\\d)?\\\\pos`).exec(ass)?.[1];
+    expect([sideOf("Arabic"), sideOf("Latin")]).toEqual(["\\an3", undefined]);
+  });
+
+  test("all of a subtitle comes and goes together, also the box of a word that is said later", () => {
+    const words = say("satu dua tiga");
+    const fading = { ...STYLE_DEFAULTS, box: true, highlight: "box" as const, fadeIn: 1.5, fadeOut: 0.5 };
+    const ass = toAss(words, whole(words), place(words, [0, 1, 2], false), fading, frame, "t");
+    const fades = (name: string) => ass.match(new RegExp(`^Dialogue: .*,${name},,.*`, "gm"))?.map((l) => /\\fade\(([^)]*)\)/.exec(l)?.[1].slice("255,0,255,".length));
+    // Together they would take longer than half of its 3 s.
+    expect(fades("Box")).toEqual(["0,1125,2625,3000"]);
+    expect(fades("Latin")).toEqual(["0,1125,2625,3000"]);
+    // In the time of each box, which is there for a second.
+    expect(fades("Spoken")).toEqual(["0,1125,2625,3000", "-1000,125,1625,2000", "-2000,-875,625,1000"]);
+    const quick = toAss(words, whole(words), place(words, [0, 1, 2], false), { ...fading, fadeIn: 0.2, fadeOut: 0.2 }, frame, "t");
+    expect(quick.match(/^Dialogue: 1,.*,Spoken,.*/gm)?.map((l) => l.includes("\\fade"))).toEqual([true, false, true]);
+    expect(toAss(words, whole(words), place(words, [0, 1, 2], false), { ...fading, fadeIn: 0, fadeOut: 0 }, frame, "t")).not.toContain("\\fade");
+  });
+
   test("text cannot turn into tags", () => {
     const words = say("{\\b1}tebal");
     expect(toAss(words, whole(words), place(words, [0], false), STYLE_DEFAULTS, frame, "t")).toContain("}(/b1)tebal");
@@ -120,7 +149,7 @@ describe("video export helpers", () => {
   test("audioFrameTimes covers every subtitle and word transition with bounded gaps", () => {
     const words = say("satu dua tiga");
     const cues: Cue[] = [{ from: 0, to: 3, start: 0.2, end: 2.8 }];
-    const plain = audioFrameTimes(words, cues, "none", 0, 4, 0.5);
+    const plain = audioFrameTimes(words, cues, STYLE_DEFAULTS, 0, 4, 0.5);
     expect(plain[0]).toBe(0);
     expect(plain).toContain(0.2);
     expect(plain).toContain(2.8);
@@ -128,16 +157,77 @@ describe("video export helpers", () => {
       expect(plain[i] - plain[i - 1]).toBeLessThanOrEqual(0.501);
       expect(plain[i] - plain[i - 1]).toBeGreaterThanOrEqual(1 / 60 - 1e-9);
     }
-    const marked = audioFrameTimes(words, cues, "color", 0, 4, 0.5);
+    const marked = audioFrameTimes(words, cues, { ...STYLE_DEFAULTS, highlight: "color" }, 0, 4, 0.5);
     expect(marked).toContain(1);
     expect(marked).toContain(2);
     expect(spokenWordAt(words, cues[0], 1.2, "color")).toBe(1);
     expect(spokenWordAt(words, cues[0], 1.2, "none")).toBe(-1);
 
     // Default maxStep=2 produces significantly fewer redundant heartbeat frames on steady stretches.
-    const defaultSteps = audioFrameTimes(words, cues, "none", 0, 10);
-    const fineSteps = audioFrameTimes(words, cues, "none", 0, 10, 0.5);
+    const defaultSteps = audioFrameTimes(words, cues, STYLE_DEFAULTS, 0, 10);
+    const fineSteps = audioFrameTimes(words, cues, STYLE_DEFAULTS, 0, 10, 0.5);
     expect(defaultSteps.length).toBeLessThan(fineSteps.length);
+  });
+
+  test("a fade has pictures in between, and ends with all of the subtitle", () => {
+    const words = say("satu dua tiga");
+    const cues: Cue[] = [{ from: 0, to: 3, start: 1, end: 5 }];
+    const style = { ...STYLE_DEFAULTS, fadeIn: 0.35, fadeOut: 0.4 };
+    const times = audioFrameTimes(words, cues, style, 0, 8);
+    const between = (from: number, to: number) => times.filter((t) => t > from + 1e-9 && t < to - 1e-9).length;
+    expect(between(1, 1.35)).toBeGreaterThanOrEqual(9);
+    expect(between(4.6, 5)).toBeGreaterThanOrEqual(11);
+    expect(between(1.35, 4.6)).toBeLessThanOrEqual(2);
+    // What is shown from one picture to the next is what the last one has.
+    const seen = (time: number) => presenceAt(cues[0], times.findLast((t) => t <= time + 1e-9) as number, style);
+    expect([1, 1.36, 3, 4.6, 5].map(seen)).toEqual([0, 1, 1, 1, 0]);
+    expect(seen(1.175)).toBeCloseTo(0.5, 0);
+  });
+
+  test("of two moments next to each other, the later one counts", () => {
+    const words = say("satu dua tiga empat");
+    const cues: Cue[] = [{ from: 0, to: 2, start: 0.005, end: 3 }, { from: 2, to: 4, start: 3.01, end: 6 }];
+    const times = audioFrameTimes(words, cues, STYLE_DEFAULTS, 0, 8);
+    expect(times[0]).toBe(0);
+    expect(times).toContain(0.005);
+    expect(times).toContain(3.01);
+    expect(times).not.toContain(3);
+  });
+
+  test("words are written from the left edge of their place, and what is around a Latin one where that is", () => {
+    const written: { text: string; x: number; align: string; direction: string; color: string }[] = [];
+    const outlines: number[] = [];
+    const nothing = () => {};
+    const paper = {
+      save: nothing,
+      restore: nothing,
+      beginPath: nothing,
+      roundRect: nothing,
+      fill: nothing,
+      strokeText(this: Canvas2D) {
+        outlines.push(this.lineWidth);
+      },
+      fillText(this: Canvas2D, text: string, x: number) {
+        written.push({ text, x, align: this.textAlign, direction: this.direction, color: String(this.fillStyle) });
+      },
+    } as unknown as Canvas2D;
+    const words = say("قال (ya ikhwan)");
+    const [line] = place(words, [1, 2, 0], true);
+    // "(ya ikhwan)" in a line that reads from right to left: its brackets are at the ends of the phrase.
+    line.lines[0].words[0].pieces = [
+      { text: "ya", x: 3, rtl: false, isWord: true },
+      { text: "(", x: 95, rtl: true, isWord: false },
+    ];
+    drawSubtitle(paper, line, { ...STYLE_DEFAULTS, size: 10, arabicScale: 2, outline: 10, highlight: "color", highlightColor: "#ff0000", uppercase: true }, frame, 1);
+    expect(written.map(({ text, x, direction, color }) => [text, x, direction, color])).toEqual([
+      ["YA", 3, "ltr", "#ff0000"],
+      ["(\u200F", 95, "rtl", "#ffffff"],
+      ["IKHWAN)", 50, "rtl", "#ffffff"],
+      ["قال", 100, "rtl", "#ffffff"],
+    ]);
+    expect(new Set(written.map(({ align }) => align))).toEqual(new Set(["left"]));
+    // As in the preview, larger Arabic letters have no thicker outline.
+    expect(new Set(outlines)).toEqual(new Set([7.2]));
   });
 
   test("containRect preserves aspect ratio, snaps 1px rounding, and flags letterboxing accurately", () => {
@@ -162,9 +252,12 @@ describe("video export helpers", () => {
     expect(b.x + b.width).toBeLessThanOrEqual(frame.width);
     expect(b.y + b.height).toBeLessThanOrEqual(frame.height);
     // Covers both box and line words.
-    expect(b.x).toBeLessThanOrEqual(p.box.x);
-    expect(b.y).toBeLessThanOrEqual(p.box.y);
+    expect(b.x).toBeLessThanOrEqual(p.boxes[0].x);
+    expect(b.y).toBeLessThanOrEqual(p.boxes[0].y);
     expect(b.x + b.width).toBeGreaterThanOrEqual(p.lines[0].right);
     expect(b.y + b.height).toBeGreaterThanOrEqual(710);
+    // And every box there is.
+    const two = cueBounds({ ...p, boxes: [...p.boxes, { x: 900, y: 30, width: 200, height: 50 }] }, STYLE_DEFAULTS, frame);
+    expect(two.x + two.width).toBeGreaterThanOrEqual(1100);
   });
 });

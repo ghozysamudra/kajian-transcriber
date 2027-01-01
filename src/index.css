@@ -161,6 +161,7 @@
   paint-order: stroke fill;
   -webkit-text-stroke: var(--outline, 0) var(--outline-color, #000);
   stroke-linejoin: round;
+  isolation: isolate;
 }
 .subtitle > span {
   display: block;
@@ -179,7 +180,7 @@
 }
 /* and so does the box around the word being recited, which the translation would hide. */
 .subtitle > .verse:has(+ .below) {
-  margin-bottom: calc(var(--arabic-scale) * var(--verse-gap));
+  margin-bottom: var(--verse-gap);
 }
 /* The translation below a verse; its outline is as thin as its letters are small. */
 .subtitle > .below {
@@ -187,17 +188,29 @@
   color: var(--below-color);
   -webkit-text-stroke: var(--outline, 0) var(--outline-color, #000);
 }
-.subtitle mark {
-  color: var(--mark-color, inherit);
-  background: none;
+/*
+ * Marking the next word must not change anything but colors: whatever takes part in the layout can move the end of a line,
+ * and with it all that follows. So every word has a box, which takes up no room, and that of the word being said is painted.
+ * It is behind all letters, also those of the line above.
+ */
+.subtitle[data-highlight="box"] [data-said] {
+  position: relative;
 }
-.subtitle[data-highlight="box"] mark {
-  /* The padding is taken back, so the text stays where it is when the next word is marked. */
-  margin-inline: -0.14em;
-  padding: 0.06em 0.14em;
-  background: var(--mark-box);
+.subtitle[data-highlight="box"] [data-said]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -0.06em -0.14em;
   border-radius: 0.2em;
+}
+.subtitle:not([data-highlight="none"]) [data-said="true"] {
+  color: var(--mark-color);
+}
+.subtitle[data-highlight="box"] [data-said="true"] {
   text-shadow: none;
+}
+.subtitle[data-highlight="box"] [data-said="true"]::before {
+  background: var(--mark-box);
 }
 
 /* A small slider for tight places, without numbers. */

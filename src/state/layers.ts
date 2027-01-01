@@ -13,16 +13,20 @@ const all = () => {
   return project ? layersOf(project) : [];
 };
 
-/** Puts an image or a video in front of the others. Fails when its file can't be kept; the layer is there all the same. */
-export async function addLayer(layer: Omit<Layer, "id" | "file">, blob: Blob): Promise<Layer | undefined> {
+/**
+ * Puts a layer in front of the others. What is there to be seen goes behind the shades in front of all, since these are for
+ * the subtitles. `kept` fails when the file can't be kept; the layer is there all the same.
+ */
+export function addLayer(layer: Omit<Layer, "id" | "file">, blob?: Blob): { id: string; kept: Promise<void> } | undefined {
   const { project } = session.get();
   if (!project) return;
-  const added: Layer = { ...layer, id: newId(), file: newId() };
+  const added: Layer = { ...layer, id: newId(), ...(blob && { file: newId() }) };
   // The file first: a layer without one would seem to have lost it.
-  const kept = keepFile(project.id, added.file as string, blob);
-  arrange({ layers: [...all(), added] });
-  await kept;
-  return added;
+  const kept = blob ? keepFile(project.id, added.file as string, blob) : Promise.resolve();
+  const layers = all();
+  const at = layer.shade ? layers.length : layers.findLastIndex(({ shade }) => !shade) + 1;
+  arrange({ layers: [...layers.slice(0, at), added, ...layers.slice(at)] });
+  return { id: added.id, kept };
 }
 
 /** Changes a layer. With a key, this goes on with the last change, see `arrange`. */

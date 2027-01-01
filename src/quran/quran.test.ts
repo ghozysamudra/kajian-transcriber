@@ -204,8 +204,8 @@ describe("verses in what is made from the transcript", () => {
   test("in a styled subtitle, the reference keeps its brackets, and what follows them stands on its left", () => {
     const line = placed.slice(2, 8);
     const at: Placed = {
-      box: { x: 0, y: 0, width: 300, height: 40 },
-      lines: [{ left: 0, right: 300, baseline: 30, rtl: true, words: line.map((w, i) => ({ index: i, at: i, text: w.text, arabic: isArabic(w.text), rect: { x: 250 - i * 50, y: 0, width: 45, height: 40 } })).reverse() }],
+      boxes: [{ x: 0, y: 0, width: 300, height: 40 }],
+      lines: [{ left: 0, right: 300, baseline: 30, rtl: true, align: "center", words: line.map((w, i) => ({ index: i, at: i, text: w.text, arabic: isArabic(w.text), rect: { x: 250 - i * 50, y: 0, width: 45, height: 40 } })).reverse() }],
     };
     const ass = toAss(line, [{ from: 0, to: 6, start: 0, end: 3 }], [at], STYLE_DEFAULTS, { width: 1280, height: 720 }, "t");
     expect(ass).toContain("}.(QS\u00a0Al-Baqarah:\u00a0243) {");
@@ -442,10 +442,10 @@ describe("one subtitle for every verse", () => {
     const [arabic, below] = cueLines(words, cue);
     const rect = { x: 0, y: 0, width: 45, height: 40 };
     const placed: Placed = {
-      box: { x: 0, y: 0, width: 300, height: 90 },
+      boxes: [{ x: 0, y: 0, width: 300, height: 90 }],
       lines: [
-        { left: 0, right: 300, baseline: 30, rtl: true, words: arabic.map((w, at) => ({ index: w.index, at, text: w.text, arabic: true, rect })).reverse() },
-        { left: 0, right: 300, baseline: 80, rtl: false, words: below.map((w, i) => ({ index: -1, at: arabic.length + i, text: w.text, arabic: false, below: true, rect })) },
+        { left: 0, right: 300, baseline: 30, rtl: true, align: "center", words: arabic.map((w, at) => ({ index: w.index, at, text: w.text, arabic: true, rect })).reverse() },
+        { left: 0, right: 300, baseline: 80, rtl: false, align: "center", words: below.map((w, i) => ({ index: -1, at: arabic.length + i, text: w.text, arabic: false, below: true, rect })) },
       ],
     };
     const style = { ...STYLE_DEFAULTS, belowScale: 0.5, belowColor: "#102030", highlight: "box" as const };

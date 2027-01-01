@@ -5,12 +5,13 @@ import type { FrameShape } from "../state/library.ts";
 import { SHAPES } from "../state/scene.ts";
 import { setShape, setStyle, useSession } from "../state/session.ts";
 import { ARABIC_FONTS, arabicFont, type Font, LATIN_FONTS, latinFont, nearestWeight } from "../style/fonts.ts";
-import { matchesPreset, PRESETS, STYLE_DEFAULTS, type SubtitleStyle } from "../style/style.ts";
+import { matchesPreset, type Place, PRESETS, STYLE_DEFAULTS, type SubtitleStyle, takenApart } from "../style/style.ts";
 import { useT } from "./i18n.ts";
 import { ColorRow, percent, PlaceGrid, Range, Row, Section, Toggle } from "./parts.tsx";
 import { Subtitle } from "./Subtitle.tsx";
 
 const SAMPLE = [["الحمد لله", "segala", "puji"].map((text, index) => ({ text, index }))];
+const SECONDS = { style: "unit", unit: "second", unitDisplay: "narrow", maximumFractionDigits: 2 } as const;
 
 /** How the subtitles look and where they are. */
 export function LookPanel() {
@@ -20,6 +21,9 @@ export function LookPanel() {
   const track = useActiveTrack();
   const { cues } = useSubtitles();
   const verses = useMemo(() => cues.some((cue) => cue.verse?.below), [cues]);
+  const versePlace = useMemo(() => cues.some((cue) => cue.verse), [cues]) ? style.versePlace : null;
+  /** Whether nothing but translations are in the other place. */
+  const onlyBelow = useMemo(() => cues.every((cue) => cue.verse), [cues]);
   const m = useT();
   return (
     <>
@@ -116,6 +120,8 @@ export function LookPanel() {
             <ColorRow label={m.colorLabel} value={style.boxColor} onChange={(boxColor) => setStyle({ boxColor })} />
             <Range label={m.opacityLabel} min={0.1} max={1} step={0.01} value={style.boxOpacity} onChange={(boxOpacity) => setStyle({ boxOpacity })} format={percent} />
             <Range label={m.roundCornersLabel} min={0} max={80} step={1} value={style.boxRadius} onChange={(boxRadius) => setStyle({ boxRadius })} />
+            <Range label={m.paddingXLabel} min={0} max={200} step={1} value={style.boxPadX} onChange={(boxPadX) => setStyle({ boxPadX })} />
+            <Range label={m.paddingYLabel} min={0} max={200} step={1} value={style.boxPadY} onChange={(boxPadY) => setStyle({ boxPadY })} />
           </>
         ) : (
           <>
@@ -138,14 +144,16 @@ export function LookPanel() {
             />
           </Row>
         )}
-        <div className="flex items-start gap-4">
-          <PlaceGrid
-            isOn={(column, row) => Math.abs(style.x - COLUMNS[column].x) < 1 && Math.abs(style.y - ROWS[row]) < 1}
-            onPick={(column, row) => setStyle({ ...COLUMNS[column], y: ROWS[row] })}
-          />
-          <p className="text-sm text-pretty text-kumo-subtle">{m.positionHint}</p>
-        </div>
-        <Range label={m.widestLineLabel} min={0.3} max={1} step={0.01} value={style.width / 100} onChange={(width) => setStyle({ width: Math.round(width * 100) })} format={percent} />
+        {(verses || versePlace) && (
+          <Toggle label={m.versesApart} checked={versePlace !== null} onChange={(apart) => setStyle(apart ? takenApart(style) : { versePlace: null })} />
+        )}
+        {versePlace && <PlaceSettings name={m.ayahLabel} hint={m.positionHint} place={versePlace} onChange={(part) => setStyle({ versePlace: { ...versePlace, ...part } })} />}
+        <PlaceSettings {...(versePlace ? { name: onlyBelow ? m.ayahMeaning : m.besidesVerses } : { hint: m.positionHint })} place={style} onChange={setStyle} />
+      </Section>
+
+      <Section title={m.fadeSection}>
+        <Range label={m.fadeInLabel} min={0} max={2} step={0.05} value={style.fadeIn} onChange={(fadeIn) => setStyle({ fadeIn })} format={SECONDS} />
+        <Range label={m.fadeOutLabel} min={0} max={2} step={0.05} value={style.fadeOut} onChange={(fadeOut) => setStyle({ fadeOut })} format={SECONDS} />
       </Section>
     </>
   );
@@ -154,6 +162,26 @@ export function LookPanel() {
 /** Where the subtitles go at each side of the frame. */
 const COLUMNS = { [-1]: { x: 5, align: "left" }, 0: { x: 50, align: "center" }, 1: { x: 95, align: "right" } } as const;
 const ROWS = { [-1]: 8, 0: 50, 1: 92 } as const;
+
+/** Where something is, and how wide its lines are. `name`: what it is, if there is more than one. */
+function PlaceSettings({ name, hint, place, onChange }: { name?: string; hint?: string; place: Place; onChange: (part: Partial<Place>) => void }) {
+  const m = useT();
+  return (
+    <div role="group" aria-label={name ?? m.positionSection} className="flex flex-col gap-3">
+      <div className="flex items-start gap-4">
+        <PlaceGrid
+          isOn={(column, row) => Math.abs(place.x - COLUMNS[column].x) < 1 && Math.abs(place.y - ROWS[row]) < 1}
+          onPick={(column, row) => onChange({ ...COLUMNS[column], y: ROWS[row] })}
+        />
+        <div className="text-sm text-pretty">
+          {name && <p>{name}</p>}
+          {hint && <p className="text-kumo-subtle">{hint}</p>}
+        </div>
+      </div>
+      <Range label={m.widestLineLabel} min={0.3} max={1} step={0.01} value={place.width / 100} onChange={(width) => onChange({ width: Math.round(width * 100) })} format={percent} />
+    </div>
+  );
+}
 
 function FontRow({ fonts, label, value, onChange, arabic }: { fonts: readonly Font[]; label: string; value: string; onChange: (name: string) => void; arabic?: boolean }) {
   const own = arabic ? arabicFont(value) : latinFont(value);

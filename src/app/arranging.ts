@@ -47,7 +47,7 @@ const APART = 4;
 
 /** Where something new goes: behind sound alone it covers the frame, otherwise it's in the middle and no larger than it is. */
 function placeOf({ width, height, clear }: Read, project: Project): Pick<Layer, "x" | "y" | "scale" | "fill"> {
-  const layers = layersOf(project);
+  const layers = layersOf(project).filter(({ shade }) => !shade);
   if (layers.length === 0 && !clear) return { x: 50, y: 50, scale: 1, fill: true };
   const frame = outputDimensions(framePicture(project), project.shape, "1080p");
   let at = 50;
@@ -66,11 +66,22 @@ export async function addFiles(chosen: readonly File[]) {
       // Videos are there to be seen; the recording is what is heard, unless somebody wants more.
       const playing = layer.kind === "video" && { loop: true, ...(sound && { volume: 0 }) };
       const added = addLayer({ ...layer, ...place, opacity: 1, radius: 0, ...playing }, blob);
-      const last = layersOf(session.get().project ?? project).at(-1);
-      if (last) choose(last.id);
-      await added;
+      if (added) choose(added.id);
+      await added?.kept;
     });
   }
+}
+
+/** Puts a shade in front of all layers, dark where the subtitles are. */
+export function addShade() {
+  const { project } = session.get();
+  if (!project) return;
+  const { y } = project.style;
+  const from = y > 60 ? "bottom" : y < 40 ? "top" : "middle";
+  // Verses with their translation can take up most of the picture.
+  const reach = project.words.some(({ quran }) => quran) ? 1 : 0.6;
+  const added = addLayer({ kind: "shade", name: "", shade: { from, color: "#000000", reach }, width: 1, height: 1, x: 50, y: 50, scale: 1, opacity: 0.8, radius: 0 });
+  if (added) choose(added.id);
 }
 
 /** Gives a layer another file, in the same place. */
@@ -79,7 +90,7 @@ export const replaceWith = (layer: Layer, file: File) =>
     replaceFile(layer.id, { name, width, height, duration, volume: sound ? (layer.volume ?? 0) : undefined }, blob),
   );
 
-export const nameOf = (layer: Layer) => (layer.id === RECORDING ? t().layerRecording : layer.name);
+export const nameOf = (layer: Layer) => (layer.id === RECORDING ? t().layerRecording : layer.shade ? t().layerShade : layer.name);
 
 /** Removes the chosen layer; false: nothing is chosen that could be. */
 export function removeChosen(): boolean {
@@ -94,6 +105,6 @@ export function removeChosen(): boolean {
   }
   removeLayer(layer.id);
   choose(BACKDROP);
-  undoable(m.layerRemoved(layer.name));
+  undoable(m.layerRemoved(nameOf(layer)));
   return true;
 }

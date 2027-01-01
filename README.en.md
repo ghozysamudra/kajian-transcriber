@@ -51,11 +51,13 @@ already in this repository, in `public/quran`.
   and its reference; each can be turned off. The time of each word is found in the sound of the recitation itself, so the
   subtitle appears as soon as the reciter's voice is heard, is not cut up by breaths, and stays until the voice ends.
 - **Previews and styles them** on the video itself: fonts for Latin and Arabic letters (Arabic starts out in LPMQ Isep
-  Misbah, the font of the Indonesian Ministry of Religious Affairs for the Quran), size, colors, outline, shadow,
-  box, and a mark on the word being spoken. Drag the subtitle to place it.
+  Misbah, the font of the Indonesian Ministry of Religious Affairs for the Quran), size, colors, outline, shadow, a box
+  with its padding, a mark on the word being spoken, and subtitles that fade in and out. Drag the subtitle to place it.
+  An ayah and its translation can be apart, for example the ayah in the middle and the translation at the bottom.
 - **Adds a background, images and videos.** Choose a solid color or a gradient, then put logos, photos and videos in
   front of it as layers: drag them to move them, drag a corner to resize them, change their order, and set when each is
-  seen. A video recording can also be placed in a 16:9, 9:16 or 1:1 frame. All of it is in the exported MP4.
+  seen. A dark gradient behind the subtitles keeps them easy to read on a bright picture. A video recording can also be
+  placed in a 16:9, 9:16 or 1:1 frame. All of it is in the exported MP4.
 - **Translates with your own Gemini API key (BYOK).** Translate Arabic, Indonesian or English transcripts into any of
   the three languages using a free Google AI Studio key, with an in-app step-by-step guide to create one. Translations
   live as separate editable tracks alongside the original transcript and work with preview and every export format.

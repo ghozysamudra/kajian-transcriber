@@ -29,10 +29,12 @@ const photo: Omit<Layer, "id" | "file"> = { kind: "image", name: "photo", width:
 
 const now = () => session.get().project as Project;
 const names = () => layersOf(now()).map(({ id, name }) => (id === RECORDING ? id : name));
+const byId = (id?: string) => layersOf(now()).find((layer) => layer.id === id) as Layer;
 /** There is no cache here, so files last as long as the page. That is said, and the layer is there all the same. */
 const add = async (name: string, more: Partial<Layer> = {}) => {
-  await expect(addLayer({ ...photo, ...more, name }, new Blob([name]))).rejects.toThrow();
-  return layersOf(now()).at(-1) as Layer;
+  const added = addLayer({ ...photo, ...more, name }, new Blob([name]));
+  await expect(added?.kept).rejects.toThrow();
+  return byId(added?.id);
 };
 
 beforeEach(() => {
@@ -55,6 +57,21 @@ describe("layers", () => {
     expect(names()).toEqual(["b", RECORDING]);
     session.set({ project: project({ layers: now().layers?.filter(({ id }) => id !== RECORDING) }) });
     expect(names()).toEqual(["b"]);
+  });
+
+  test("go behind a shade that is in front of all, which is there for the subtitles", async () => {
+    const shade: Omit<Layer, "id" | "file"> = { ...photo, kind: "shade", name: "shade", shade: { from: "bottom", color: "#000000", reach: 0.6 } };
+    await add("a");
+    const bottom = addLayer(shade);
+    await expect(bottom?.kept).resolves.toBeUndefined();
+    expect(byId(bottom?.id).file).toBeUndefined();
+    addLayer({ ...shade, name: "another" });
+    await add("b");
+    expect(names()).toEqual([RECORDING, "a", "b", "shade", "another"]);
+    // Somebody put it there.
+    moveLayer(bottom?.id as string, 1);
+    await add("c");
+    expect(names()).toEqual([RECORDING, "shade", "a", "b", "c", "another"]);
   });
 
   test("come back with every step that is undone", async () => {
@@ -173,5 +190,15 @@ describe("the frame", () => {
     expect(sceneOf(now())?.layers.map(({ id }) => id)).toEqual([RECORDING]);
     setLayer(b.id, { hidden: true });
     expect(sceneOf(now())).toBeUndefined();
+    // A shade has no file to lose.
+    addLayer({ ...photo, kind: "shade", shade: { from: "bottom", color: "#000000", reach: 0.6 } });
+    expect(sceneOf(now())?.layers.map(({ kind }) => kind)).toEqual(["recording", "shade"]);
+  });
+
+  test("is put together picture by picture if subtitles come and go slowly", () => {
+    expect(sceneOf(now())).toBeUndefined();
+    session.set({ project: project({ picture, style: { ...STYLE_DEFAULTS, fadeOut: 0.3 } }) });
+    expect(isComposed(now())).toBe(false);
+    expect(sceneOf(now())?.layers.map(({ id }) => id)).toEqual([RECORDING]);
   });
 });

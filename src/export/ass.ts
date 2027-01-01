@@ -1,7 +1,7 @@
 import type { Cue } from "../pipeline/cues.ts";
 import type { Word } from "../pipeline/types.ts";
 import { arabicFont, type Font, latinFont, nearestWeight, SPARE_FONT } from "../style/fonts.ts";
-import { readableOn, type SubtitleStyle } from "../style/style.ts";
+import { fadesOf, type Place, readableOn, type SubtitleStyle } from "../style/style.ts";
 
 // Advanced SubStation Alpha: the one common subtitle format that keeps fonts, colors and positions. Players show it as
 // is, and ffmpeg or HandBrake can burn it into the video. Left alone, its renderers would wrap lines, order mixed
@@ -19,6 +19,16 @@ export interface Rect {
   height: number;
 }
 
+/** A piece of a word that has a place of its own. */
+export interface PlacedPiece {
+  text: string;
+  x: number;
+  /** It is turned around, as brackets are where a text reads from right to left. */
+  rtl: boolean;
+  /** It is the word itself, which is what gets marked. */
+  isWord: boolean;
+}
+
 export interface PlacedWord {
   /** Its place in the transcript; −1: it is not in there. */
   index: number;
@@ -29,6 +39,8 @@ export interface PlacedWord {
   /** It stands below a verse of the Qur'an. */
   below?: boolean;
   rect: Rect;
+  /** A Latin word and what is around it, in a line that reads from right to left: what ends a phrase is on the other side of it. */
+  pieces?: PlacedPiece[];
 }
 
 export interface PlacedLine {
@@ -36,18 +48,22 @@ export interface PlacedLine {
   right: number;
   baseline: number;
   rtl: boolean;
+  /** Which of its sides is in line with the others that are in the same place. */
+  align: Place["align"];
   /** From left to right. */
   words: PlacedWord[];
 }
 
 /** Where the preview draws a subtitle, in pixels of the frame. */
 export interface Placed {
-  box: Rect;
+  /** Around the lines. There are two if a verse is apart from its translation. */
+  boxes: Rect[];
   lines: PlacedLine[];
 }
 
 type Script = "Latin" | "Arabic" | "Below";
 
+const ALIGNMENTS = { left: 1, center: 2, right: 3 } as const;
 const RIGHT_TO_LEFT = ["\u202B", "\u202C"] as const;
 const TRAILING = /[^\p{L}\p{M}\p{N}]+$/u;
 const AFTER_BRACKET = /[^\p{L}\p{M}\p{N})]+$/u;
@@ -72,7 +88,7 @@ const num = (n: number) => String(Math.round(n * 10) / 10);
 const clean = (text: string) => text.replace(/\\/g, "/").replace(/\{/g, "(").replace(/\}/g, ")");
 
 /** A rectangle with round corners as a drawing, in eighths of a pixel. */
-function drawing({ x, y, width, height }: Rect, radius: number): string {
+function drawing({ x, y, width, height }: Rect, radius: number, tags: string): string {
   const r = Math.min(radius, width / 2, height / 2);
   const k = r * 0.4477; // how far from the corner the handles of a quarter circle are
   const at = (...points: number[]) => points.map((p) => Math.round(p * 8)).join(" ");
@@ -83,7 +99,7 @@ function drawing({ x, y, width, height }: Rect, radius: number): string {
     `l ${at(r, h)} b ${at(k, h, 0, h - k, 0, h - r)}`,
     `l ${at(0, r)} b ${at(0, k, k, 0, r, 0)}`,
   ];
-  return `{\\pos(${num(x)},${num(y)})\\p4}${path.join(" ")}{\\p0}`;
+  return `{\\pos(${num(x)},${num(y)})${tags}\\p4}${path.join(" ")}{\\p0}`;
 }
 
 export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: SubtitleStyle, frame: Frame, title: string): string {
@@ -105,7 +121,7 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
     const [main, edge, back] = colors;
     styles.push(`Style: ${name},${font.name},${num(size * (font.win[0] + font.win[1]))},${main},${main},${edge},${back},${bold},0,0,0,100,100,0,0,1,${num(outline)},0,${alignment},0,0,0,1`);
   };
-  const alignment = { left: 1, center: 2, right: 3 }[style.align];
+  const alignment = ALIGNMENTS[style.align];
   const hidden = assColor("#000000", 0);
   for (const [name, { font, size, color }] of Object.entries(look)) {
     if (name === "Below" && !cues.some((cue) => cue.verse?.below)) continue;
@@ -176,7 +192,7 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
   };
 
   cues.forEach((cue, n) => {
-    const { box, lines } = placed[n];
+    const { boxes, lines } = placed[n];
     /** When a word is the one being spoken. */
     const spoken = ({ index }: PlacedWord): [number, number] => [
       index === cue.from ? cue.start : words[index].start,
@@ -190,11 +206,20 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
       return to >= Math.round((cue.end - cue.start) * 1000) ? start : `${start}\\t(${to},${to + 1},${fill(own)})`;
     };
 
-    if (style.box) event(0, cue.start, cue.end, "Box", drawing(box, (px * style.boxRadius) / 100));
+    const [appearing, going] = fadesOf(cue, style);
+    /** Lets what is there from one time to another come and go with the subtitle. */
+    const fade = (from: number, to: number): string => {
+      const at = [cue.start, cue.start + appearing, cue.end - going, cue.end].map((time) => Math.round((time - from) * 1000));
+      return at[1] <= 0 && at[2] >= Math.round((to - from) * 1000) ? "" : `\\fade(255,0,255,${at.join()})`;
+    };
+    const faded = fade(cue.start, cue.end);
+
+    if (style.box) for (const box of boxes) event(0, cue.start, cue.end, "Box", drawing(box, (px * style.boxRadius) / 100, faded));
     for (const line of lines) {
-      const x = { left: line.left, center: (line.left + line.right) / 2, right: line.right }[style.align];
+      const x = { left: line.left, center: (line.left + line.right) / 2, right: line.right }[line.align];
       const below = Math.max(...line.words.map((w) => look[scriptOf(w)].size * look[scriptOf(w)].font.win[1]));
-      const place = `{\\pos(${num(x)},${num(line.baseline + below)})}`;
+      const anchor = line.align === style.align ? "" : `\\an${ALIGNMENTS[line.align]}`;
+      const place = `{${anchor}\\pos(${num(x)},${num(line.baseline + below)})${faded}}`;
       const first = scriptOf(line.words[0]);
       if (shadow > 0) event(0, cue.start, cue.end, `${first} shadow`, place + lineText(line, " shadow", soft));
       // Nobody says what stands below a verse.
@@ -206,7 +231,7 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
         const em = look[scriptOf(word)].size;
         const [padX, padY] = [em * 0.14, em * 0.06];
         const { x, y, width, height } = word.rect;
-        if (to > from) event(1, from, to, "Spoken", drawing({ x: x - padX, y: y - padY, width: width + 2 * padX, height: height + 2 * padY }, em * 0.2));
+        if (to > from) event(1, from, to, "Spoken", drawing({ x: x - padX, y: y - padY, width: width + 2 * padX, height: height + 2 * padY }, em * 0.2, fade(from, to)));
       }
     }
   });

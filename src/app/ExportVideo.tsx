@@ -52,7 +52,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   const picture = project ? framePicture(project) : undefined;
   const shape = project?.shape ?? "16:9";
   const layers = project ? layersOf(project).filter(({ hidden }) => !hidden) : [];
-  const moves = layers.some(({ kind }) => kind !== "image");
+  const moves = layers.some(({ kind }) => kind === "recording" || kind === "video");
   const missing = layers.filter(({ file }) => file && loaded[file] === null).map(({ name }) => `“${name}”`);
   const busy = progress !== null;
   const supported = typeof VideoEncoder !== "undefined";

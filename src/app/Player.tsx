@@ -63,7 +63,7 @@ export function Stage({ arranging, onArrange }: StageProps) {
         {source && !failed && !picture ? <audio key={source} ref={attach} src={source} preload="auto" /> : null}
         {sound && (failed || silent) ? <audio key={sound} ref={failed ? attach : attachSound} src={sound} preload="auto" /> : null}
         <Grips ratio={ratio} arranging={arranging} onArrange={onArrange}>
-          <Overlay style={style} />
+          <Overlay style={style} ratio={ratio} />
         </Grips>
         <div className="pointer-events-none absolute inset-x-0 top-0">
           {(failed || silent) && !unusable ? <OwnSound /> : null}

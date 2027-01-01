@@ -1,17 +1,21 @@
 import type { Frame, Rect } from "../export/ass.ts";
 import { type Clip, fromFile } from "../pipeline/clips.ts";
 import type { Stretch } from "../pipeline/types.ts";
+import type { Shade } from "./shade.ts";
 
 // What is on the picture besides the subtitles: a background, and on it any number of layers, one in front of the other.
-// Each is an image, a video, or the picture of the recording itself. All lengths are relative, so that the same layers
-// fit a frame of any size, in the preview as in a saved video.
+// Each is an image, a video, the picture of the recording itself, or a shade that makes subtitles easier to read. All
+// lengths are relative, so that the same layers fit a frame of any size, in the preview as in a saved video.
 
 export interface Layer {
   id: string;
-  kind: "recording" | "image" | "video";
+  kind: "recording" | "image" | "video" | "shade";
+  /** That of its file; a shade has none. */
   name: string;
   /** What its file is kept as; that of the recording isn't. */
   file?: string;
+  /** A shade is over all of the frame, so nothing that follows about size, place and corners applies to it. */
+  shade?: Shade;
   /** The size of its picture (px). */
   width: number;
   height: number;
@@ -49,6 +53,7 @@ export const scaleOf = (layer: Layer, frame: Frame) => (layer.fill ? coverOf(lay
 
 /** Where a layer is in the frame. One that covers it leaves no side of it free. */
 export function rectOf(layer: Layer, frame: Frame): Rect {
+  if (layer.shade) return { x: 0, y: 0, width: frame.width, height: frame.height };
   const size = Math.min(frame.width / layer.width, frame.height / layer.height) * scaleOf(layer, frame);
   const [width, height] = [layer.width * size, layer.height * size];
   let [x, y] = [(layer.x / 100) * frame.width, (layer.y / 100) * frame.height];

@@ -7,6 +7,7 @@ import {
   EyeIcon,
   EyeSlashIcon,
   FilmStripIcon,
+  GradientIcon,
   ImageBrokenIcon,
   ImageIcon,
   MonitorPlayIcon,
@@ -19,6 +20,7 @@ import { type Background, BACKGROUNDS, cssOf, matchesLook, PLAIN } from "../scen
 import { SHORTEST } from "../scene/bars.ts";
 import { isPlacedAt, placedAt, withinScales } from "../scene/drag.ts";
 import { isSeen, type Layer, scaleOf } from "../scene/scene.ts";
+import { type Shade, SHADE_SIDES, shadeCss } from "../scene/shade.ts";
 import { lengthOf } from "../state/cut.ts";
 import { files } from "../state/files.ts";
 import { moveLayer, setLayer, showBetween } from "../state/layers.ts";
@@ -28,7 +30,7 @@ import { isBackdropHidden, ratioOf, RECORDING, SHAPES } from "../state/scene.ts"
 import { setBackground, setShape, useSession } from "../state/session.ts";
 import { useStore } from "../state/store.ts";
 import { arranged, BACKDROP, choose } from "./arranged.ts";
-import { addFiles, nameOf, removeChosen, replaceWith } from "./arranging.ts";
+import { addFiles, addShade, nameOf, removeChosen, replaceWith } from "./arranging.ts";
 import { TimeField } from "./AyahEditor.tsx";
 import { useT } from "./i18n.ts";
 import { useLayers, useShown } from "./Layers.tsx";
@@ -41,7 +43,7 @@ export function LayersPanel() {
   const chosen = useStore(arranged, (s) => s.chosen);
   const reading = useStore(arranged, (s) => s.reading > 0);
   const layer = layers.find(({ id }) => id === chosen);
-  const added = layers.some(({ id }) => id !== RECORDING);
+  const added = layers.some(({ file }) => file);
   const m = useT();
   const add = (kind: "image" | "video") => chooseAdded(kind, (chosen) => void addFiles(chosen));
   return (
@@ -53,6 +55,9 @@ export function LayersPanel() {
           </Button>
           <Button size="sm" icon={FilmStripIcon} onClick={() => add("video")}>
             {m.addVideo}
+          </Button>
+          <Button size="sm" className="col-span-2" icon={GradientIcon} onClick={addShade}>
+            {m.addShade}
           </Button>
         </div>
         <LayerList layers={layers} chosen={layer?.id ?? BACKDROP} />
@@ -214,7 +219,9 @@ function LayerRow({ layer, isChosen, handle }: { layer: Layer; isChosen: boolean
       isChosen={isChosen}
       onChoose={onChoose}
       thumb={
-        file && layer.kind === "video" ? (
+        layer.shade ? (
+          <span style={{ background: shadeCss(layer.shade) }} />
+        ) : file && layer.kind === "video" ? (
           // Safari shows nothing of a video that isn't played, unless it's told where to go.
           <video src={`${file.url}#t=0.1`} muted playsInline preload="metadata" />
         ) : file ? (
@@ -254,17 +261,12 @@ function LayerRow({ layer, isChosen, handle }: { layer: Layer; isChosen: boolean
 // The settings of a layer
 
 function LayerSettings({ layer }: { layer: Layer }) {
-  const ratio = useSession((s) => (s.project ? ratioOf(s.project) : 1));
   const isMissing = useStore(files, (s) => s.loaded[layer.file ?? ""] === null);
   const layers = useLayers();
   const at = layers.indexOf(layer);
   const m = useT();
-  const frame = { width: ratio, height: 1 };
   const set = (part: Partial<Layer>) => setLayer(layer.id, part, Object.keys(part).join());
   const replace = () => chooseAdded(layer.kind === "video" ? "video" : "image", ([file]) => void replaceWith(layer, file), false);
-  // So large that it covers the frame, and half as much again.
-  const largest = Math.ceil(scaleOf({ ...layer, fill: true }, frame) * 3) / 2;
-
   return (
     <>
       <Section
@@ -273,12 +275,8 @@ function LayerSettings({ layer }: { layer: Layer }) {
           <div className="flex shrink-0">
             <IconButton size="sm" label={m.layerForward} icon={CaretUpIcon} disabled={at === layers.length - 1} onClick={() => moveLayer(layer.id, at + 1)} />
             <IconButton size="sm" label={m.layerBackward} icon={CaretDownIcon} disabled={at === 0} onClick={() => moveLayer(layer.id, at - 1)} />
-            {layer.id !== RECORDING && (
-              <>
-                <IconButton size="sm" label={m.layerReplace} icon={ArrowsClockwiseIcon} onClick={replace} />
-                <IconButton size="sm" label={m.layerRemove} icon={TrashIcon} onClick={removeChosen} />
-              </>
-            )}
+            {layer.file && <IconButton size="sm" label={m.layerReplace} icon={ArrowsClockwiseIcon} onClick={replace} />}
+            {layer.id !== RECORDING && <IconButton size="sm" label={m.layerRemove} icon={TrashIcon} onClick={removeChosen} />}
           </div>
         }
       >
@@ -290,29 +288,9 @@ function LayerSettings({ layer }: { layer: Layer }) {
             </Button>
           </div>
         )}
-        <Range
-          label={m.sizeLabel}
-          min={0.05}
-          max={largest}
-          step={0.01}
-          value={Math.min(largest, scaleOf(layer, frame))}
-          onChange={(scale) => set({ scale: withinScales(scale), fill: undefined })}
-          format={percent}
-        />
-        <div role="group" aria-label={m.layerFillAria} className="grid grid-cols-2 gap-2 *:w-full *:justify-center *:aria-pressed:ring-2 *:aria-pressed:ring-kumo-brand">
-          <Button size="sm" aria-pressed={!layer.fill && layer.scale === 1} onClick={() => set({ x: 50, y: 50, scale: 1, fill: undefined })}>
-            {m.layerFit}
-          </Button>
-          <Button size="sm" aria-pressed={layer.fill === true} onClick={() => set({ fill: true })}>
-            {m.layerFill}
-          </Button>
-        </div>
-        <div className="flex items-start gap-4">
-          <PlaceGrid isOn={(column, row) => isPlacedAt(layer, frame, column, row)} onPick={(column, row) => set(placedAt(layer, frame, column, row))} />
-          <p className="text-sm text-pretty text-kumo-subtle">{m.layerPlaceHint}</p>
-        </div>
+        {layer.shade ? <ShadeSettings id={layer.id} shade={layer.shade} /> : <PlaceSettings layer={layer} set={set} />}
         <Range label={m.opacityLabel} min={0.05} max={1} step={0.01} value={layer.opacity} onChange={(opacity) => set({ opacity })} format={percent} />
-        <Range label={m.roundCornersLabel} min={0} max={1} step={0.01} value={layer.radius} onChange={(radius) => set({ radius })} format={percent} />
+        {!layer.shade && <Range label={m.roundCornersLabel} min={0} max={1} step={0.01} value={layer.radius} onChange={(radius) => set({ radius })} format={percent} />}
       </Section>
       <LayerTimes layer={layer} />
       {layer.kind === "video" && (
@@ -322,6 +300,77 @@ function LayerSettings({ layer }: { layer: Layer }) {
         </Section>
       )}
     </>
+  );
+}
+
+/** How large a layer is, and where. */
+function PlaceSettings({ layer, set }: { layer: Layer; set: (part: Partial<Layer>) => void }) {
+  const ratio = useSession((s) => (s.project ? ratioOf(s.project) : 1));
+  const m = useT();
+  const frame = { width: ratio, height: 1 };
+  // So large that it covers the frame, and half as much again.
+  const largest = Math.ceil(scaleOf({ ...layer, fill: true }, frame) * 3) / 2;
+  return (
+    <>
+      <Range
+        label={m.sizeLabel}
+        min={0.05}
+        max={largest}
+        step={0.01}
+        value={Math.min(largest, scaleOf(layer, frame))}
+        onChange={(scale) => set({ scale: withinScales(scale), fill: undefined })}
+        format={percent}
+      />
+      <div role="group" aria-label={m.layerFillAria} className="grid grid-cols-2 gap-2 *:w-full *:justify-center *:aria-pressed:ring-2 *:aria-pressed:ring-kumo-brand">
+        <Button size="sm" aria-pressed={!layer.fill && layer.scale === 1} onClick={() => set({ x: 50, y: 50, scale: 1, fill: undefined })}>
+          {m.layerFit}
+        </Button>
+        <Button size="sm" aria-pressed={layer.fill === true} onClick={() => set({ fill: true })}>
+          {m.layerFill}
+        </Button>
+      </div>
+      <div className="flex items-start gap-4">
+        <PlaceGrid isOn={(column, row) => isPlacedAt(layer, frame, column, row)} onPick={(column, row) => set(placedAt(layer, frame, column, row))} />
+        <p className="text-sm text-pretty text-kumo-subtle">{m.layerPlaceHint}</p>
+      </div>
+    </>
+  );
+}
+
+/** Where a shade is dark, and how far that goes. */
+function ShadeSettings({ id, shade }: { id: string; shade: Shade }) {
+  const m = useT();
+  const set = (part: Partial<Shade>) => setLayer(id, { shade: { ...shade, ...part } }, Object.keys(part).join());
+  return (
+    <>
+      <p className="text-xs text-pretty text-kumo-subtle">{m.shadeHint}</p>
+      <div role="group" aria-label={m.gradientAngle} className="grid grid-cols-6 gap-2">
+        {SHADE_SIDES.map((from) => (
+          <Swatch key={from} name={m.shadeSides[from]} isOn={shade.from === from} background={`${shadeCss({ ...shade, from, reach: 1 })}, #a3a3a3`} onPick={() => set({ from })} />
+        ))}
+      </div>
+      <ColorRow label={m.colorLabel} value={shade.color} onChange={(color) => set({ color })} />
+      {shade.from !== "all" && <Range label={m.shadeReach} min={0.1} max={1} step={0.01} value={shade.reach} onChange={(reach) => set({ reach })} format={percent} />}
+    </>
+  );
+}
+
+/** A button that looks like what it gives. */
+function Swatch({ name, isOn, background, onPick }: { name: string; isOn: boolean; background: string; onPick: () => void }) {
+  return (
+    <Tooltip
+      content={name}
+      render={
+        <button
+          type="button"
+          aria-label={name}
+          aria-pressed={isOn}
+          className="aspect-square cursor-pointer rounded-md ring ring-kumo-line outline-kumo-focus focus-visible:outline-2 focus-visible:outline-offset-3 aria-pressed:ring-2 aria-pressed:ring-kumo-brand aria-pressed:ring-offset-2 aria-pressed:ring-offset-kumo-base"
+          style={{ background }}
+          onClick={onPick}
+        />
+      }
+    />
   );
 }
 
@@ -407,19 +456,12 @@ function BackdropSettings() {
     <Section title={m.layerBackdrop}>
       <div className="grid grid-cols-6 gap-2">
         {BACKGROUNDS.map(({ name, look }) => (
-          <Tooltip
+          <Swatch
             key={name}
-            content={m.backdropPresets[name] ?? name}
-            render={
-              <button
-                type="button"
-                aria-label={m.backdropPresets[name] ?? name}
-                aria-pressed={matchesLook(background, look)}
-                className="aspect-square cursor-pointer rounded-md ring ring-kumo-line outline-kumo-focus focus-visible:outline-2 focus-visible:outline-offset-3 aria-pressed:ring-2 aria-pressed:ring-kumo-brand aria-pressed:ring-offset-2 aria-pressed:ring-offset-kumo-base"
-                style={{ background: cssOf({ ...PLAIN, ...look }) }}
-                onClick={() => setBackground({ middle: null, ...look })}
-              />
-            }
+            name={m.backdropPresets[name] ?? name}
+            isOn={matchesLook(background, look)}
+            background={cssOf({ ...PLAIN, ...look })}
+            onPick={() => setBackground({ middle: null, ...look })}
           />
         ))}
       </div>

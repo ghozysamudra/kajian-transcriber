@@ -220,7 +220,7 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
     const shown = videoTrack && layers.some(({ kind }) => kind === "recording") ? videoTrack : null;
     if (shown && !(await shown.canDecode())) throw new Error("Could not export this video (undecodable_source_codec).");
 
-    const changes = [...audioFrameTimes(words, cues, style.highlight, from, to), ...layers.flatMap(({ shown }) => [shown.start - from, shown.end - from])];
+    const changes = [...audioFrameTimes(words, cues, style, from, to), ...layers.flatMap(({ shown }) => [shown.start - from, shown.end - from])];
     const voices: Voice[] = [];
     const opened: Footage[] = [];
     try {
@@ -348,7 +348,7 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
   const canvas = createCanvas(frame.width, frame.height);
   const ctx = canvas.getContext("2d", { alpha: false }) as Canvas2D;
   const painter = new SubtitlePainter(words, cues, placed, style, frame, { overlay: null });
-  const times = audioFrameTimes(words, cues, style.highlight, from, to);
+  const times = audioFrameTimes(words, cues, style, from, to);
   /** Draws the subtitles one after the other, and tells how far it is. */
   return await saveDrawn(canvas, async function* (out) {
     for (let i = 0; i < times.length; i++) {
