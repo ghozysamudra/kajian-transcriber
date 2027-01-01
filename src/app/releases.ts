@@ -11,6 +11,28 @@ export interface Release {
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.1.2",
+    date: "2027-01-01",
+    changes: {
+      id: [
+        "Garis waktu bisa diperbesar dan diperkecil, dari beberapa kata sampai tampilan yang jauh lebih luas: dengan penggeser, tombol + dan −, Ctrl atau ⌘ sambil menggulir, atau cubitan dua jari. Penggaris di atasnya menunjukkan waktunya.",
+        "Potong rekaman di posisi putar (S) dan hapus bagian yang tidak perlu (Delete). Subtitle ikut bergeser, dan pemutaran serta semua ekspor, termasuk video MP4, mengikuti hasil potongan.",
+        "File aslinya tidak berubah. Bagian yang dihapus bisa dikembalikan beserta subtitle-nya, juga setelah transkrip dibuka kembali.",
+        "Buat ulang subtitle: seluruh rekaman atau satu bagian saja didengarkan lagi, misalnya dengan pilihan bahasa yang lain. Teks lama tetap ada sampai selesai, dan bisa dikembalikan dengan Urungkan.",
+        "Di ponsel, tombol gunting membuka alat potong dan garis waktu yang bisa diperbesar.",
+        "Memperbaiki kata yang hilang jika suntingan diurungkan selagi transkripsi masih berjalan.",
+      ],
+      en: [
+        "The timeline zooms in and out, from a few words to a much wider view: with the slider, the + and − keys, Ctrl or ⌘ while scrolling, or a pinch with two fingers. A ruler above it shows the time.",
+        "Split the recording at the playhead (S) and delete the parts you don’t need (Delete). Subtitles move along, and playback and every export, MP4 video included, follow the cut.",
+        "The file itself stays as it is. Deleted parts can be restored with their subtitles, also after a transcript is opened again.",
+        "Regenerate subtitles: the whole recording, or only one part, is heard again, for example with other languages. The old text stays until this is done, and Undo brings it back.",
+        "On a phone, the scissors button opens the cutting tools and the timeline that can be zoomed.",
+        "Fixes words that were lost when an edit was undone while a transcription was still running.",
+      ],
+    },
+  },
+  {
     version: "1.1.1",
     date: "2027-01-01",
     changes: {

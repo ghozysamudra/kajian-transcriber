@@ -4,7 +4,7 @@
 
 [![Kajian Transcriber turns kajian into text and subtitles. Indonesian, Arabic and English; nothing is uploaded; correct, find and replace text; subtitle styles; export to video, SRT, VTT, ASS and TXT.](public/og.png)](https://srt.syameela.id/)
 
-**[Open the app](https://srt.syameela.id/)** · Version 1.1.1 ([changelog](https://srt.syameela.id/changelog))
+**[Open the app](https://srt.syameela.id/)** · Version 1.1.2 ([changelog](https://srt.syameela.id/changelog))
 
 Turns a long recording that mixes Indonesian, Arabic and English into a transcript and subtitles. Everything runs in the
 browser with WebAssembly: the recording never leaves the device.
@@ -140,7 +140,7 @@ with your own API key, Google's Gemini API (`generativelanguage.googleapis.com`)
 
 `npm test` runs the tests, `npm run typecheck` the type check.
 
-For a new version, change it in `package.json` (`npm version --no-git-tag-version 1.1.1`) and describe it at the top of
+For a new version, change it in `package.json` (`npm version --no-git-tag-version 1.1.2`) and describe it at the top of
 [`src/app/releases.ts`](src/app/releases.ts), in both languages. The site shows both; a test checks that they match.
 
 The built engine is part of the project (`public/engine`). To build it again, install [Rust](https://rustup.rs), run
