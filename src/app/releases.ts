@@ -16,6 +16,34 @@ export interface Release {
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.4",
+    date: "2027-01-02",
+    picture: {
+      id: ["Garis waktu banyak jalur", "Dua bahasa sekaligus", "Enam teks Al-Qur’an", "Kata Arab lebih tepat", "Cadangan transkrip"],
+      en: ["A timeline with many tracks", "Two languages at once", "Six texts of the Qur’an", "More accurate Arabic", "Backups of transcripts"],
+    },
+    changes: {
+      id: [
+        "Garis waktu kini punya jalur: teks, gambar, dan video tampil sebagai balok di atas atau di bawah rekaman. Geser balok untuk mengubah waktunya atau memindahkannya ke jalur lain, dan tarik ujungnya untuk mengubah lamanya.",
+        "Potong teks, gambar, dan video di posisi putar, sama seperti rekaman. Ujung setiap bagian rekaman juga bisa ditarik, untuk membuang atau mengembalikan isinya.",
+        "Tampilkan dua bahasa sekaligus: terjemahan di bawah teks aslinya, atau sebaliknya. Keduanya tampil di pratinjau, bisa diedit di daftar subtitle, dan ikut dalam semua ekspor. Ukuran dan warna teks kedua bisa diatur.",
+        "Pilih satu dari enam teks Al-Qur’an dari Tanzil, termasuk Uthmani, dengan atau tanpa tanda waqaf. Font Mushaf Madinah (KFGQPC Hafs V3) ditambahkan untuk tanda-tandanya.",
+        "Kata Arab yang bunyinya mirip kini dipilih menurut kata-kata di sekitarnya, dan ucapan Indonesia lebih jarang tertulis dalam huruf Arab. Transkrip yang sudah ada tidak berubah, kecuali jika subtitlenya dibuat ulang.",
+        "Simpan cadangan transkrip sebagai file .kajian, lalu buka di perangkat lain. Isinya teks, terjemahan, gaya, potongan, serta gambar dan video yang Anda tambahkan, tetapi bukan rekamannya.",
+        "Video yang Anda tambahkan baru dimuat menjelang waktu tampilnya, sehingga satu proyek bisa berisi lebih banyak video.",
+      ],
+      en: [
+        "The timeline now has tracks: texts, images and videos are bars above or below the recording. Drag a bar to change when it’s seen or to put it on another track, and drag its ends to change for how long.",
+        "Split texts, images and videos at the playhead, just like the recording. The ends of each part of the recording can be dragged too, to cut more away or bring it back.",
+        "Show two languages at once: a translation below the original, or the other way around. Both are in the preview, can be edited in the list of subtitles, and are in every export. The second text has its own size and color.",
+        "Choose one of six texts of the Qur’an from Tanzil, including Uthmani, with or without pause marks. The font of the Madinah Mushaf (KFGQPC Hafs V3) is added for their signs.",
+        "Of Arabic words that sound alike, the one that fits the words around it is now chosen, and Indonesian speech is less often written in Arabic letters. Transcripts you already have stay as they are, unless you regenerate their subtitles.",
+        "Save a backup of a transcript as a .kajian file, and open it on another device. It has the text, translations, style, cuts, and the images and videos you added, but not the recording.",
+        "Videos you add are only loaded shortly before they are seen, so a project can have more of them.",
+      ],
+    },
+  },
+  {
     version: "1.3.1",
     date: "2027-01-01",
     changes: {

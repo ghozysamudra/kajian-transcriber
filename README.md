@@ -4,7 +4,7 @@
 
 [![Kajian Transcriber: kajian jadi teks dan subtitle, tanpa diunggah. Bahasa Indonesia, Arab, dan Inggris; ayat Al-Qur’an dikenali; terjemahkan subtitle; koreksi, cari, dan ganti teks; potong rekaman; atur gaya subtitle; latar, gambar, dan teks; ekspor video sampai 4K; SRT, VTT, ASS, TXT, dan Word.](public/og.png)](https://srt.syameela.id/)
 
-**[Buka aplikasinya](https://srt.syameela.id/)** · Versi 1.3.1 ([riwayat versi](https://srt.syameela.id/changelog))
+**[Buka aplikasinya](https://srt.syameela.id/)** · Versi 1.4 ([riwayat versi](https://srt.syameela.id/changelog))
 
 Mengubah rekaman panjang yang mencampur bahasa Indonesia, Arab, dan Inggris menjadi transkrip dan subtitle. Semuanya
 berjalan di browser dengan WebAssembly: rekaman tidak pernah meninggalkan perangkat Anda.
@@ -42,6 +42,9 @@ repositori ini: yang menemukan waktu ayat (7 MB, di `public/quran`) dan yang men
 - **Memotong rekaman.** Perbesar garis waktu sampai terlihat kata demi kata, juga dengan mencubit di trackpad, potong di
   posisi putar, lalu hapus bagian yang tidak perlu. Subtitle ikut bergeser, dan semua ekspor mengikuti hasil potongan.
   File aslinya tidak berubah, jadi bagian yang dihapus selalu bisa dikembalikan.
+- **Menyusun semuanya di jalur.** Teks, gambar, dan video tampil sebagai balok di garis waktu, di atas atau di bawah
+  rekaman. Geser ke waktu atau jalur lain, tarik ujungnya, atau potong di posisi putar. Ujung setiap bagian rekaman juga
+  bisa ditarik.
 - **Membuat ulang subtitle.** Seluruh rekaman atau satu bagian saja didengarkan lagi, misalnya dengan pilihan bahasa yang
   lain. Teks lama tetap ada sampai selesai, dan bisa dikembalikan.
 - **Mengenali kutipan Al-Qur'an.** Aplikasi mengusulkan surah dan ayat dari bacaan yang ditemukannya. Setelah Anda
@@ -197,9 +200,9 @@ dengan milik Anda, lalu sesuaikan alamatnya di `vite.config.ts`.
 
 `npm test` menjalankan pengujian, `npm run typecheck` memeriksa tipe.
 
-Untuk versi baru, ubah nomornya di `package.json` (`npm version --no-git-tag-version 1.3.1`) dan jelaskan isinya di bagian
+Untuk versi baru, ubah nomornya di `package.json` (`npm version --no-git-tag-version 1.4.0`) dan jelaskan isinya di bagian
 atas [`src/app/releases.ts`](src/app/releases.ts), dalam kedua bahasa. Situs menampilkan keduanya; sebuah pengujian
-memastikan nomornya cocok. Versi utama, seperti 1.3, juga punya gambar: tulis isi petaknya di sana, pilih ikonnya di
+memastikan nomornya cocok. Versi utama, seperti 1.4, juga punya gambar: tulis isi petaknya di sana, pilih ikonnya di
 [`scripts/build-pictures.mjs`](scripts/build-pictures.mjs), lalu jalankan skrip itu. Skrip yang sama menggambar
 `public/og.png`.
 

@@ -4,7 +4,7 @@
 //   src/app/pictures/v<version>-<language>.webp   one for every major version, shown on the changelog page
 //
 //   node scripts/build-pictures.mjs            all of them
-//   node scripts/build-pictures.mjs og 1.3     only these
+//   node scripts/build-pictures.mjs og 1.4     only these
 //
 // What the tiles of a version say is in src/app/releases.ts, which also tells it to those who don't see the picture.
 // Needs Chromium (CHROMIUM=<path> if it has another name) and ffmpeg.
@@ -57,9 +57,9 @@ const written = (text) => `<p>${text.replace(/\S+-\S+/g, "<span>$&</span>")}</p>
 const FEATURES = [
   ["orange", "Soundwave", "Indonesia, Arab, Inggris"],
   ["paper", "BookOpen", "Ayat Al-Qur’an dikenali"],
-  ["blue", "Language", "Terjemahkan subtitle"],
+  ["blue", "Language", "Subtitle dua bahasa"],
   ["blue", "Pen", "Koreksi, cari, ganti teks"],
-  ["orange", "Scissors", "Potong rekaman"],
+  ["orange", "Scissors", "Garis waktu banyak jalur"],
   ["paper", "Palette2", "Atur gaya subtitle"],
   ["paper", "Layers2", "Latar, gambar, dan teks"],
   ["blue", "Res4k", "Ekspor video sampai 4K"],
@@ -113,6 +113,16 @@ const layers = () => `
 
 const ownText = async (lang) => `<div class="own">${lang === "id" ? "Teks<br>Anda" : "Your<br>text"}<i></i><i></i><i></i><i></i>${await icon("Cursor", 64, "Filled")}</div>`;
 
+/** Layers on their tracks, the sound of the recording below them, and the playhead, where one of them is split. */
+const timeline = async () => `
+  <div class="timeline">
+    <ol><li style="left: 0; width: 150px">${await icon("Text", 32)}</li><li style="left: 236px; width: 164px">${await icon("Text", 32)}</li></ol>
+    <ol class="split"><li style="left: 44px; width: 152px">${await icon("Film", 32)}</li><li style="left: 204px; width: 128px">${await icon("Film", 32)}</li></ol>
+    ${sound(30, 62, 88, 46, 70, 100, 58, 34, 76, 92, 50, 28, 64, 96, 72, 40, 84, 56, 100, 66, 36, 78, 48, 90, 60, 32, 74, 44)}
+    <b>${await icon("Scissors", 40)}</b>
+  </div>`;
+
+const ARABIC = `<div class="arabic" lang="ar">ض</div>`;
 const FRAMES = `<div class="frames"><i></i><i></i><i></i></div>`;
 const NUMBER = `<div class="number"><i></i>48<i></i></div>`;
 
@@ -121,6 +131,7 @@ const DRAWINGS = {
   "1.1": [recitation, "BookBookmark", "Timer2", "Language", "TextSquare"],
   "1.2": [layers, FRAMES, "Res4k", "DocText", "Undo3"],
   "1.3": [ownText, NUMBER, "Search4", "Star", "Sparkles"],
+  "1.4": [timeline, "Subtitles", "BookOpen", ARABIC, "ArchiveDown"],
 };
 
 const COLORS = ["orange", "blue", "paper"];
@@ -165,6 +176,17 @@ async function drawRelease({ version, picture }, lang, at) {
       .own i:nth-of-type(1) { left: 0; top: 0; } .own i:nth-of-type(2) { right: 0; top: 0; }
       .own i:nth-of-type(3) { left: 0; bottom: 0; } .own i:nth-of-type(4) { right: 0; bottom: 0; }
       .own svg { position: absolute; left: 100%; top: 100%; margin: -7px; overflow: visible; color: var(--paper); stroke: var(--ink); stroke-width: 2; paint-order: stroke; }
+
+      .timeline { position: relative; }
+      .timeline ol { position: relative; width: 400px; height: 56px; margin-bottom: 12px; }
+      .timeline li { position: absolute; height: 56px; align-items: center; padding: 0 14px; border-radius: 12px; background: var(--paper); color: var(--ink); }
+      .timeline .split li { background: var(--orange); }
+      .timeline > i { display: flex; align-items: center; justify-content: space-between; height: 76px; padding: 0 16px; color: var(--blue); }
+      .timeline s { width: 7px; border-radius: 4px; background: currentColor; }
+      .timeline > b { position: absolute; left: 197px; top: 54px; bottom: 30px; width: 6px; border-radius: 3px; background: var(--paper); box-shadow: 0 0 0 5px var(--ink); }
+      .timeline > b svg { position: absolute; left: 50%; bottom: 100%; margin: 0 -20px 4px; }
+
+      .arabic { display: grid; place-content: center; width: 72px; height: 60px; border-radius: 15px; background: var(--ink); color: var(--paper); font: 700 42px/1 Cairo; letter-spacing: 0; }
 
       .frames { display: flex; align-items: center; gap: 12px; height: 60px; }
       .frames i { width: 60px; height: 60px; border: 6px solid; border-radius: 12px; }

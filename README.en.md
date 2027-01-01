@@ -4,7 +4,7 @@
 
 [![Kajian Transcriber turns kajian into text and subtitles, without uploading them. Indonesian, Arabic and English; recognizes Quran verses; translates subtitles; correct, find and replace text; cut recordings; subtitle styles; backgrounds, images and texts; export videos in up to 4K; SRT, VTT, ASS, TXT and Word.](public/og.png)](https://srt.syameela.id/)
 
-**[Open the app](https://srt.syameela.id/)** · Version 1.3.1 ([changelog](https://srt.syameela.id/changelog))
+**[Open the app](https://srt.syameela.id/)** · Version 1.4 ([changelog](https://srt.syameela.id/changelog))
 
 Turns a long recording that mixes Indonesian, Arabic and English into a transcript and subtitles. Everything runs in the
 browser with WebAssembly: the recording never leaves the device.
@@ -41,6 +41,9 @@ that finds the times of verses (7 MB, in `public/quran`) and the one that correc
 - **Cuts the recording.** Zoom the timeline in until you see word by word, also by pinching on a trackpad, split at the
   playhead, and delete the parts you don't need. Subtitles move along, and every export follows the cut. The file itself
   stays as it is, so a deleted part can always be restored.
+- **Arranges everything on tracks.** Texts, images and videos are bars on the timeline, above or below the recording. Drag
+  them to another time or track, drag their ends, or split them at the playhead. The ends of the recording's parts can be
+  dragged too.
 - **Regenerates subtitles.** The whole recording, or only one part, is heard again, for example with other languages. The
   old text stays until this is done, and can be brought back.
 - **Recognizes quotations of the Quran.** The app suggests the surah and ayah of a recitation it finds. Once you agree,
@@ -191,9 +194,9 @@ in your own and change its address in `vite.config.ts`.
 
 `npm test` runs the tests, `npm run typecheck` the type check.
 
-For a new version, change it in `package.json` (`npm version --no-git-tag-version 1.3.1`) and describe it at the top of
+For a new version, change it in `package.json` (`npm version --no-git-tag-version 1.4.0`) and describe it at the top of
 [`src/app/releases.ts`](src/app/releases.ts), in both languages. The site shows both; a test checks that they match. A
-major version, such as 1.3, also has a picture: write there what its tiles say, choose their icons in
+major version, such as 1.4, also has a picture: write there what its tiles say, choose their icons in
 [`scripts/build-pictures.mjs`](scripts/build-pictures.mjs), and run that script. It draws `public/og.png` too.
 
 The built engine is part of the project (`public/engine`). To build it again, install [Rust](https://rustup.rs), run
