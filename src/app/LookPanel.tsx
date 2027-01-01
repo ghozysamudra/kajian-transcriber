@@ -1,10 +1,10 @@
 import { cn } from "@cloudflare/kumo";
 import { useMemo } from "react";
-import { useActiveTrack, useSubtitles } from "../state/cues.ts";
+import { styleOf, useActiveTrack, useArabicFonts, useSubtitles } from "../state/cues.ts";
 import { SHAPE_NAMES } from "../state/scene.ts";
 import { setPlace, setShape, setStyle, useSession } from "../state/session.ts";
 import { ARABIC_FONTS, arabicFont, LATIN_FONTS, latinFont, nearestWeight } from "../style/fonts.ts";
-import { matchesPreset, pixelsOf, type Place, PRESETS, sizeOf, STYLE_DEFAULTS, takenApart, verseGap } from "../style/style.ts";
+import { lineGap, matchesPreset, pixelsOf, type Place, PRESETS, sizeOf, STYLE_DEFAULTS, takenApart, verseGap } from "../style/style.ts";
 import { EffectSection } from "./EffectSection.tsx";
 import { type SettingId, useT } from "./i18n.ts";
 import { FadeIcon, GridIcon, HighlightIcon, PaletteIcon, RightToLeftIcon, TextBoxIcon, TextIcon, TranslateIcon } from "./icons.tsx";
@@ -20,12 +20,16 @@ const SECONDS = { style: "unit", unit: "second", unitDisplay: "narrow", maximumF
 /** How the subtitles look and where they are, and what a recitation sounds like. */
 export function LookPanel() {
   const style = useSession((s) => s.project?.style ?? STYLE_DEFAULTS);
+  /** Verses can need another font than the one that was chosen. */
+  const written = useSession((s) => (s.project ? styleOf(s.project) : STYLE_DEFAULTS)).arabicFont;
+  const arabicFonts = useArabicFonts();
   const picture = useSession((s) => Boolean(s.project?.picture));
   const recited = useSession((s) => s.project?.murottal !== undefined);
   const shape = useSession((s) => s.project?.shape ?? "16:9");
   const track = useActiveTrack();
   const { cues } = useSubtitles();
   const verses = useMemo(() => cues.some((cue) => cue.verse?.below), [cues]);
+  const bilingual = useMemo(() => cues.some((cue) => cue.second), [cues]);
   const versePlace = useMemo(() => cues.some((cue) => cue.verse), [cues]) ? style.versePlace : null;
   /** Whether nothing but translations are in the other place. */
   const onlyBelow = useMemo(() => cues.every((cue) => cue.verse), [cues]);
@@ -57,7 +61,7 @@ export function LookPanel() {
                 onClick={() => setStyle(look)}
               >
                 <span className="frame grid h-12 place-items-center">
-                  <Subtitle lines={SAMPLE} style={{ ...STYLE_DEFAULTS, ...look, size: look.size * 4.2 }} spoken={1} />
+                  <Subtitle lines={SAMPLE} style={{ ...STYLE_DEFAULTS, ...look, arabicFont: arabicFonts.includes(arabicFont(look.arabicFont)) ? look.arabicFont : arabicFonts[0].name, size: look.size * 4.2 }} spoken={1} />
                 </span>
                 <span className="block bg-kumo-base px-1.5 py-1 text-xs">{m.presets[name] ?? name}</span>
               </button>
@@ -76,17 +80,31 @@ export function LookPanel() {
         <Toggle id="uppercase" label={m.uppercaseLabel} checked={style.uppercase} onChange={(uppercase) => setStyle({ uppercase })} />
       </Section>
 
-      <Section id="arabic" icon={RightToLeftIcon} title={m.arabicSection} summary={arabicFont(style.arabicFont).name} folded={!recited}>
-        <FontRow id="arabicFont" fonts={ARABIC_FONTS} label={m.fontLabel} value={style.arabicFont} onChange={(name) => setStyle({ arabicFont: name })} arabic />
+      <Section id="arabic" icon={RightToLeftIcon} title={m.arabicSection} summary={arabicFont(written).name} folded={!recited}>
+        <Setting id="arabicFont" label={m.fontLabel} also={ARABIC_FONTS.map(({ name }) => name).join(" ")}>
+          <FontRow fonts={arabicFonts} label={m.fontLabel} value={written} onChange={(name) => setStyle({ arabicFont: name })} arabic />
+          {arabicFonts.length < ARABIC_FONTS.length && <p className="text-sm text-pretty text-kumo-subtle">{m.quranFontsHint}</p>}
+        </Setting>
         <NumberField id="arabicScale" label={m.arabicScaleLabel} min={0.8} max={2.6} step={0.05} fine={0.01} value={style.arabicScale} onChange={(arabicScale) => setStyle({ arabicScale })} format={percent} />
         <OwnColor id="arabicColor" value={style.arabicColor} usual="#f0cf7a" onChange={(arabicColor) => setStyle({ arabicColor })} />
       </Section>
 
-      {verses && (
-        <Section id="below" icon={TranslateIcon} title={m.belowSection} summary={style.belowScale.toLocaleString(m.langTag, percent)} folded>
+      {(verses || bilingual) && (
+        <Section id="below" icon={TranslateIcon} title={bilingual ? m.secondText : m.belowSection} summary={style.belowScale.toLocaleString(m.langTag, percent)} folded>
           <NumberField id="belowScale" label={m.arabicScaleLabel} min={0.55} max={1.3} step={0.05} fine={0.01} value={style.belowScale} onChange={(belowScale) => setStyle({ belowScale })} format={percent} />
           {/* Apart from the verse, it is where it was put. */}
-          {!versePlace && <NumberField id="belowGap" label={m.belowGapLabel} min={0} max={300} step={5} fine={1} value={Math.round(verseGap(style) * 100)} onChange={(belowGap) => setStyle({ belowGap })} />}
+          {(!versePlace || bilingual) && (
+            <NumberField
+              id="belowGap"
+              label={bilingual ? m.secondGapLabel : m.belowGapLabel}
+              min={0}
+              max={300}
+              step={5}
+              fine={1}
+              value={Math.round((bilingual ? lineGap : verseGap)(style) * 100)}
+              onChange={(belowGap) => setStyle({ belowGap })}
+            />
+          )}
           <OwnColor id="belowColor" value={style.belowColor} usual="#f3ead2" onChange={(belowColor) => setStyle({ belowColor })} />
         </Section>
       )}

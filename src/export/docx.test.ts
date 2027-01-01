@@ -4,9 +4,11 @@ import { CUE_DEFAULTS } from "../pipeline/cues.ts";
 import { isArabic, lengthOf } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { passagesOf, rowsOf } from "../quran/rows.ts";
+import { HAFS_FONT } from "../style/fonts.ts";
 import { manuscript, type Paragraph, partsOfDocx } from "./docx.ts";
 
 const say = (text: string, more: Partial<Word> = {}): Word[] => text.split(" ").map((t, i) => ({ text: t, start: i, end: i + 0.8, lang: isArabic(t) ? "ar" : "id", conf: 0, ...more }));
+const later = (words: Word[], by: number): Word[] => words.map((w) => ({ ...w, start: w.start + by, end: w.end + by }));
 const starts = ([first, ...rest]: Word[]): Word[] => [{ ...first, para: true }, ...rest];
 
 const IKHLAS = ["قُلْ هُوَ اللَّهُ أَحَدٌ", "اللَّهُ الصَّمَدُ", "لَمْ يَلِدْ وَلَمْ يُولَدْ", "وَلَمْ يَكُن لَّهُ كُفُوًا أَحَدٌ"];
@@ -72,6 +74,25 @@ describe("the document of a talk", () => {
     expect([textOf(verse), textOf(reference), more]).toEqual([`${IKHLAS[3]}\u00A0﴿٤﴾`, "(QS\u00A0Al-Ikhlas:\u00A04)", []]);
     expect(list(say("Tidak ada ayat"), { commentary: NO_COMMENTARY })).toHaveLength(1);
   });
+
+  test("has another language after each paragraph, and verses keep the translation they have", () => {
+    const second = ["Knowledge is light.", "Say He is One.", "Seek it."].flatMap((text, i) => later(say(text, { lang: "en" }), i * 10));
+    const both = list([...starts(say("Ilmu itu cahaya.")), ...later(ayah(1), 10), ...later(starts(say("Carilah ia.")), 20)], { second });
+    expect(both.map(({ style }) => style)).toEqual([undefined, "Translation", "Ayah", "Meaning", undefined, "Translation", "Note"]);
+    expect(both.map(textOf)).toEqual(["Ilmu itu cahaya.", "Knowledge is light.", `${IKHLAS[0]}\u00A0﴿١﴾`, "Katakanlah (QS\u00A0Al-Ikhlas:\u00A01)", "Carilah ia.", "Seek it.", "Kemenag"]);
+    // Both are on the same page.
+    expect(both[0].goesOn).toBe(true);
+  });
+
+  test("writes Uthmani verses and pause marks for the Mushaf of Madinah font", () => {
+    const words = ayah(1).map((w, i) => ({ ...w, written: ["قُلْ", "هُوَ", "ٱللَّهُ", "أَحَدٌ\u00A0ۛ"][i] }));
+    const options = { ...CUE_DEFAULTS, quranText: "uthmani" as const, pauseMarks: true };
+    const [verse] = list(words, { options });
+    expect(textOf(verse)).toBe("قُلۡ هُوَ ٱللَّهُ أَحَدٌۛ\u00A0\u06DD١");
+    const xml = partsOfDocx(manuscript(content(words, { options })), "id", "Kajian", new Date("2027-01-01T08:00:00.123Z"), HAFS_FONT);
+    expect(xml["word/styles.xml"]).toContain('w:ascii="KFGQPC Hafs V3"');
+    expect(xml["word/fontTable.xml"]).toContain('w:name="KFGQPC Hafs V3"');
+  });
 });
 
 describe("the document of a recitation", () => {
@@ -98,7 +119,7 @@ describe("the document of a recitation", () => {
 });
 
 describe("the parts of a document", () => {
-  const parts = (words: Word[], title = "Kajian") => partsOfDocx(manuscript(content(words, { title })), "id", title, new Date("2027-01-01T08:00:00.123Z"));
+  const parts = (words: Word[], title = "Kajian", second?: Word[]) => partsOfDocx(manuscript(content(words, { title, second })), "id", title, new Date("2027-01-01T08:00:00.123Z"));
 
   test("say which way a paragraph and a phrase read, and what isn't in the main language", () => {
     const xml = parts([...say("Lihat القرآن"), ...say("please", { lang: "en" }), ...ayah(2)])["word/document.xml"];
@@ -112,13 +133,13 @@ describe("the parts of a document", () => {
   });
 
   test("hold any text, and each style that is used", () => {
-    const all = parts([...say("a<b>&c \u0000\uD800x القرآن"), ...ayah(1)], 'Q&A <"1">');
+    const all = parts([...say("a<b>&c \u0000\uD800x القرآن"), ...later(ayah(1), 10)], 'Q&A <"1">', say("the same", { lang: "en" }));
     expect(all["word/document.xml"]).toContain("a&lt;b&gt;&amp;c x <");
     expect(all["docProps/core.xml"]).toContain('<dc:title>Q&amp;A &lt;"1"&gt;</dc:title>');
     expect(all["docProps/core.xml"]).toContain(">2027-01-01T08:00:00Z<");
     const used = new Set(Object.values(all).flatMap((xml) => [...xml.matchAll(/<w:[pr]Style w:val="(\w+)"/g)].map(([, name]) => name)));
     for (const name of used) expect(all["word/styles.xml"]).toContain(`w:styleId="${name}"`);
-    expect([...used].sort()).toEqual(["Arabic", "Ayah", "Footer", "Meaning", "Note", "Quran", "Title"]);
+    expect([...used].sort()).toEqual(["Arabic", "Ayah", "Footer", "Meaning", "Note", "Quran", "Title", "Translation"]);
     // Every part is named, and everything that is named is there.
     const named = [...all["[Content_Types].xml"].matchAll(/PartName="\/([^"]+)"/g)].map(([, name]) => name);
     expect(named.sort()).toEqual(Object.keys(all).filter((name) => name.endsWith(".xml") && !name.startsWith("[")).sort());

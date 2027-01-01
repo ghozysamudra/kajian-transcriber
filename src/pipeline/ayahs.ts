@@ -21,6 +21,8 @@ export interface Facts {
   letters: number;
   /** What it means, in the languages in which that was looked up. */
   meaning: { id?: string; en?: string };
+  /** How each of the words is written in other ways, by their names; "": the word before it says that one too. */
+  written?: Partial<Record<string, string[]>>;
 }
 
 /** What subtitles say about verses. */

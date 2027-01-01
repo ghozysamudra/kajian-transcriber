@@ -49,12 +49,14 @@ repositori ini: yang menemukan waktu ayat (7 MB, di `public/quran`) dan yang men
   bisa dicari dari kata-kata yang Anda pilih. Pencariannya berjalan di browser.
 - **Membuat subtitle sepanjang yang Anda mau.** Atur jumlah kata atau karakter maksimal yang ditampilkan sekaligus, satu
   atau dua baris, dan di mana subtitle baru dimulai. Setiap subtitle bisa dipisah, digabung, dan diedit.
-- **Menampilkan ayat seperti dalam mushaf.** Setiap ayat mendapat satu subtitle dengan nomornya, terjemahan Indonesia atau
-  Inggris, dan rujukannya; masing-masing bisa dimatikan. Waktu setiap katanya dicari langsung dalam suara bacaan, sehingga
-  subtitle muncul begitu suara qari terdengar, tidak terpotong jeda napas, dan tampil sampai suaranya berhenti. Jika hanya
-  sebagian ayat yang dibaca, misalnya karena rekamannya dimulai di tengah ayat, terjemahan yang tampil adalah terjemahan
-  bagian itu. Ayat juga bisa dibagi menjadi subtitle yang lebih pendek, sedangkan terjemahannya tetap tampil sampai ayatnya
-  selesai.
+- **Menampilkan ayat seperti dalam mushaf.** Pilih salah satu dari enam teks Al-Qur'an dari Tanzil (Simple, Simple
+  Plain, Simple Minimal, Simple Clean, Uthmani, dan Uthmani Minimal), dengan atau tanpa tanda waqaf; teks Uthmani dan
+  tanda waqaf memakai font Mushaf Madinah (KFGQPC Hafs V3) atau font lain yang mendukung semua tandanya. Setiap ayat
+  mendapat satu subtitle dengan nomornya, terjemahan Indonesia atau Inggris, dan rujukannya; masing-masing bisa dimatikan.
+  Waktu setiap katanya dicari langsung dalam suara bacaan, sehingga subtitle muncul begitu suara qari terdengar, tidak
+  terpotong jeda napas, dan tampil sampai suaranya berhenti. Jika hanya sebagian ayat yang dibaca, misalnya karena
+  rekamannya dimulai di tengah ayat, terjemahan yang tampil adalah terjemahan bagian itu. Ayat juga bisa dibagi menjadi
+  subtitle yang lebih pendek, sedangkan terjemahannya tetap tampil sampai ayatnya selesai.
 - **Melihat pratinjau dan mengatur gayanya** langsung di atas video: font untuk huruf Latin dan Arab (bawaan untuk Arab:
   KFGQPC Uthman Taha Naskh dari Kompleks Percetakan Al-Qur'an Raja Fahd di Madinah), ukuran, warna, garis tepi, bayangan, kotak beserta
   padding-nya, penanda pada kata yang sedang diucapkan, yang ikut mundur ketika qari mengulang bacaannya, serta subtitle yang
@@ -73,6 +75,10 @@ repositori ini: yang menemukan waktu ayat (7 MB, di `public/quran`) dan yang men
 - **Menerjemahkan dengan kunci API Gemini sendiri (BYOK).** Terjemahkan transkrip Arab, Indonesia, atau Inggris ke bahasa
   lain memakai kunci Google AI Studio gratis, lengkap dengan panduan langkah demi langkah di dalam aplikasi. Hasil
   terjemahan disimpan sebagai jalur terpisah yang dapat diedit, dipratinjau, dan diekspor ke semua format.
+- **Menampilkan dua bahasa sekaligus.** Nyalakan "Dua bahasa" untuk menaruh terjemahan di bawah teks aslinya, atau
+  sebaliknya. Keduanya dipasangkan per kalimat, tampil di pratinjau dan di daftar subtitle, bisa diedit di sana, dan ikut
+  dalam semua ekspor: video, SRT, VTT, ASS, Word, dan teks. Ukuran dan warna teks kedua bisa diatur. Ayat Al-Qur'an tetap
+  memakai terjemahannya sendiri.
 - **Mendekatkan yang paling sering dipakai.** Pengaturan yang dipakai di hampir setiap video berkumpul di satu tab, dan
   pengaturan lain bisa ditambahkan ke sana dengan bintang. Pencarian menemukan semua pengaturan dan fitur, seperti
   mengekspor dan menerjemahkan, dengan nama Indonesia atau Inggrisnya dan kata lain yang semakna. Tekan `/` untuk mencari,
@@ -87,6 +93,11 @@ repositori ini: yang menemukan waktu ayat (7 MB, di `public/quran`) dan yang men
 Transkrip disimpan di browser. Rekamannya tidak disalin. Chrome dan Edge menyimpan tautan ke filenya, sehingga rekaman
 terbuka lagi setelah halaman dimuat ulang, kadang setelah meminta izin. Di Safari dan Firefox, pilih kembali filenya.
 Teks, gambar, dan video yang Anda tambahkan disimpan di browser bersama transkripnya.
+
+Jika data browser dihapus, transkripnya ikut hilang. Karena itu, simpan cadangannya dari daftar transkrip atau dari menu
+Ekspor. File `.kajian` itu berisi semuanya kecuali rekamannya: teks, terjemahan, subtitle dan gayanya, potongan, serta
+gambar dan video yang Anda tambahkan. Buka di perangkat lain dengan "Buka cadangan", atau seret ke halaman awal, lalu
+pilih lagi rekamannya di sana. Membuka cadangan tidak pernah menimpa transkrip yang sudah ada.
 
 ## Cara ketiga bahasa digabungkan
 
@@ -207,13 +218,14 @@ TinyASR berada di bawah Apache License 2.0, begitu juga
 ([rincian](src/pipeline/words.LICENSE.md)). Model frasa Arab di `public/arabic` dibuat dari
 [Wikisource berbahasa Arab](https://ar.wikisource.org), [hadith-api](https://github.com/fawazahmed0/hadith-api), teks
 Tanzil, dan wordfreq, dan juga berada di bawah CC BY-SA 4.0 ([rincian](src/licenses/arabic-phrases.txt)). Teks
-Al-Qur'an di `src/quran/quran-simple.txt` berasal dari
+Al-Qur'an di `src/quran/quran-*.txt` berasal dari
 [Tanzil Project](https://tanzil.net), berada di bawah CC BY 3.0, dan tidak boleh diubah. Kedua terjemahannya, dari
 Kementerian Agama RI dan Saheeh International, berasal dari [QuranEnc.com](https://quranenc.com). Isinya juga tidak boleh
 diubah, dan versinya perlu mengikuti versi terbaru: ganti file CSV-nya, lalu sesuaikan nomor versi di
-`src/quran/meaning.ts`, `src/app/works.ts`, dan `src/licenses/quranenc.txt`. Font KFGQPC Uthman Taha Naskh di `src/fonts`
-berasal dari [Kompleks Percetakan Al-Qur'an Raja Fahd](https://qurancomplex.gov.sa/fonts) dan boleh dibagikan secara gratis,
-tetapi tidak boleh dijual atau diubah, termasuk dikompresi ke WOFF2 ([rincian](src/licenses/kfgqpc-naskh.txt)). Font LPMQ Isep
+`src/quran/meaning.ts`, `src/app/works.ts`, dan `src/licenses/quranenc.txt`. Font KFGQPC Uthman Taha Naskh dan KFGQPC Hafs
+V3 di `src/fonts` berasal dari [Kompleks Percetakan Al-Qur'an Raja Fahd](https://qurancomplex.gov.sa/fonts) dan boleh
+dibagikan secara gratis, tetapi tidak boleh dijual atau diubah, termasuk dikompresi ke WOFF2
+([Naskh](src/licenses/kfgqpc-naskh.txt), [Hafs](src/licenses/kfgqpc-hafs.txt)). Font LPMQ Isep
 Misbah di `src/fonts` dibuat oleh Lajnah Pentashihan Mushaf Al-Qur'an dari kementerian yang sama, yang menyatakan bahwa pengembang
 aplikasi Al-Qur'an dan masyarakat umum boleh memakainya secara gratis; font ini tidak disertai teks lisensi
 ([rincian](src/licenses/lpmq-isep-misbah.txt)). Semua karya lain

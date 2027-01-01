@@ -1,14 +1,16 @@
 import type { CSSProperties } from "react";
 import { isArabic, isReference, readsRightToLeft, scriptRuns } from "../pipeline/text.ts";
+import type { Lang } from "../pipeline/types.ts";
 import { arabicFont, latinFont, nearestWeight, writtenIn } from "../style/fonts.ts";
-import { readableOn, type SubtitleStyle, verseGap } from "../style/style.ts";
+import { colorOf, lineGap, readableOn, type SubtitleStyle, verseGap } from "../style/style.ts";
 
 export interface Shown {
   text: string;
+  lang?: Lang;
   quran?: string;
   /** Its place in the transcript. */
   index?: number;
-  /** It stands below a verse. */
+  /** It stands below a verse, or below another language. */
   below?: boolean;
 }
 
@@ -33,10 +35,16 @@ const AROUND = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{M}\p{N}]*)$/su;
  */
 const piecesOf = (text: string, isApart: boolean) => (isApart && AROUND.exec(text)?.slice(1)) || ["", text, ""];
 
-/** In a text that was added, whatever has vowel signs is taken for a verse: nobody said what it is, and the signs need the same room. */
-const isVerse = ({ text, quran }: Shown, isAdded: boolean) => isArabic(text) && (isAdded ? /\p{M}/u.test(text) : Boolean(quran));
+/**
+ * In a text that was added, whatever has vowel signs is taken for a verse: nobody said what it is, and the signs need the
+ * same room. So they do in what stands below something else.
+ */
+const isVerse = ({ text, quran, below }: Shown, isAdded: boolean) => isArabic(text) && (isAdded || below ? /\p{M}/u.test(text) : Boolean(quran));
 
-const kindOf = (line: Shown[], isAdded: boolean) => (line[0]?.below ? "below" : line.some((w) => isVerse(w, isAdded)) ? "verse" : undefined);
+const kindOf = (line: Shown[], isAdded: boolean) => [line[0]?.below && "below", line.some((w) => isVerse(w, isAdded)) && "verse"].filter(Boolean).join(" ") || undefined;
+
+/** What a verse means is one text: a sign in it such as "ﷺ" is as large as its letters. */
+const runsOf = (line: Shown[]) => (line[0]?.below && line.every((w) => w.lang !== "ar") ? [{ arabic: false, words: line }] : scriptRuns(line));
 
 /** The lines of one subtitle in its style, without a position. Has to be inside a `.frame`, which it takes its size from. */
 export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: SubtitleStyle; /** The place of the word being spoken. */ spoken?: number }) {
@@ -51,10 +59,12 @@ export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: Su
     "--arabic-font": `"${arabic.css}", "${arabic.name}", serif`,
     "--arabic-scale": `${style.arabicScale}em`,
     "--arabic-weight": nearestWeight(arabic, style.weight),
-    "--arabic-color": style.arabicColor ?? style.color,
+    "--arabic-color": colorOf(style, { arabic: true }),
     "--verse-line": arabic.verseLine,
     "--below-scale": `${style.belowScale}em`,
-    "--below-color": style.belowColor ?? style.color,
+    "--below-color": colorOf(style, { arabic: false, below: true }),
+    "--below-arabic-color": colorOf(style, { arabic: true, below: true }),
+    "--line-gap": `${lineGap(style)}em`,
     "--verse-gap": `${verseGap(style)}em`,
     "--mark-color": style.highlight === "box" ? readableOn(style.highlightColor) : style.highlightColor,
     "--mark-box": style.highlightColor,
@@ -81,7 +91,7 @@ export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: Su
     <span className="subtitle" style={css} data-highlight={style.highlight} data-shadow={shaded ? (outlined ? "outline" : "letters") : undefined}>
       {lines.map((line, l) => (
         <span key={l} dir={readsRightToLeft(line) ? "rtl" : "ltr"} className={kindOf(line, isAdded)}>
-          {(line[0]?.below ? [{ arabic: false, words: line }] : scriptRuns(line)).map((run, r) => {
+          {runsOf(line).map((run, r) => {
             const words = run.words.map((w, i) => {
               const isApart = !run.arabic && readsRightToLeft(line) && !isReference(w);
               const [before, text, after] = piecesOf(run.arabic ? writtenIn(arabic, w.text) : w.text, isApart);

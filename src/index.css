@@ -7,6 +7,7 @@
   --font-sans: "Inter Variable", system-ui, sans-serif;
   --font-arabic: "Noto Naskh Arabic Variable", "Noto Naskh Arabic", serif;
   --font-quran: "KFGQPC Uthman Taha Naskh", "Noto Naskh Arabic Variable", serif;
+  --font-hafs: "KFGQPC Hafs V3", "Noto Naskh Arabic Variable", serif;
 
   /* The three languages, on the timeline and wherever they are named. */
   --color-lang-id: light-dark(#8c8c8c, #8f8f8f);
@@ -90,6 +91,11 @@
 /* Verses of the Qur'an in it, in the script of a Mushaf. */
 @utility quran {
   font-family: var(--font-quran);
+  font-size: 1.3em;
+}
+/* The same with signs that only the script of the Mushaf of Madinah has. */
+@utility quran-uthmani {
+  font-family: var(--font-hafs);
   font-size: 1.3em;
 }
 
@@ -295,15 +301,21 @@
 .subtitle > .verse [lang="ar"] {
   line-height: calc(var(--verse-line, 1.45) * var(--line-height, 1.2) / 1.2);
 }
-/* and so does the box around the word being recited, which the translation would hide. */
-.subtitle > .verse:has(+ .below) {
+/* and so does the box around the word being said, which the translation would hide. Arabic letters reach further down than others. */
+.subtitle > :has(+ .below) {
+  margin-bottom: var(--line-gap);
+}
+.subtitle > :has([lang="ar"]):has(+ .below) {
   margin-bottom: var(--verse-gap);
 }
-/* The translation below a verse; its outline is as thin as its letters are small. */
+/* The translation below; its outline is as thin as its letters are small. */
 .subtitle > .below {
   font-size: var(--below-scale);
   color: var(--below-color);
   -webkit-text-stroke: var(--outline, 0) var(--outline-color, #000);
+}
+.subtitle > .below [lang="ar"] {
+  color: var(--below-arabic-color);
 }
 /*
  * Marking the next word must not change anything but colors: whatever takes part in the layout can move the end of a line,

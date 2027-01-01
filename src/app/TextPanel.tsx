@@ -1,18 +1,19 @@
 import { Button, cn, Loader } from "@cloudflare/kumo";
 import { type MouseEvent, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { hostOf } from "../pipeline/cues.ts";
 import { search } from "../pipeline/search.ts";
 import { LANGS } from "../pipeline/types.ts";
-import { useActiveTrack, useWords } from "../state/cues.ts";
+import { useActiveTrack, useSecondTrack, useShownWords, useWords } from "../state/cues.ts";
 import type { TrackId } from "../state/library.ts";
 import { heardOf, lengthOf } from "../state/cut.ts";
 import { seek } from "../state/playback.ts";
 import { pickVerses, useVerses } from "../state/quran.ts";
-import { isLocked, isUnfinished, setActiveTrack, useSession } from "../state/session.ts";
+import { isLocked, isUnfinished, setActiveTrack, setBilingual, useSession } from "../state/session.ts";
 import { useStore } from "../state/store.ts";
 import { AyahList, RecitationStrip } from "./AyahList.tsx";
 import { FindBar, finder, findInText } from "./FindBar.tsx";
 import { t, useT } from "./i18n.ts";
-import { DownIcon, NoSpeechIcon, SearchIcon, TranslateIcon } from "./icons.tsx";
+import { DownIcon, NoSpeechIcon, SearchIcon, SubtitlesIcon, TranslateIcon } from "./icons.tsx";
 import { IconButton, Segments, showError, toasts } from "./parts.tsx";
 import { SelectionBar } from "./SelectionBar.tsx";
 import { SubtitleList } from "./SubtitleList.tsx";
@@ -36,7 +37,9 @@ export function TextPanel({
   className?: string;
 }) {
   const words = useWords();
+  const written = useShownWords();
   const activeTrack = useActiveTrack();
+  const isBilingual = useSecondTrack() !== null;
   const translations = useSession((s) => s.project?.translations);
   /** The verses of a recitation take the place of its transcript. */
   const recited = useSession((s) => s.project?.murottal !== undefined) && activeTrack === "original";
@@ -48,7 +51,7 @@ export function TextPanel({
   const m = useT();
   // An hour of text takes a moment to lay out: the tab itself does not wait for it.
   const shown = useDeferredValue(view);
-  useSpokenWord(list, words);
+  useSpokenWord(list, written);
 
   const query = useStore(finder, (s) => s.query);
   const [current, setCurrent] = useState(0);
@@ -91,9 +94,9 @@ export function TextPanel({
   };
 
   const marked = reviewed ?? found;
-  const place = marked?.ranges[marked.current].from;
+  const place = marked && hostOf(written, marked.ranges[marked.current].from);
   useEffect(() => {
-    const word = place !== undefined && list.current?.querySelector(`[data-i="${place}"]`);
+    const word = place !== null && list.current?.querySelector(`[data-i="${place}"]`);
     if (word && list.current) reveal(list.current, word);
   }, [place]);
 
@@ -134,7 +137,7 @@ export function TextPanel({
         />
       </div>
       {translatedLangs.length > 0 && (
-        <div className="flex shrink-0 items-center justify-between gap-2 border-y border-kumo-hairline bg-kumo-tint/60 px-4 py-1.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-y border-kumo-hairline bg-kumo-tint/60 px-4 py-1.5">
           <Segments<TrackId>
             label={m.trackAria}
             options={[["original", m.trackOriginal], ...translatedLangs.map((lang) => [lang, m.langs[lang]] as const)]}
@@ -144,9 +147,21 @@ export function TextPanel({
               setActiveTrack(track);
             }}
           />
-          {onOpenTranslate && (
-            <IconButton size="xs" label={m.translateBtn} icon={TranslateIcon} onClick={onOpenTranslate} />
-          )}
+          <div className="flex items-center gap-1">
+            <Button
+              size="xs"
+              icon={SubtitlesIcon}
+              aria-pressed={isBilingual}
+              className="aria-pressed:ring-2 aria-pressed:ring-kumo-brand"
+              onClick={() => {
+                setEditing(null);
+                setBilingual(!isBilingual);
+              }}
+            >
+              {m.bilingualToggle}
+            </Button>
+            {onOpenTranslate && <IconButton size="xs" label={m.translateBtn} icon={TranslateIcon} onClick={onOpenTranslate} />}
+          </div>
         </div>
       )}
       {recited && words.length > 0 && <RecitationStrip list={list} />}

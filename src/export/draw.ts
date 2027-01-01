@@ -2,7 +2,7 @@ import { type Cue, cueAt, spokenAt, spokenIn } from "../pipeline/cues.ts";
 import type { Word } from "../pipeline/types.ts";
 import type { FrameShape } from "../state/library.ts";
 import { arabicFont, latinFont, nearestWeight } from "../style/fonts.ts";
-import { fadesOf, presenceAt, readableOn, type SubtitleStyle } from "../style/style.ts";
+import { colorOf, fadesOf, presenceAt, readableOn, type SubtitleStyle } from "../style/style.ts";
 import type { Frame, Placed, Rect } from "./ass.ts";
 
 export type Canvas2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -152,6 +152,7 @@ interface DrawMetrics {
   latinCss: string;
   arabicCss: string;
   belowCss: string;
+  belowArabicCss: string;
   useOutline: boolean;
   useShadow: boolean;
   spokenBoxText: string;
@@ -164,14 +165,15 @@ function drawMetrics(style: SubtitleStyle, frame: Frame): DrawMetrics {
   const latinAt = (size: number) => `${nearestWeight(latin, style.weight)} ${size}px "${latin.css}", "${latin.name}", sans-serif`;
   const belowEm = em * style.belowScale;
   const arabicEm = em * style.arabicScale;
-  const arabicCss = `${nearestWeight(arabic, style.weight)} ${arabicEm}px "${arabic.css}", "${arabic.name}", serif`;
+  const arabicAt = (size: number) => `${nearestWeight(arabic, style.weight)} ${size}px "${arabic.css}", "${arabic.name}", serif`;
   return {
     em,
     arabicEm,
     belowEm,
     latinCss: latinAt(em),
-    arabicCss,
+    arabicCss: arabicAt(arabicEm),
     belowCss: latinAt(belowEm),
+    belowArabicCss: arabicAt(arabicEm * style.belowScale),
     useOutline: !style.box && style.outline > 0,
     useShadow: !style.box && style.shadow > 0,
     spokenBoxText: readableOn(style.highlightColor),
@@ -193,7 +195,7 @@ export function castShadow(ctx: Canvas2D, { size, shadow }: Pick<SubtitleStyle, 
  */
 export function cueBounds(placed: Placed, style: SubtitleStyle, frame: Frame): Rect {
   const em = (style.size / 100) * Math.min(frame.width, frame.height);
-  const maxEm = Math.max(em, em * style.arabicScale);
+  const maxEm = em * Math.max(1, style.arabicScale) * Math.max(1, style.belowScale);
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const r of [...placed.boxes, ...placed.lines.flatMap(({ words }) => words.map(({ rect }) => rect))]) {
     left = Math.min(left, r.x);
@@ -221,7 +223,7 @@ export function cueBounds(placed: Placed, style: SubtitleStyle, frame: Frame): R
   return { x, y, width: Math.max(0, x2 - x), height: Math.max(0, y2 - y) };
 }
 
-/** A subtitle in two: what stands below a verse, with the box around it, and the verse. */
+/** A subtitle in two: what stands below something else, with the box around it, and that. */
 function inTwo({ boxes, lines }: Placed): [below: Placed, verse: Placed] {
   const isBelow = (line: Placed["lines"][number]) => line.words[0].below === true;
   // There are two boxes where these are apart, that of the verse first.
@@ -250,7 +252,7 @@ export function drawSubtitle(
   spokenIndex: number,
   metrics: DrawMetrics = drawMetrics(style, frame),
 ): void {
-  const { em, arabicEm, belowEm, latinCss, arabicCss, belowCss, useOutline, useShadow, spokenBoxText } = metrics;
+  const { em, arabicEm, belowEm, latinCss, arabicCss, belowCss, belowArabicCss, useOutline, useShadow, spokenBoxText } = metrics;
 
   ctx.save();
   ctx.textBaseline = "alphabetic";
@@ -307,8 +309,8 @@ export function drawSubtitle(
   for (const line of placed.lines) {
     for (const word of line.words) {
       const isSpoken = spokenIndex >= 0 && word.index === spokenIndex && style.highlight !== "none";
-      const color = word.arabic ? (style.arabicColor ?? style.color) : word.below ? (style.belowColor ?? style.color) : style.color;
-      ctx.font = word.below ? belowCss : word.arabic ? arabicCss : latinCss;
+      const color = colorOf(style, word);
+      ctx.font = word.arabic ? (word.below ? belowArabicCss : arabicCss) : word.below ? belowCss : latinCss;
       // Otherwise that of the page, for which Scheherazade New puts the vowel signs of a lam-alif in the wrong place.
       ctx.lang = word.arabic ? "ar" : "inherit";
 

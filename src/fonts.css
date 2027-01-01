@@ -55,6 +55,25 @@
   unicode-range: U+600, U+602-60B, U+60D-60F, U+614-61A, U+61C-61E, U+620, U+63B-63F, U+656-65F, U+66B-66D, U+66F, U+671-678, U+67A-67D, U+67F-685, U+687, U+689-690, U+692-697, U+699-6A3, U+6A5-6A8, U+6AA-6AE, U+6B0-6B9, U+6BB-6BD, U+6BF, U+6C2-6CB, U+6CD-6D1, U+6D3-6EF, U+6FA-6FF;
 }
 
+/* The font of the Mushaf of Madinah, by the same Complex: it has every sign of the Uthmani text. */
+@font-face {
+  font-family: "KFGQPC Hafs V3";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("./fonts/hafs-3.0.ttf") format("truetype");
+}
+
+/* For anything else in Arabic script, it only has a sign that there is nothing. */
+@font-face {
+  font-family: "KFGQPC Hafs V3";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("@fontsource-variable/noto-naskh-arabic/files/noto-naskh-arabic-arabic-wght-normal.woff2") format("woff2");
+  unicode-range: U+606-61B, U+61D-620, U+63B-63F, U+658-65B, U+65D, U+65F, U+66A-66D, U+66F, U+672-6D5, U+6DF, U+6EA-6EB, U+6EE-6FF;
+}
+
 /* The font of the Mushaf of Indonesia. */
 @font-face {
   font-family: "LPMQ Isep Misbah";

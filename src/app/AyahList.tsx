@@ -6,7 +6,7 @@ import { isReference } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { filledIn, type Row, rowsOf, summaryOf } from "../quran/rows.ts";
 import { nameOf, type Reference } from "../quran/surahs.ts";
-import { commentaryOf, useWords } from "../state/cues.ts";
+import { commentaryOf, useShownWords, useWords } from "../state/cues.ts";
 import { facts } from "../state/facts.ts";
 import { placeAgain, placement, textsOf } from "../state/murottal.ts";
 import { currentTime, seek } from "../state/playback.ts";
@@ -116,7 +116,7 @@ interface ListProps {
 
 /** A recitation, verse by verse. */
 export function AyahList({ found, editing, onEdit }: ListProps) {
-  const words = useDeferredValue(useWords());
+  const words = useDeferredValue(useShownWords());
   const rows = useMemo(() => rowsOf(words), [words]);
   const locked = useSession((s) => isLocked(s.project));
   const lang = useSession((s) => {
@@ -148,6 +148,12 @@ interface ItemProps {
   onEdit: (editing: Editing | null) => void;
   /** It can't be edited yet. */
   locked: boolean;
+}
+
+/** Says that somebody has looked at these words, and that they are right. */
+function approve(from: number, to: number) {
+  const words = session.get().project?.words.slice(from, to) ?? [];
+  replaceOriginal(from, to, words.map((w) => (w.conf < 0 ? { ...w, conf: 0 } : w)));
 }
 
 const sameMissing = (a?: Reference, b?: Reference) => a?.surah === b?.surah && a?.ayah === b?.ayah && a?.last === b?.last;
@@ -209,7 +215,7 @@ const Item = memo(
           {unsure && !locked && !editing && (
             <div className="mt-1 flex items-start gap-2 rounded-md bg-kumo-warning/10 py-1.5 ps-2.5 pe-1.5">
               <p className="flex-1 text-xs text-pretty">{m.unsureAyah}</p>
-              <Button size="xs" icon={CheckIcon} className="shrink-0" onClick={() => replaceOriginal(from, to, words.map((w) => (w.conf < 0 ? { ...w, conf: 0 } : w)))}>
+              <Button size="xs" icon={CheckIcon} className="shrink-0" onClick={() => approve(from, to)}>
                 {m.ayahIsRight}
               </Button>
             </div>

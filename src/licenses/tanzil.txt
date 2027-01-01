@@ -1,5 +1,6 @@
-The text of the Qur'an in this app is the file "Simple, Version 1.1" of the Tanzil Project (https://tanzil.net),
-unchanged. Its notice:
+The texts of the Qur'an in this app are the six files of the Tanzil Project (https://tanzil.net), Version 1.1:
+Simple, Simple Plain, Simple Minimal, Simple Clean, Uthmani, and Uthmani Minimal, all used unchanged. Their notice
+(the other five files differ only in their name and year, 2007-2027):
 
 # PLEASE DO NOT REMOVE OR CHANGE THIS COPYRIGHT BLOCK
 #====================================================================

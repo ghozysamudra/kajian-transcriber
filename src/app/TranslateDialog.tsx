@@ -1,7 +1,8 @@
 import { Button, Dialog, Input, LinkButton, Select } from "@cloudflare/kumo";
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { LANGS, type Lang } from "../pipeline/types.ts";
-import { deleteTranslation, type StartTranslationOptions, startTranslation, useSession } from "../state/session.ts";
+import { secondTrackOf } from "../state/cues.ts";
+import { deleteTranslation, session, setBilingual, type StartTranslationOptions, startTranslation, useSession } from "../state/session.ts";
 import {
   AI_STUDIO_KEY_URL,
   clearGeminiApiKey,
@@ -46,6 +47,7 @@ export function runTranslationWithToast(options: StartTranslationOptions) {
         result.translatedCount === 0 && result.cachedCount === 0
           ? messages.translateWorkAlreadyTarget(messages.langs[chosenLang])
           : messages.translateDoneDetail(result.translatedCount, result.cachedCount),
+      actions: secondTrackOf(session.get().project) ? undefined : [{ children: messages.showBoth, size: "sm", variant: "secondary", onClick: () => setBilingual(true) }],
     });
     return result;
   });

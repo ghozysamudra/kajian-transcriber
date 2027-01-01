@@ -15,11 +15,12 @@ import { type Background, PLAIN } from "../scene/background.ts";
 import type { Place as Spot, SubtitleStyle } from "../style/style.ts";
 import { GeminiError, type GeminiErrorCode } from "../translate/gemini.ts";
 import { type TranslationProgress, type TranslationResult, translateWords } from "../translate/translate.ts";
-import { activeTrackOf, activeWordsOf } from "./cues.ts";
+import type { Backup } from "./backup.ts";
+import { activeTrackOf, activeWordsOf, secondTrackOf, wordsOf } from "./cues.ts";
 import { clipsOf, cutAnew, type CutState, cutStateOf, inFile, partAt, placed, withDuration } from "./cut.ts";
-import { closeFiles, openFiles } from "./files.ts";
+import { closeFiles, keepFile, openFiles } from "./files.ts";
 import { soundLike } from "./hall.ts";
-import { type Appearance, type FrameShape, loadSettings, type Mode, openProject, type Project, saveProject, saveSettings, type TrackId, type TranslationTrack } from "./library.ts";
+import { type Appearance, type FrameShape, loadSettings, type Mode, openProject, type Project, projectIds, saveProject, saveSettings, type TrackId, type TranslationTrack } from "./library.ts";
 import { linkOf, openLink } from "./link.ts";
 import { clearFailed, mediaDuration, playOnly, preservePlayback, resetPlayback } from "./playback.ts";
 import { createStore, useStore } from "./store.ts";
@@ -123,6 +124,9 @@ function save() {
   timer = setTimeout(saveNow, 800);
 }
 
+/** What something is called by the app, unlike anything else. Browsers only have a way for that on https and localhost. */
+export const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+
 const filesOf = ({ layers }: Project) => (layers ?? []).flatMap(({ file }) => file ?? []);
 
 function change(part: Partial<Project>) {
@@ -218,7 +222,7 @@ export async function startTranscription(chosen: File, { mode, langs: spoken, fa
   void navigator.storage?.persist?.().catch(() => {});
   file = chosen;
   const project: Project = {
-    id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+    id: newId(),
     name: chosen.name.replace(/\.[^.]+$/, ""),
     size: chosen.size,
     link: linkOf(chosen),
@@ -547,6 +551,22 @@ export async function openSaved(id: string) {
   if (linked && linked.size === project.size) attachFile(linked);
 }
 
+/**
+ * Opens a transcript from a backup, and keeps it in this browser. What is here already stays as it is: then the one from the
+ * backup is another one, with a name of its own. `kept` fails when there is no room for its images and videos.
+ */
+export async function openBackup({ project: found, files: added }: Backup, nameCopy: (name: string) => string): Promise<{ isCopy: boolean; kept: Promise<unknown> }> {
+  // A browser that can't say which ones it has can't keep this one either: it is open all the same.
+  const isCopy = await projectIds().then((ids) => ids.has(found.id), () => false);
+  const project = isCopy ? { ...found, id: newId(), name: nameCopy(found.name) } : found;
+  closeProject();
+  session.set({ project });
+  saveNow();
+  const kept = Promise.all([...added].map(([id, blob]) => keepFile(project.id, id, blob)));
+  void openFiles(project.id, filesOf(project), () => session.get().project?.id === project.id);
+  return { isCopy, kept };
+}
+
 /** Gives a saved transcript its recording back. */
 export function attachFile(chosen: File) {
   indexing?.abort();
@@ -610,7 +630,7 @@ export const isLocked = (project: Project | null) => project?.murottal?.since !=
 function setTrackWords(track: TrackId, words: Word[]) {
   const { project } = session.get();
   if (!project || isLocked(project)) return;
-  const current = track === "original" ? project.words : (project.translations?.[track]?.words ?? project.words);
+  const current = wordsOf(project, track);
   if (words === current) return;
   session.set(stepped({ track, words: current }));
   change(writeTrackWords(project, track, words));
@@ -625,8 +645,7 @@ function stateFor(project: Project, step: UndoEntry): UndoEntry {
   if ("before" in step) return { before: sameParts(project, step.before) };
   const { track } = step;
   if ("cut" in step) return { track: activeTrackOf(project), cut: cutStateOf(project) };
-  const words = track === "original" ? project.words : (project.translations?.[track]?.words ?? project.words);
-  return { track, words, ...("surah" in step && { surah: project.murottal?.surah }) };
+  return { track, words: wordsOf(project, track), ...("surah" in step && { surah: project.murottal?.surah }) };
 }
 
 /** What changes when this step is taken. */
@@ -636,7 +655,8 @@ function changesIn(project: Project, step: UndoEntry): Partial<Project> {
   return {
     ...("cut" in step ? step.cut : writeTrackWords(project, step.track, step.words)),
     ...("surah" in step && murottal && { murottal: { ...murottal, surah: step.surah } }),
-    activeTrack: step.track,
+    // What changes is to be seen.
+    ...(secondTrackOf(project) !== step.track && { activeTrack: step.track }),
   };
 }
 
@@ -680,18 +700,18 @@ function replaceWords(from: number, to: number, next: Word[], track?: TrackId) {
   const { project } = session.get();
   if (!project) return;
   const target = track ?? activeTrackOf(project);
-  const words = target === "original" ? project.words : (project.translations?.[target]?.words ?? project.words);
+  const words = wordsOf(project, target);
   const after = words.slice(to);
   // A paragraph that is emptied hands its start to what follows.
   if (next.length === 0 && words[from]?.para && after[0] && !after[0].para) after[0] = { ...after[0], para: true };
   setTrackWords(target, [...words.slice(0, from), ...next, ...after]);
 }
 
-/** Puts new text in the place of activeWords[from..to). Every line of it is a paragraph; `breakAt` starts a new subtitle there. */
-export function editText(from: number, to: number, text: string, breakAt?: number) {
+/** Puts new text in the place of words[from..to) of a track. Every line of it is a paragraph; `breakAt` starts a new subtitle there. */
+export function editText(from: number, to: number, text: string, breakAt?: number, track = activeTrackOf(session.get().project)) {
   const { project } = session.get();
   if (!project) return;
-  const words = activeWordsOf(project);
+  const words = wordsOf(project, track);
   const old = words.slice(from, to);
   const next = retime(old, text);
   let at = 0;
@@ -701,7 +721,7 @@ export function editText(from: number, to: number, text: string, breakAt?: numbe
   }
   if (breakAt && next[breakAt]) next[breakAt] = { ...next[breakAt], cue: "new" };
   if (next.length === old.length && next.every((w, i) => w === old[i])) return;
-  replaceWords(from, to, next);
+  replaceWords(from, to, next, track);
 }
 
 /** Starts or removes a paragraph at a word in the active track. */
@@ -852,7 +872,21 @@ export function setActiveTrack(track: TrackId) {
   const { project } = session.get();
   if (!project) return;
   if (track !== "original" && !project.translations?.[track]) return;
-  change({ activeTrack: track });
+  // Two that are shown together change places.
+  change({ activeTrack: track, ...(secondTrackOf(project) === track && { second: activeTrackOf(project) }) });
+}
+
+/** Shows another track below the active one, or none. */
+export const setSecondTrack = (track: TrackId | null) => revise({ second: track ?? undefined });
+
+/** Shows what was said with its translation below it, or only what is above now. */
+export function setBilingual(on: boolean) {
+  const { project } = session.get();
+  if (!project || !on) return setSecondTrack(null);
+  const active = activeTrackOf(project);
+  const [latest] = Object.values(project.translations ?? {}).sort((a, b) => b.updated - a.updated);
+  if (active !== "original") revise({ activeTrack: "original", second: active });
+  else if (latest) setSecondTrack(latest.lang);
 }
 
 export function deleteTranslation(lang: Lang) {
@@ -861,7 +895,8 @@ export function deleteTranslation(lang: Lang) {
   const next = { ...project.translations };
   delete next[lang];
   const activeTrack = project.activeTrack === lang ? "original" : project.activeTrack;
-  revise({ translations: Object.keys(next).length ? next : undefined, activeTrack });
+  const second = project.second === lang || project.second === activeTrack ? undefined : project.second;
+  revise({ translations: Object.keys(next).length ? next : undefined, activeTrack, second });
 }
 
 export function clearTranslationError() {
@@ -881,6 +916,13 @@ export interface StartTranslationOptions {
   model: string;
   glossary?: string;
   force?: boolean;
+}
+
+/** Shows a new translation: below the original, if that has one below it now. */
+function shownWith(project: Project, lang: Lang): Partial<Project> {
+  const [active, second] = [activeTrackOf(project), secondTrackOf(project)];
+  if (active === lang || second === lang) return {};
+  return second && active === "original" ? { second: lang } : { activeTrack: lang };
 }
 
 /** Translates the project's original transcript into `targetLang` using Gemini, streaming results per batch. */
@@ -913,12 +955,8 @@ export async function startTranslation(options: StartTranslationOptions): Promis
       updated: Date.now(),
     };
     session.set({
-      project: {
-        ...latest,
-        translations: { ...latest.translations, [options.targetLang]: track },
-        activeTrack: options.targetLang,
-      },
-      ...(!isStep && stepped({ before: { translations: latest.translations, activeTrack: latest.activeTrack } })),
+      project: { ...latest, translations: { ...latest.translations, [options.targetLang]: track }, ...shownWith(latest, options.targetLang) },
+      ...(!isStep && stepped({ before: { translations: latest.translations, activeTrack: latest.activeTrack, second: latest.second } })),
     });
     isStep = true;
     save();

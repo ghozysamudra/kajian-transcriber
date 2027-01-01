@@ -76,7 +76,7 @@ export function useFonts(): number {
 /** Loads the parts of the style's fonts that these words need. */
 async function loadFonts(words: { text: string }[], style: SubtitleStyle): Promise<void> {
   const [latin, arabic] = [latinFont(style.font), arabicFont(style.arabicFont)];
-  const letters = (wanted: boolean) => [...new Set(words.filter((w) => isArabic(w.text) === wanted).flatMap((w) => [...w.text]))].join("");
+  const letters = (wanted: boolean) => [...new Set(words.filter((w) => isArabic(w.text) === wanted).flatMap((w) => [...(wanted ? writtenIn(arabic, w.text) : w.text)]))].join("");
   await Promise.all([
     document.fonts.load(`${nearestWeight(latin, style.weight)} 20px "${latin.css}"`, `A0${letters(false)}`),
     document.fonts.load(`${nearestWeight(arabic, style.weight)} 20px "${arabic.css}"`, `ب0${letters(true)}`),
@@ -233,7 +233,7 @@ async function layOutAll(shown: Part<Item>[][], style: SubtitleStyle, frame: Fra
           const rtl = (part as HTMLElement).dir === "rtl";
           const pieces = rtl && !arabic && !isOne ? piecesIn(word) : undefined;
           const put = (text: string, rect: DOMRect, all: readonly DOMRect[], pieces?: PlacedPiece[]) => {
-            const baseline = rect.top - origin.top + (arabic ? arabicAscent : below ? latinAscent * style.belowScale : latinAscent);
+            const baseline = rect.top - origin.top + (arabic ? arabicAscent : latinAscent) * (below ? style.belowScale : 1);
             let line = lines.find((l) => Math.abs(l.baseline - baseline) < em / 2);
             if (!line) lines.push((line = { left: Infinity, right: -Infinity, baseline, rtl, align, words: [] }));
             line.left = Math.min(line.left, ...all.map((r) => r.left - origin.left));

@@ -2,12 +2,14 @@ import { Button, cn, LayerCard, Loader, Tabs } from "@cloudflare/kumo";
 import { useEffect, useState } from "react";
 import { clock } from "../export/plain.ts";
 import type { Lang } from "../pipeline/types.ts";
+import { isBackup } from "../state/backup.ts";
 import { clearFiles } from "../state/files.ts";
-import { deleteProject, listProjects, loadSettings, type Mode, openProject, type Project, saveProject, saveSettings, type Summary } from "../state/library.ts";
+import { deleteProject, listProjects, loadSettings, type Mode, openProject, type Project, projectIds, saveProject, saveSettings, type Summary } from "../state/library.ts";
 import { isUnfinished, openSaved, startTranscription } from "../state/session.ts";
+import { chooseBackup, restoreBackup, saveBackup } from "./backups.ts";
 import { ARABIC, LanguagePicker, SpeedPicker, useModelNote } from "./hearing.tsx";
 import { useT } from "./i18n.ts";
-import { AudioIcon, BookIcon, TextFileIcon, TrashIcon, UploadIcon, VideoIcon } from "./icons.tsx";
+import { AudioIcon, BackupIcon, BookIcon, RestoreIcon, TextFileIcon, TrashIcon, UploadIcon, VideoIcon } from "./icons.tsx";
 import { IconButton, megabytes, Row, showError, toasts } from "./parts.tsx";
 import { chooseFile, droppedFile, problemWith, useDrop } from "./pick.ts";
 import { SiteFooter, SiteHeader } from "./site.tsx";
@@ -58,6 +60,7 @@ function NewTranscript({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => v
 
   const choose = async (chosen: File | undefined) => {
     if (!chosen) return;
+    if (await isBackup(chosen)) return void restoreBackup(chosen);
     const problem = await problemWith(chosen);
     if (problem) showError(m.fileUnusableTitle, problem);
     else setFile(chosen);
@@ -135,7 +138,7 @@ function Saved() {
   const m = useT();
   const refresh = () => void listProjects().then(setList);
   useEffect(refresh, []);
-  if (!list?.length) return null;
+  if (!list) return null;
 
   const remove = async ({ id, name }: Summary) => {
     const project = await openProject(id);
@@ -149,8 +152,8 @@ function Saved() {
     toasts.add({
       title: m.deletedToast(name),
       actions: project && [{ children: m.undo, size: "sm", variant: "secondary", onClick: restore }],
-      // As long as it can come back, the images and videos on it stay.
-      onRemove: () => void (isBack || clearFiles(id).catch(() => {})),
+      // As long as it can come back, the images and videos on it stay; also when it came back from a backup.
+      onRemove: () => void (isBack || projectIds().then((ids) => (ids.has(id) ? undefined : clearFiles(id))).catch(() => {})),
     });
   };
   const open = (id: string) => {
@@ -161,9 +164,30 @@ function Saved() {
     });
   };
 
+  const backUp = async ({ id }: Summary) => {
+    const project = await openProject(id);
+    if (project) await saveBackup(project);
+  };
+  const openButton = (
+    <Button size="sm" className="shrink-0" icon={RestoreIcon} onClick={chooseBackup}>
+      {m.openBackup}
+    </Button>
+  );
+
+  if (list.length === 0) {
+    return (
+      <section className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 [--after:110ms] in-data-new:arrive">
+        <p className="text-sm text-pretty text-kumo-subtle">{m.backupHint}</p>
+        {openButton}
+      </section>
+    );
+  }
   return (
     <section className="flex flex-col gap-3 [--after:110ms] in-data-new:arrive">
-      <h2 className="font-medium">{m.savedHeading}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="font-medium">{m.savedHeading}</h2>
+        {openButton}
+      </div>
       <ul className="overflow-hidden rounded-lg bg-kumo-base ring ring-kumo-hairline">
         {list.map((item) => {
           const KindIcon = item.mode === "murottal" ? BookIcon : TextFileIcon;
@@ -187,13 +211,22 @@ function Saved() {
                   <Loader size={16} />
                 </span>
               ) : (
-                <IconButton
-                  size="sm"
-                  className="pointer-coarse:size-10"
-                  label={m.deleteItem(item.name)}
-                  icon={TrashIcon}
-                  onClick={() => remove(item).catch((error) => showError(m.deleteFailedTitle, error))}
-                />
+                <span className="flex">
+                  <IconButton
+                    size="sm"
+                    className="pointer-coarse:size-10"
+                    label={m.backUp(item.name)}
+                    icon={BackupIcon}
+                    onClick={() => backUp(item).catch((error) => showError(m.saveFailedTitle, error))}
+                  />
+                  <IconButton
+                    size="sm"
+                    className="pointer-coarse:size-10"
+                    label={m.deleteItem(item.name)}
+                    icon={TrashIcon}
+                    onClick={() => remove(item).catch((error) => showError(m.deleteFailedTitle, error))}
+                  />
+                </span>
               )}
             </li>
           );

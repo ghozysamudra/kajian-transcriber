@@ -56,6 +56,9 @@ const ADDED = { image: "image/*,.svg", video: "video/*,.mp4,.m4v,.mov,.mkv,.webm
 /** Asks for images or videos to put on the picture, or for only one. */
 export const chooseAdded = (kind: keyof typeof ADDED, onFiles: (files: File[]) => void, isMany = true) => chooseWithInput(ADDED[kind], isMany, onFiles);
 
+/** Asks for a file of any kind. */
+export const chooseAny = (onFiles: (files: File[]) => void) => chooseWithInput("", false, onFiles);
+
 /** The dropped file. Has to be called while the drop event is handled. */
 export async function droppedFile(data: DataTransfer): Promise<File | undefined> {
   const file = data.files[0];

@@ -1,10 +1,12 @@
 import { cn } from "@cloudflare/kumo";
 import { Fragment, type RefObject, useEffect, useMemo } from "react";
+import { hostOf } from "../pipeline/cues.ts";
 import { type Saying, sayingsOf } from "../pipeline/repeats.ts";
 import { isUnsure, readsRightToLeft, scriptRuns } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { currentTime, onTick, playback, usePlayback } from "../state/playback.ts";
 import { createStore, useStore } from "../state/store.ts";
+import { useQuranFont } from "../state/cues.ts";
 import { QURAN_FONT, writtenIn } from "../style/fonts.ts";
 import { useT } from "./i18n.ts";
 
@@ -14,34 +16,46 @@ export interface Found {
   current: number;
 }
 
-/** A piece of the transcript. Every word knows its index, so that clicks and selections can find it. */
+/**
+ * A piece of the transcript. Every word knows its index, so that clicks and selections can find it; one that is shown for
+ * several also knows where they end.
+ */
 export function Words({ words, from, found, numbers }: { words: Word[]; from: number; found?: Found; /** Of verses, each after the word at its place. */ numbers?: { word: number; text: string }[] }) {
   const m = useT();
-  const mark = (i: number) => {
-    const at = found?.ranges.findIndex((r) => i >= r.from && i < r.to) ?? -1;
+  const font = useQuranFont();
+  const quran = font === QURAN_FONT ? "quran" : "quran-uthmani";
+  const mark = (i: number, end: number) => {
+    const at = found?.ranges.findIndex((r) => end > r.from && i < r.to) ?? -1;
     return at < 0 ? undefined : at === found?.current ? "bg-kumo-brand/45" : "bg-kumo-brand/20";
   };
   let index = from;
   return scriptRuns(words).map((run, r) => {
     const spans = run.words.map((w, k) => {
       const i = index++;
-      const number = numbers?.find(({ word }) => word === i);
+      if (w.written === "") return null;
+      let count = 1;
+      while (run.words[k + count]?.written === "") count++;
+      const end = i + count;
+      const number = numbers?.find(({ word }) => word >= i && word < end);
+      const isVerse = w.quran !== undefined && run.arabic;
+      const unsure = run.words.slice(k, k + count).some(isUnsure);
       return (
         <Fragment key={i}>
           {k > 0 && " "}
           <span
             data-i={i}
-            title={isUnsure(w) ? m.unsureWordTitle : undefined}
+            data-end={count > 1 ? end : undefined}
+            title={unsure ? m.unsureWordTitle : undefined}
             className={cn(
               "rounded-xs data-on:bg-kumo-brand/25",
-              w.quran && run.arabic && "quran",
-              isUnsure(w) && "underline decoration-kumo-warning decoration-dotted decoration-from-font underline-offset-4",
-              mark(i),
+              isVerse && quran,
+              unsure && "underline decoration-kumo-warning decoration-dotted decoration-from-font underline-offset-4",
+              mark(i, end),
             )}
           >
-            {w.text}
+            {isVerse ? writtenIn(font, w.written ?? w.text) : w.text}
           </span>
-          {number && <span className="quran"> {writtenIn(QURAN_FONT, number.text)}</span>}
+          {number && <span className={quran}> {writtenIn(font, number.text)}</span>}
         </Fragment>
       );
     });
@@ -106,7 +120,7 @@ export function useSpokenWord(list: RefObject<HTMLElement | null>, words: Word[]
     let last = -1;
     let element: Element | null = null;
     const update = () => {
-      const at = wordAt(said, currentTime());
+      const at = hostOf(words, wordAt(said, currentTime()));
       if (at === last && element?.isConnected) return;
       last = at;
       element?.removeAttribute("data-on");

@@ -1,4 +1,5 @@
 import type { Lang } from "../pipeline/types.ts";
+import type { BackupProblem } from "../state/backup.ts";
 import type { Mode } from "../state/library.ts";
 import { createStore, useStore } from "../state/store.ts";
 
@@ -62,7 +63,7 @@ const id = {
 
   // App
   unsavedTitle: "Browser ini tidak bisa menyimpan transkrip",
-  unsavedDesc: "Ekspor terlebih dahulu sebelum Anda menutup halaman ini.",
+  unsavedDesc: "Sebelum menutup halaman ini, simpan cadangannya lewat menu Ekspor.",
 
   // Start page
   startTitle: "Ubah kajian menjadi teks dan subtitle",
@@ -95,6 +96,21 @@ const id = {
   deletedToast: (name: string) => `“${name}” dihapus`,
   openFailedTitle: "Transkrip tidak dapat dibuka",
   deleteFailedTitle: "Transkrip tidak dapat dihapus",
+
+  // Backups
+  backupHint: "Cadangan dari perangkat lain bisa dibuka di sini.",
+  openBackup: "Buka cadangan",
+  backUp: (name: string) => `Cadangkan ${name}`,
+  backupNote: "Di perangkat lain, buka file ini dari halaman awal. Rekamannya tidak ikut tersimpan di dalamnya.",
+  restored: (file: string) => `${file} dibuka`,
+  restoredCopy: "Transkrip yang sama sudah ada di perangkat ini, jadi cadangannya disimpan sebagai salinan.",
+  copyOf: (name: string) => `${name} (salinan)`,
+  restoreFailedTitle: "Cadangan tidak dapat dibuka",
+  backupProblems: {
+    foreign: "File ini bukan cadangan dari Kajian Transcriber.",
+    newer: "Cadangan ini dibuat dengan versi aplikasi yang lebih baru. Muat ulang halaman ini, lalu coba lagi.",
+    damaged: "File ini rusak atau tidak lengkap. Salin sekali lagi dari perangkat asalnya.",
+  } as Record<BackupProblem, string>,
 
   // Site pages
   sourceCode: "Kode sumber di GitHub",
@@ -235,6 +251,7 @@ const id = {
   splitHint: "Tekan Enter untuk memisah subtitle di kursor. Escape untuk batal.",
   fastToRead: (cps: number) => `Cepat dibaca: ${cps} karakter per detik`,
   editSubtitle: (num: number) => `Edit subtitle ${num}`,
+  editSecondText: (num: number) => `Edit teks kedua di subtitle ${num}`,
   joinWithNext: "Gabung dengan berikutnya",
   joinSubtitleAria: (num: number) => `Gabung subtitle ${num} dengan berikutnya`,
   findPlaceholder: "Cari",
@@ -343,7 +360,10 @@ const id = {
     ayahs: "quran pisah bagi",
     numbers: "angka penomoran quran",
     references: "nama surah sumber qs quran",
+    quranText: "uthmani utsmani imlaei tanzil mushaf rasm harakat tulisan",
+    pauseMarks: "waqaf waqf berhenti tanda baca quran",
     meaning: "arti bahasa quran",
+    bilingual: "dua bahasa dwibahasa bilingual terjemahan",
     minDuration: "lama waktu detik",
     result: "statistik jumlah kecepatan cps dibaca reset",
     presets: "template tema model contoh",
@@ -406,13 +426,14 @@ const id = {
   shortcutCopy: "Gandakan lapisan yang dipilih",
   /** Other words that a feature may be looked for with, like those for settings. */
   featureWords: {
-    translate: "bahasa gemini ai indonesia inggris arab",
+    translate: "bahasa gemini ai indonesia inggris arab dua bahasa dwibahasa bilingual",
     exportVideo: "ekspor simpan unduh mp4 file bakar render 4k",
     exportSrt: "ekspor simpan unduh srt file",
     exportAss: "ekspor simpan unduh ass file aegisub",
     exportVtt: "ekspor simpan unduh vtt file html",
     exportTxt: "ekspor simpan unduh txt file teks",
     exportTimes: "ekspor simpan unduh txt file teks jam menit",
+    exportBackup: "ekspor simpan unduh file cadangan cadangkan backup pulihkan pindah",
     exportDocx: "ekspor simpan unduh docx file dokumen teks",
     copyTranscript: "ekspor teks tempel",
     split: "belah pisah gunting cut trim",
@@ -447,6 +468,18 @@ const id = {
   ayahSection: "Ayat Al-Qur’an",
   onePerAyah: "Satu subtitle per ayat",
   ayahNumbers: "Nomor ayat",
+  quranTextLabel: "Teks Al-Qur’an",
+  quranTexts: { simple: "Simple", "simple-plain": "Simple Plain", "simple-min": "Simple Minimal", "simple-clean": "Simple Clean", uthmani: "Uthmani", "uthmani-min": "Uthmani Minimal" },
+  quranTextHints: {
+    simple: "Ejaan Imla’i, dari Tanzil.net.",
+    "simple-plain": "Seperti Simple, tanpa tanda khusus untuk ikhfa dan idgham.",
+    "simple-min": "Seperti Simple, dengan harakat dan tanda sesedikit mungkin.",
+    "simple-clean": "Seperti Simple, tanpa harakat dan tanda.",
+    uthmani: "Seperti Mushaf Madinah.",
+    "uthmani-min": "Seperti Uthmani, dengan harakat dan tanda sesedikit mungkin.",
+  },
+  quranTextKept: "Saat mengedit dan mencari, ayat tetap memakai teks Simple.",
+  pauseMarks: "Tanda waqaf",
   ayahMeaning: "Terjemahan",
   ayahMeanings: { none: "Tidak ada", id: "Indonesia", en: "Inggris" },
   ayahReferences: "Rujukan",
@@ -455,6 +488,7 @@ const id = {
   dividedAyahs: "Ayat dibagi menurut batas kata atau karakter. Terjemahan dan rujukannya tetap tampil sampai ayat itu selesai.",
   meaningSource: (name: string, version: string) => `${name}, versi ${version}, dari QuranEnc.com. Jika ayat dibaca sebagian, hanya bagian itu yang tampil, kira-kira.`,
   meaningFailed: "Terjemahan ayat tidak dapat dimuat. Periksa koneksi internet, atau pilih “Tidak ada” untuk terjemahan ayat.",
+  versesFailed: "Teks atau terjemahan ayat tidak dapat dimuat. Periksa koneksi internet, atau pilih teks Al-Qur’an “Simple” tanpa tanda waqaf.",
   timeOnScreen: "Durasi di layar",
   atLeast: "Minimal",
   atLeastAria: "Minimal durasi di layar dalam detik",
@@ -575,6 +609,7 @@ const id = {
   contentLabel: "Isi teks",
   contentHint: "Tulis teks di sini",
   arabicFontLabel: "Font Arab",
+  quranFontsHint: "Hanya font yang punya semua tanda teks Al-Qur’an pilihan Anda yang ada di daftar.",
   lineHeightLabel: "Jarak baris",
   letterSpacingLabel: "Jarak huruf",
   alignLabel: "Perataan",
@@ -627,11 +662,12 @@ const id = {
 
   // Export menu & Video export dialog
   exportBtn: "Ekspor",
-  exportGroups: { video: "Video", subtitles: "Subtitle", text: "Teks" },
+  exportGroups: { video: "Video", subtitles: "Subtitle", text: "Teks", backup: "Cadangan" },
   exportVideoItem: "Video dengan subtitle",
   exportSrt: "Subtitle untuk YouTube, CapCut",
   exportTxt: "Transkrip",
   exportTimes: "Transkrip dengan waktu",
+  exportBackup: "Untuk dibuka di perangkat lain",
   exportDocx: "Word / Google Docs",
   copyTranscript: "Salin transkrip",
   transcriptCopied: "Transkrip disalin",
@@ -642,15 +678,25 @@ const id = {
   partialExportNote: (heard: string) => `Baru ${heard} pertama yang sudah ditranskripsi.`,
   assFontsNote: (latin: string, arabic: string) => `Pastikan font ${latin} dan ${arabic} terpasang saat memutar atau membakarnya ke video.`,
   docxFontNote: (font: string) => `Ayat memakai font ${font}. Jika font itu tidak terpasang, font lain yang tampil.`,
+  docxHafsNote: (font: string) => `Ayat memakai font ${font}. Pasang font itu dari qurancomplex.gov.sa: di font lain, sebagian tandanya tampil keliru.`,
   meaningCredit: (name: string, version: string) => `Terjemahan ayat: ${name}, versi ${version}, dari QuranEnc.com.`,
   saveFailedTitle: "File tidak dapat disimpan",
   exportingTrackNote: (track: string) => `Jalur aktif: ${track}`,
+  exportingBoth: (top: string, below: string) => `Dua bahasa: ${top} + ${below}`,
+  bilingualFile: "dua-bahasa",
 
   // Translation (BYOK Gemini)
   translateBtn: "Terjemahkan",
   trackOriginal: "Asli",
   trackAria: "Pilih versi teks",
   translatedTrackBadge: (lang: string) => `Terjemahan ${lang}`,
+  bilingualToggle: "Dua bahasa",
+  showBoth: "Tampilkan dua bahasa",
+  languagesSection: "Bahasa subtitle",
+  secondText: "Teks kedua",
+  secondTextHint: (top: string, below: string) => `${below} tampil di bawah ${top}, di pratinjau dan di file yang diekspor. Untuk menukarnya, pilih ${below} di atas teks.`,
+  secondTextVerses: "Ayat Al-Qur’an tetap memakai terjemahannya sendiri.",
+  secondGapLabel: "Jarak dari teks di atasnya",
   translatedTimingHint: "Pada teks terjemahan, waktu per kata diperkirakan secara proporsional dari durasi kalimat.",
   translateTitle: "Terjemahkan dengan Gemini",
   translateDesc: "Gunakan kunci API Gemini gratis milik Anda untuk menerjemahkan teks secara akurat. Rekaman tetap di perangkat Anda; hanya teks transkrip yang dikirim ke Google Gemini.",
@@ -812,7 +858,7 @@ const en: Messages = {
 
   // App
   unsavedTitle: "This browser can’t keep the transcript",
-  unsavedDesc: "Export it before you close the page.",
+  unsavedDesc: "Before you close the page, save a backup from the Export menu.",
 
   // Start page
   startTitle: "Turn a kajian into text and subtitles",
@@ -845,6 +891,21 @@ const en: Messages = {
   deletedToast: (name: string) => `Deleted “${name}”`,
   openFailedTitle: "The transcript could not be opened",
   deleteFailedTitle: "The transcript could not be deleted",
+
+  // Backups
+  backupHint: "A backup from another device can be opened here.",
+  openBackup: "Open backup",
+  backUp: (name: string) => `Back up ${name}`,
+  backupNote: "On another device, open this file from the start page. The recording isn’t in it.",
+  restored: (file: string) => `Opened ${file}`,
+  restoredCopy: "This device already has the same transcript, so the backup was saved as a copy.",
+  copyOf: (name: string) => `${name} (copy)`,
+  restoreFailedTitle: "The backup could not be opened",
+  backupProblems: {
+    foreign: "This file isn’t a backup from Kajian Transcriber.",
+    newer: "This backup was made with a newer version of the app. Reload the page, then try again.",
+    damaged: "This file is damaged or incomplete. Copy it once more from the device it came from.",
+  },
 
   // Site pages
   sourceCode: "Source code on GitHub",
@@ -985,6 +1046,7 @@ const en: Messages = {
   splitHint: "Enter splits the subtitle at the cursor. Escape cancels.",
   fastToRead: (cps: number) => `Fast to read: ${cps} characters a second`,
   editSubtitle: (num: number) => `Edit subtitle ${num}`,
+  editSecondText: (num: number) => `Edit the second text of subtitle ${num}`,
   joinWithNext: "Join with next",
   joinSubtitleAria: (num: number) => `Join subtitle ${num} with the next one`,
   findPlaceholder: "Find",
@@ -1092,7 +1154,10 @@ const en: Messages = {
     ayahs: "quran verse split divide",
     numbers: "digits verse quran",
     references: "surah name source verse quran",
+    quranText: "uthmani imlaei tanzil mushaf rasm script diacritics vowel signs",
+    pauseMarks: "waqf stop signs symbols verse quran",
     meaning: "language verse quran",
+    bilingual: "two both languages bilingual dual translation",
     minDuration: "duration time seconds",
     result: "statistics number speed cps reading reset",
     presets: "template theme model example",
@@ -1154,13 +1219,14 @@ const en: Messages = {
   shortcutWrite: "Change what the chosen text says",
   shortcutCopy: "Duplicate the chosen layer",
   featureWords: {
-    translate: "language gemini ai indonesian english arabic",
+    translate: "language gemini ai indonesian english arabic two both languages bilingual",
     exportVideo: "export save download mp4 file burn render 4k",
     exportSrt: "export save download srt file",
     exportAss: "export save download ass file aegisub",
     exportVtt: "export save download vtt file html",
     exportTxt: "export save download txt file text",
     exportTimes: "export save download txt file text timestamps",
+    exportBackup: "export save download file backup restore move transfer",
     exportDocx: "export save download docx file document text",
     copyTranscript: "export text paste clipboard",
     split: "cut trim divide scissors",
@@ -1195,6 +1261,18 @@ const en: Messages = {
   ayahSection: "Verses of the Qur’an",
   onePerAyah: "One subtitle per verse",
   ayahNumbers: "Verse numbers",
+  quranTextLabel: "Qur’an text",
+  quranTexts: { simple: "Simple", "simple-plain": "Simple Plain", "simple-min": "Simple Minimal", "simple-clean": "Simple Clean", uthmani: "Uthmani", "uthmani-min": "Uthmani Minimal" },
+  quranTextHints: {
+    simple: "Imlaaei spelling, from Tanzil.net.",
+    "simple-plain": "Like Simple, without special signs for ikhfa and idgham.",
+    "simple-min": "Like Simple, with as few vowel signs and symbols as possible.",
+    "simple-clean": "Like Simple, without vowel signs and symbols.",
+    uthmani: "As in the Madinah Mushaf.",
+    "uthmani-min": "Like Uthmani, with as few vowel signs and symbols as possible.",
+  },
+  quranTextKept: "Editing and searching still use the Simple text.",
+  pauseMarks: "Pause marks",
   ayahMeaning: "Translation",
   ayahMeanings: { none: "None", id: "Indonesian", en: "English" },
   ayahReferences: "References",
@@ -1203,6 +1281,7 @@ const en: Messages = {
   dividedAyahs: "Verses are divided by the limits on words or characters. Their translation and reference stay until the verse is over.",
   meaningSource: (name: string, version: string) => `${name}, version ${version}, from QuranEnc.com. Of a verse that is recited in part, it shows about that part.`,
   meaningFailed: "The translation of the verses could not be loaded. Check the internet connection, or choose “None” as their translation.",
+  versesFailed: "The text or the translation of the verses could not be loaded. Check the internet connection, or choose “Simple” as the Qur’an text, without pause marks.",
   timeOnScreen: "Time on screen",
   atLeast: "At least",
   atLeastAria: "At least this many seconds on screen",
@@ -1323,6 +1402,7 @@ const en: Messages = {
   contentLabel: "Text",
   contentHint: "Write your text here",
   arabicFontLabel: "Arabic font",
+  quranFontsHint: "Only fonts with all signs of the Qur’an text you chose are listed.",
   lineHeightLabel: "Line height",
   letterSpacingLabel: "Letter spacing",
   alignLabel: "Alignment",
@@ -1375,11 +1455,12 @@ const en: Messages = {
 
   // Export menu & Video export dialog
   exportBtn: "Export",
-  exportGroups: { video: "Video", subtitles: "Subtitles", text: "Text" },
+  exportGroups: { video: "Video", subtitles: "Subtitles", text: "Text", backup: "Backup" },
   exportVideoItem: "Video with subtitles",
   exportSrt: "Subtitles for YouTube, CapCut",
   exportTxt: "Transcript",
   exportTimes: "Transcript with times",
+  exportBackup: "To open on another device",
   exportDocx: "Word / Google Docs",
   copyTranscript: "Copy transcript",
   transcriptCopied: "Transcript copied",
@@ -1390,15 +1471,25 @@ const en: Messages = {
   partialExportNote: (heard: string) => `Only the first ${heard} are transcribed so far.`,
   assFontsNote: (latin: string, arabic: string) => `Install the fonts ${latin} and ${arabic} where you play it or burn it in.`,
   docxFontNote: (font: string) => `Verses use the font ${font}. Where it isn't installed, another font is shown.`,
+  docxHafsNote: (font: string) => `Verses use the font ${font}. Install it from qurancomplex.gov.sa: in other fonts, some of its signs look wrong.`,
   meaningCredit: (name: string, version: string) => `Translation of the verses: ${name}, version ${version}, from QuranEnc.com.`,
   saveFailedTitle: "The file could not be saved",
   exportingTrackNote: (track: string) => `Active track: ${track}`,
+  exportingBoth: (top: string, below: string) => `Two languages: ${top} + ${below}`,
+  bilingualFile: "bilingual",
 
   // Translation (BYOK Gemini)
   translateBtn: "Translate",
   trackOriginal: "Original",
   trackAria: "Choose text track",
   translatedTrackBadge: (lang: string) => `${lang} translation`,
+  bilingualToggle: "Both languages",
+  showBoth: "Show both languages",
+  languagesSection: "Subtitle languages",
+  secondText: "Second text",
+  secondTextHint: (top: string, below: string) => `${below} is shown below ${top}, in the preview and in exported files. To swap them, choose ${below} above the text.`,
+  secondTextVerses: "Verses of the Qur’an keep their own translation.",
+  secondGapLabel: "Space above it",
   translatedTimingHint: "On translated tracks, per-word timing is estimated proportionally across each sentence.",
   translateTitle: "Translate with Gemini",
   translateDesc: "Use your own free Gemini API key for accurate translation. Your recording stays on this device; only the transcript text is sent to Google Gemini.",

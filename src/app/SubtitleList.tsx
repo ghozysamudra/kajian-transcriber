@@ -2,9 +2,11 @@ import { Button, Tooltip } from "@cloudflare/kumo";
 import { memo, useDeferredValue, useMemo, useState } from "react";
 import { clock } from "../export/plain.ts";
 import { type Cue, FAST, readingSpeed, withoutReturns } from "../pipeline/cues.ts";
-import { isReference } from "../pipeline/text.ts";
+import type { Second } from "../pipeline/pairs.ts";
+import { asWritten, isReference } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
-import { useSubtitles } from "../state/cues.ts";
+import { useSecondTrack, useSubtitles } from "../state/cues.ts";
+import type { TrackId } from "../state/library.ts";
 import { seek } from "../state/playback.ts";
 import { editText, isLocked, joinSubtitles, useSession } from "../state/session.ts";
 import { Editor } from "./Editor.tsx";
@@ -19,6 +21,7 @@ export function SubtitleList({ found, editing, onEdit }: { found: Found | null; 
   const { words, cues } = useDeferredValue(useSubtitles());
   const list = useMemo(() => withoutReturns(cues), [cues]);
   const locked = useSession((s) => isLocked(s.project));
+  const second = useSecondTrack();
   return list.map((cue, i) => (
     <Row
       key={i}
@@ -32,12 +35,16 @@ export function SubtitleList({ found, editing, onEdit }: { found: Found | null; 
       editing={editing && editing.from >= cue.from && editing.from < cue.to ? editing : null}
       onEdit={onEdit}
       locked={locked}
+      second={second}
     />
   ));
 }
 
 /** Whether two subtitles say the same about a verse. */
 const sameVerse = ({ verse: a }: Cue, { verse: b }: Cue) => a?.below === b?.below && a?.numbers.map((n) => n.text).join() === b?.numbers.map((n) => n.text).join();
+
+/** Whether two subtitles have the same below them in the second language. */
+const sameSecond = ({ second: a }: Cue, { second: b }: Cue) => a?.from === b?.from && sameWords(a?.words ?? [], b?.words ?? []);
 
 interface RowProps {
   number: number;
@@ -53,10 +60,12 @@ interface RowProps {
   onEdit: (editing: Editing | null) => void;
   /** It can't be edited yet. */
   locked: boolean;
+  /** The track that the second language is in. */
+  second: TrackId | null;
 }
 
 const Row = memo(
-  function Row({ number, cue, next, goesOn, speed, words, found, editing, onEdit, locked }: RowProps) {
+  function Row({ number, cue, next, goesOn, speed, words, found, editing, onEdit, locked, second }: RowProps) {
     const line2 = cue.line2 === undefined ? undefined : cue.line2 - cue.from;
     // The subtitle of a verse has a reference of its own, not that of the transcript.
     const shown = cue.verse && isReference(words[words.length - 1]) ? words.slice(0, -1) : words;
@@ -115,6 +124,7 @@ const Row = memo(
               {cue.verse?.below && <p className={`text-xs text-kumo-subtle ${goesOn ? "truncate" : "text-pretty"}`}>{cue.verse.below}</p>}
             </>
           )}
+          {cue.second && second && <SecondText key={`${second} ${cue.second.from}`} number={number} track={second} {...cue.second} locked={locked} />}
         </div>
         {!editing && (
           <div className="flex h-6 shrink-0 items-center">
@@ -170,6 +180,38 @@ const Row = memo(
     a.editing === b.editing &&
     a.onEdit === b.onEdit &&
     a.locked === b.locked &&
+    a.second === b.second &&
+    sameSecond(a.cue, b.cue) &&
     sameFound(a.found, b.found) &&
     sameWords(a.words, b.words),
 );
+
+/** What stands below a subtitle in the second language. It can be edited right there, without showing that language above. */
+function SecondText({ number, track, from, words, locked }: Second & { number: number; track: TrackId; locked: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const m = useT();
+  if (editing) {
+    const done = (text: string | null) => {
+      setEditing(false);
+      if (text !== null) editText(from, from + words.length, text, undefined, track);
+    };
+    return (
+      <div className="mt-1.5 text-sm">
+        <Editor words={words} label={m.editSecondText(number)} onDone={done} onEnter={done} />
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      dir={directionOf(words)}
+      disabled={locked}
+      title={m.edit}
+      style={{ fontFamily: "var(--font-sans), var(--font-arabic)" }}
+      className="-mx-1 block w-[calc(100%+0.5rem)] cursor-text rounded px-1 text-left text-sm text-pretty text-kumo-subtle outline-kumo-focus hover:bg-kumo-fill hover:text-kumo-default focus-visible:outline-2"
+      onClick={() => setEditing(true)}
+    >
+      {asWritten(words).map((w) => w.text).join(" ")}
+    </button>
+  );
+}

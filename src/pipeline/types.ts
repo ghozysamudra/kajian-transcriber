@@ -24,6 +24,8 @@ export interface Word {
   repeats?: Stretch[];
   /** Its place in the verse, from 0, where some of that is said again. */
   at?: number;
+  /** How a word of a verse is written where that is shown, if not as in `text`; "": the word before it says this one too. Never kept. */
+  written?: string;
   /** Whether its times were found in the sound, as those of verses are; false: they couldn't be. Or they were set by hand. */
   timed?: boolean | "hand";
   /** Nobody heard it where it is: until it is timed, its times are only a guess. */

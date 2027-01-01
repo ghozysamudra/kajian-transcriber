@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { ARABIC_FONTS, arabicFont, QURAN_FONT, SPARE_FONT, writtenIn } from "./fonts.ts";
+import { ARABIC_FONTS, arabicFont, canWrite, HAFS_FONT, QURAN_FONT, quranFont, SPARE_FONT, writtenIn } from "./fonts.ts";
 import { fadesOf, leastGap, makeRoom, matchesPreset, type Part, partsOf, PRESETS, presenceAt, STYLE_DEFAULTS, takenApart, upToDate, verseGap } from "./style.ts";
 
 const css = readFileSync(new URL("../fonts.css", import.meta.url), "utf8");
@@ -24,20 +24,49 @@ test("every font that a preset uses can be chosen and loaded", () => {
   expect(own(QURAN_FONT.name).map((face) => Number(face.match(/font-weight: (\d+)/)?.[1]))).toEqual(QURAN_FONT.weights);
 });
 
-test("the font of the King Fahd Complex is as it came, as its license asks for", () => {
+test("the fonts of the King Fahd Complex are as they came, as their license asks for", () => {
   const sum = (file: string) => createHash("sha256").update(readFileSync(new URL(`../fonts/${file}`, import.meta.url))).digest("hex");
   expect(sum("naskh-regular-2.0.ttf")).toBe("f4a2b776261e390089ee108029d9a5f1ee862435ea52f571af2c5e0817c361ba");
   expect(sum("naskh-bold-2.0.ttf")).toBe("c881678c4f9628e20ee7411652fb8c0db457e22ea4b279bcfdd0763312a5ee38");
+  expect(sum("hafs-3.0.ttf")).toBe("c9dd7e71a454565b13d89e5e6f2663a918acb0a20a23eea31eccb32a3aeec47a");
 });
 
 test("a font that draws its own ornament around the number of a verse gets no brackets", () => {
   const verse = "أَحَدٌ \uFD3F١٢\uFD3E";
   expect(writtenIn(MISBAH, verse)).toBe("أَحَدٌ ١٢");
   expect(writtenIn(QURAN_FONT, verse)).toBe(verse);
+  expect(writtenIn(HAFS_FONT, "ب \uFD3F١٢\uFD3E")).toBe("ب \u06DD١٢");
+});
+
+test("verses are only written in fonts that have all of their signs", () => {
+  const able = (quranText: "simple" | "simple-min" | "uthmani" | "uthmani-min", pauseMarks: boolean) => ARABIC_FONTS.filter((font) => canWrite(font, { quranText, pauseMarks })).map(({ name }) => name);
+  const all = ["KFGQPC Hafs V3", "Noto Naskh Arabic", "Amiri", "Scheherazade New"];
+  expect(able("simple", false)).toEqual(ARABIC_FONTS.map(({ name }) => name));
+  expect(able("simple-min", true).sort()).toEqual([...all, MISBAH.name].sort());
+  for (const pauseMarks of [false, true]) for (const text of ["uthmani", "uthmani-min"] as const) expect(able(text, pauseMarks)).toEqual(all);
+  expect([quranFont({ quranText: "simple-clean", pauseMarks: false }), quranFont({ quranText: "simple", pauseMarks: true }), quranFont({ quranText: "uthmani", pauseMarks: false })]).toEqual([QURAN_FONT, HAFS_FONT, HAFS_FONT]);
+});
+
+test("the font of the Mushaf of Madinah gets its own signs", () => {
+  // Each of these is a word in Tanzil's text, and in that of the King Fahd Complex itself.
+  for (const [tanzil, own] of [
+    ["قُلْ", "قُلۡ"],
+    ["ءَامَنُوا\u06DF", "ءَامَنُوا\u0652"],
+    ["أَلِيمٌ\u06E2", "أَلِيمُ\u06E2"],
+    ["كَافِرٍ\u06ED", "كَافِرِ\u06ED"],
+    ["مَجْر\u06EAىٰهَا", "مَجۡر\u065Cىٰهَا"],
+    ["رَيْبَ\u00A0\u06DB", "رَيۡبَ\u06DB"],
+    ["مَّرْقَدِنَا\u00A0\u06DC\u00A0\u06D7", "مَّرۡقَدِنَا\u06DC\u00A0\u06D7"],
+    ["آ", "ا\u0653"],
+  ]) expect(writtenIn(HAFS_FONT, tanzil)).toBe(own);
+  // Every sign that it's left with is one that the font has.
+  const text = readFileSync(new URL("../quran/quran-uthmani.txt", import.meta.url), "utf8").split("\n").filter((line) => /^\d/.test(line)).join(" ").replace(/[\d|]/g, "");
+  expect(HAFS_FONT.blank?.test(text)).toBe(true);
+  expect(HAFS_FONT.blank?.test(writtenIn(HAFS_FONT, text))).toBe(false);
 });
 
 test("the characters that are blank in a font come from another one", () => {
-  for (const [font, blank] of [[MISBAH, "،؛؟٪٫٬٭"], [QURAN_FONT, "\u061E"]] as const) {
+  for (const [font, blank] of [[MISBAH, "،؛؟٪٫٬٭"], [QURAN_FONT, "\u061E"], [HAFS_FONT, "،؛؟٪\u06D4"]] as const) {
     const spare = facesOf(font.name).filter((face) => face.includes("unicode-range"));
     expect(spare).toHaveLength(font.weights.length);
     for (const face of spare) {

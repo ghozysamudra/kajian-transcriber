@@ -1,6 +1,7 @@
 import phrases from "../licenses/arabic-phrases.txt?raw";
 import ffmpeg from "../licenses/ffmpeg.txt?raw";
 import fonts from "../licenses/fonts.txt?raw";
+import hafs from "../licenses/kfgqpc-hafs.txt?raw";
 import naskh from "../licenses/kfgqpc-naskh.txt?raw";
 import kumo from "../licenses/kumo.txt?raw";
 import misbah from "../licenses/lpmq-isep-misbah.txt?raw";
@@ -49,8 +50,8 @@ export const WORKS: Work[] = [
     name: "Tanzil Quran Text",
     license: "CC BY 3.0",
     about: {
-      id: "Teks Al-Qur’an (Simple, versi 1.1) dari Tanzil Project, dipakai tanpa perubahan. Pembaruan teksnya bisa dilihat di tanzil.net.",
-      en: "The text of the Qur’an (Simple, version 1.1) by the Tanzil Project, used unchanged. Updates to the text are listed at tanzil.net.",
+      id: "Keenam teks Al-Qur’an (Simple, Simple Plain, Simple Minimal, Simple Clean, Uthmani, dan Uthmani Minimal, versi 1.1) dari Tanzil Project, dipakai tanpa perubahan. Pembaruan teksnya bisa dilihat di tanzil.net.",
+      en: "All six texts of the Qur’an (Simple, Simple Plain, Simple Minimal, Simple Clean, Uthmani and Uthmani Minimal, version 1.1) by the Tanzil Project, used unchanged. Updates to the texts are listed at tanzil.net.",
     },
     links: ["https://tanzil.net", "https://creativecommons.org/licenses/by/3.0/"],
     text: tanzil,
@@ -84,6 +85,16 @@ export const WORKS: Work[] = [
     },
     links: ["https://qurancomplex.gov.sa/fonts"],
     text: naskh,
+  },
+  {
+    name: "KFGQPC Hafs V3",
+    license: "KFGQPC EULA",
+    about: {
+      id: "Font Mushaf Madinah untuk teks Uthmani dan tanda waqaf, dari Kompleks Percetakan Al-Qur’an Raja Fahd di Madinah. Boleh digunakan, disalin, dan dibagikan secara gratis, tetapi tidak boleh dijual atau diubah. Filenya dipakai tanpa perubahan.",
+      en: "The font of the Mushaf of Madinah, used for the Uthmani text and pause marks, by the King Fahd Glorious Quran Printing Complex in Madinah. It may be used, copied and distributed free of charge, but not sold or changed. The file is used unchanged.",
+    },
+    links: ["https://qurancomplex.gov.sa/fonts"],
+    text: hafs,
   },
   {
     name: "LPMQ Isep Misbah",

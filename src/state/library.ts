@@ -79,6 +79,8 @@ export interface Project {
   translations?: Partial<Record<Lang, TranslationTrack>>;
   /** Which track is shown in text, subtitles, preview, and export. */
   activeTrack?: TrackId;
+  /** Which one stands below it in subtitles and files, if two languages are wanted; see `secondTrackOf`. */
+  second?: TrackId;
   /** Quotations from the Qur'an that were found and are to be left as they were heard: when they start and end. */
   leftAsHeard?: [start: number, end: number][];
   /** Loudness of the file, twenty values a second. */

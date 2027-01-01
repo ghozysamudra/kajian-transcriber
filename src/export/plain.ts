@@ -1,4 +1,5 @@
 import { type Cue, cueLines } from "../pipeline/cues.ts";
+import { secondsIn } from "../pipeline/pairs.ts";
 import { lineText } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 
@@ -49,7 +50,18 @@ export function paragraphs(words: Word[]): { from: number; to: number }[] {
   return list;
 }
 
-export function toText(words: Word[], { times = false } = {}): string {
-  const text = paragraphs(words).map(({ from, to }) => (times ? `[${clock(words[from].start)}] ` : "") + lineText(words.slice(from, to)));
+interface TextOptions {
+  times?: boolean;
+  /** The same in another language, which follows each paragraph. */
+  second?: Word[];
+}
+
+export function toText(words: Word[], { times = false, second = [] }: TextOptions = {}): string {
+  const parts = paragraphs(words);
+  const others = secondsIn(words, parts, second);
+  const text = parts.map(({ from, to }, i) => {
+    const said = [words.slice(from, to), others[i]?.words ?? []].filter((words) => words.length > 0);
+    return (times ? `[${clock(words[from].start)}] ` : "") + said.map(lineText).join("\n");
+  });
   return text.length ? `${text.join("\n\n")}\n` : "";
 }

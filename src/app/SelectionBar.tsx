@@ -31,7 +31,8 @@ function useSelectedWords(list: RefObject<HTMLElement | null>): [Selected | null
       const words = word ? [word] : [...(element?.querySelectorAll<HTMLElement>("[data-i]") ?? [])].filter((e) => range.intersectsNode(e));
       if (!words.length) return setSelected(null);
       const at = words.map((e) => Number(e.dataset.i));
-      setSelected({ from: Math.min(...at), to: Math.max(...at) + 1, box: range.getBoundingClientRect() });
+      const ends = words.map((e, i) => Number(e.dataset.end ?? at[i] + 1));
+      setSelected({ from: Math.min(...at), to: Math.max(...ends), box: range.getBoundingClientRect() });
     };
     const down = (e: PointerEvent) => {
       if (e.target instanceof Element && e.target.closest("[data-selection-bar]")) return;

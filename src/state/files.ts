@@ -1,4 +1,4 @@
-import { projectIds } from "./library.ts";
+import { type Project, projectIds } from "./library.ts";
 import { createStore } from "./store.ts";
 
 // The images and videos that were added to recordings. They are kept in the browser, unlike the recordings themselves:
@@ -63,6 +63,19 @@ export async function openFiles(project: string, inUse: readonly string[], isCur
     if (!(id in files.get().loaded)) use(id, blob ?? null);
   }
   if (cache) await deleteLost(cache, (file) => file.project === project && !inUse.includes(file.id)).catch(() => {});
+}
+
+/** The files that a project uses now, as far as they are still there. It doesn't have to be open. */
+export async function addedFiles({ id, layers }: Pick<Project, "id" | "layers">): Promise<Map<string, Blob>> {
+  const { loaded } = files.get();
+  const cache = await openCache().catch(() => null);
+  const found = new Map<string, Blob>();
+  for (const { file } of layers ?? []) {
+    if (!file || found.has(file)) continue;
+    const blob = loaded[file]?.blob ?? (await cache?.match(pathOf(id, file)).then((kept) => kept?.blob()).catch(() => null));
+    if (blob) found.set(file, blob);
+  }
+  return found;
 }
 
 /** Lets go of the files of the project that is closed, and deletes those that it doesn't use any more. */

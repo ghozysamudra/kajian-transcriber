@@ -3,7 +3,7 @@ import { memo, useMemo } from "react";
 import { clock, paragraphs } from "../export/plain.ts";
 import { lineText } from "../pipeline/text.ts";
 import { LANGS, type Word } from "../pipeline/types.ts";
-import { useActiveTrack, useWords } from "../state/cues.ts";
+import { useActiveTrack, useShownWords } from "../state/cues.ts";
 import { seek } from "../state/playback.ts";
 import { editText, setParagraph } from "../state/session.ts";
 import { hearAgain } from "./actions.ts";
@@ -29,7 +29,7 @@ interface ListProps {
 
 /** The whole text in paragraphs. */
 export function Transcript({ found, editing, onEdit }: ListProps) {
-  const words = useWords();
+  const words = useShownWords();
   const parts = useMemo(() => paragraphs(words), [words]);
   return parts.map(({ from, to }, i) => (
     <Paragraph

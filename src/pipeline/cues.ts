@@ -1,10 +1,12 @@
+import type { Writing } from "../quran/writing.ts";
 import { type Ayah, ayahsIn, limitOf, NO_COMMENTARY, withAyahs } from "./ayahs.ts";
+import { leansOnNext, type Second, secondsIn } from "./pairs.ts";
 import { LONGEST, NO_RECITATION, type Recitation } from "./recitation.ts";
 import { type Saying, sayingsOf } from "./repeats.ts";
-import { endsClause, endsSentence, isReference, lengthOf, plain, scriptRuns, tokensOf } from "./text.ts";
+import { asWritten, endsClause, endsSentence, isReference, lengthOf, scriptRuns, tokensOf } from "./text.ts";
 import type { Stretch, Word } from "./types.ts";
 
-export interface CueOptions {
+export interface CueOptions extends Writing {
   /** What limits a subtitle, and by how much. */
   limit: "words" | "characters";
   maxWords: number;
@@ -42,6 +44,8 @@ export const CUE_DEFAULTS: CueOptions = {
   numbers: true,
   meaning: "auto",
   references: true,
+  quranText: "simple",
+  pauseMarks: false,
 };
 
 /** One subtitle: words[from..to), the second line starting at `line2` if there is one. */
@@ -57,6 +61,8 @@ export interface Cue {
   stays?: Stretch;
   /** It was there before: the reciter goes back to it. */
   again?: true;
+  /** What the second track says there. It stands below this one, except where a verse has a translation of its own. */
+  second?: Second;
 }
 
 /** Not counting the notes that a reciter holds; verses take as long as they take (s). */
@@ -66,16 +72,6 @@ const PHRASE = 3;
 /** A subtitle lingers this long after its last word, and never touches the next one (s). */
 const LINGER = 0.3;
 const GAP = 0.04;
-
-/** Words that belong to the one after them; a line that ends with one reads badly. */
-const LEANS_ON_NEXT = new Set(
-  `di ke dari yang dan dengan untuk pada oleh atau bahwa para si sang tidak tak akan sudah telah sedang adalah ialah sebuah seorang setiap semua
-   lebih paling sangat dalam antara sebagai karena jika kalau maka agar supaya bagi tentang kepada daripada tanpa hingga sampai serta juga bukan belum
-   the a an of to in on at for and or but with from by is are was were be that this these those my your his her its our their as if not no
-   في من على إلى عن أن إن لا ما و ثم أو لم لن قد كل بين هذا هذه ذلك يا الذي التي`
-    .split(/\s+/)
-    .filter(Boolean),
-);
 
 /** When the words are said. */
 interface Timing {
@@ -140,7 +136,7 @@ function breakCost(words: Word[], timing: Timing, i: number): number {
   let cost = -Math.min(0.5, Math.max(0, silence) * 0.9);
   if (endsSentence(w.text)) cost -= 0.8;
   else if (endsClause(w.text)) cost -= 0.5;
-  else if (LEANS_ON_NEXT.has(plain(w.text).replace(/\p{M}/gu, ""))) cost += 0.4;
+  else if (leansOnNext(w.text)) cost += 0.4;
   if (w.lang !== next.lang) cost -= 0.35;
   if (startsVerse(w, next)) cost -= 0.8;
   // Within what is said again, the subtitles would go back and forth.
@@ -152,13 +148,17 @@ function breakCost(words: Word[], timing: Timing, i: number): number {
 const startsVerse = (last: Word, w: Word) => last.quran !== undefined && w.quran !== undefined && last.quran !== w.quran;
 
 const letters = (words: Word[], from: number, to: number) => {
-  let n = Math.max(0, to - from - 1);
-  for (let i = from; i < to; i++) n += lengthOf(words[i].text);
-  return n;
+  let [n, shown] = [0, 0];
+  for (let i = from; i < to; i++) {
+    if (words[i].written === "") continue;
+    n += lengthOf(words[i].written ?? words[i].text);
+    shown++;
+  }
+  return n + Math.max(0, shown - 1);
 };
 
-/** Cuts a transcript into subtitles. */
-export function buildCues(words: Word[], options: CueOptions, recitation = NO_RECITATION, commentary = NO_COMMENTARY): Cue[] {
+/** Cuts a transcript into subtitles, with what another track says below it. */
+export function buildCues(words: Word[], options: CueOptions, recitation = NO_RECITATION, commentary = NO_COMMENTARY, others?: Word[]): Cue[] {
   const timing = timingOf(words, recitation);
   const phrases = options.arabic ? phraseEdges(words) : new Set<number>();
   const ayahs = ayahsIn(words);
@@ -181,7 +181,13 @@ export function buildCues(words: Word[], options: CueOptions, recitation = NO_RE
   /** What stands below a verse stays, while the verse goes by in subtitles like any others. */
   const goingBy = ({ from, to, verse }: Cue) => cut(from, to, (i) => mustBreakWithin(words, timing, i, phrases, options), () => ({})).map((cue) => ({ ...cue, verse }));
   const all = options.ayahs ? quoted : quoted.flatMap((cue) => (cue.verse ? goingBy(cue) : [cue]));
-  return time(timing, goingBack(words, timing, all), options);
+  return time(timing, goingBack(words, timing, others ? withSecond(words, all, others) : all), options);
+}
+
+/** Adds what another track says. Of the Qur'an, only a translation by people who know it is shown, and that is there already. */
+function withSecond(words: Word[], cues: Cue[], others: Word[]): Cue[] {
+  const seconds = secondsIn(words, cues, others);
+  return cues.map((cue, i) => (cue.verse || !seconds[i] ? cue : { ...cue, second: seconds[i] }));
 }
 
 /** For each word, which verse it belongs to, counted from 1; or 0. */
@@ -251,10 +257,12 @@ function divide(words: Word[], timing: Timing, from: number, to: number, /** In 
     /** Seconds of notes that are held before the last word. */
     let notes = 0;
     for (let i = j - 1; i >= 0; i--) {
-      // The reference in the transcript is not shown with a verse, which has one of its own.
-      if (!verseLimit || !isReference(words[from + i])) {
+      // The reference in the transcript is not shown with a verse, which has one of its own. A joined word is counted once, at its end.
+      const isEnd = i === j - 1 || words[from + i + 1].written !== "";
+      if ((!verseLimit || !isReference(words[from + i])) && isEnd) {
+        const shown = words[hostOf(words, from + i)];
         count++;
-        characters += lengthOf(words[from + i].text) + 1;
+        characters += lengthOf(shown.written ?? shown.text) + 1;
       }
       const size = byWords ? count : characters;
       if (i < j - 1) notes += until[from + i] - words[from + i].end;
@@ -289,12 +297,13 @@ function secondLine(words: Word[], timing: Timing, from: number, to: number): nu
   if (total <= 24 || to - from < 3) return undefined;
   let [at, least] = [from + 1, Infinity];
   for (let i = from + 1; i < to; i++) {
+    if (words[i].written === "") continue;
     const [first, second] = [letters(words, from, i), letters(words, i, to)];
     // A slightly longer second line looks better than a longer first one.
     const cost = Math.abs(first - second) / total + (first > second ? 0.05 : 0) + 0.3 * breakCost(words, timing, i - 1);
     if (cost < least) [at, least] = [i, cost];
   }
-  return at;
+  return least < Infinity ? at : undefined;
 }
 
 /** Shows subtitles again where a reciter goes back to what is in them. */
@@ -347,21 +356,29 @@ export interface Shown extends Word {
   index: number;
   /** The number of the verse follows it. */
   numbered?: boolean;
-  /** It stands below a verse. */
+  /** It stands below a verse, or below what is said in another language. */
   below?: boolean;
 }
 
+/** The word that is shown for words[i]: some ways to write the Qur'an join words that are two in the transcript. */
+export function hostOf(words: Word[], i: number): number {
+  while (i > 0 && words[i]?.written === "") i--;
+  return i;
+}
+
 /** What a subtitle shows, line by line. */
-export function cueLines(words: Word[], { from, to, line2, start, end, verse }: Cue): Shown[][] {
+export function cueLines(words: Word[], { from, to, line2, start, end, verse, second }: Cue): Shown[][] {
   const line = (a: number, b: number) =>
     words.slice(a, b).flatMap((w, k): Shown[] => {
-      if (verse && isReference(w)) return [];
-      const number = verse?.numbers.find(({ word }) => word === a + k);
+      if ((verse && isReference(w)) || w.written === "") return [];
+      const number = verse?.numbers.find(({ word }) => hostOf(words, word) === a + k);
+      const { written: text = w.text, ...word } = w;
       // They are held together: a line never starts with the number.
-      return [{ ...w, index: a + k, ...(number && { text: `${w.text}\u00A0${number.text}`, numbered: true }) }];
+      return [{ ...word, text, index: a + k, ...(number && { text: `${text}\u00A0${number.text}`, numbered: true }) }];
     });
   const lines = line2 === undefined ? [line(from, to)] : [line(from, line2), line(line2, to)];
-  if (verse?.below) lines.push(tokensOf(verse.below).map((text) => ({ text, start, end, lang: verse.lang, conf: 0, index: -1, below: true })));
+  const below = verse ? tokensOf(verse.below).map((text) => ({ text, lang: verse.lang })) : asWritten(second?.words ?? []);
+  lines.push(below.map(({ text, lang }) => ({ text, start, end, lang, conf: 0, index: -1, below: true })));
   return lines.filter((shown) => shown.length > 0);
 }
 
@@ -374,7 +391,8 @@ export function spokenIn(words: Word[], { from, to, start, end }: Cue): Saying[]
   // What is said again may be in this subtitle only when it's there another time.
   const here = all.length > to - from ? all.filter((said) => said.start >= start && said.start < end) : all;
   const [first, ...others] = here.length > 0 ? here : all;
-  return [{ ...first, start }, ...others];
+  const said = [{ ...first, start }, ...others].map((one) => ({ ...one, index: hostOf(words, one.index) }));
+  return said.filter(({ index }, i) => index !== said[i - 1]?.index);
 }
 
 /** The word of a subtitle that is said at `time`. */
@@ -410,10 +428,11 @@ export interface CueStats {
 /** More than this many characters per second are hard to follow. */
 export const FAST = 21;
 
-/** How many characters a second somebody has to read. That is either the verse or what it means. */
-export function readingSpeed(words: Word[], { from, to, start, end, stays = { start, end }, verse }: Cue): number {
+/** How many characters a second somebody has to read. That is either the verse or what it means, and one of two languages. */
+export function readingSpeed(words: Word[], { from, to, start, end, stays = { start, end }, verse, second }: Cue): number {
   const shown = words.slice(from, to).filter((w) => !verse || !isReference(w));
-  return Math.max(letters(shown, 0, shown.length) / (end - start), (verse?.below.length ?? 0) / (stays.end - stays.start));
+  const below = verse ? verse.below.length : second ? letters(second.words, 0, second.words.length) : 0;
+  return Math.max(letters(shown, 0, shown.length) / (end - start), below / (stays.end - stays.start));
 }
 
 export function cueStats(words: Word[], cues: Cue[]): CueStats {

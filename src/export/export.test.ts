@@ -130,6 +130,21 @@ describe("styled subtitles", () => {
     expect([sideOf("Arabic"), sideOf("Latin")]).toEqual(["\\an3", undefined]);
   });
 
+  test("another language below has its own size and color, also if it is Arabic", () => {
+    const words = say("carilah ilmu");
+    const [above] = place(words, [0, 1], false);
+    const [second] = place(say("اطلبوا العلم"), [1, 0], true);
+    const below = { ...second.lines[0], words: second.lines[0].words.map((word) => ({ ...word, index: -1, at: 2 + word.at, below: true })) };
+    const style = { ...STYLE_DEFAULTS, belowColor: "#ffd23f", arabicColor: "#00ff00" };
+    const ass = toAss(words, whole(words), [{ ...above, lines: [above.lines[0], below] }], style, frame, "t");
+    const look = (name: string) => ass.match(new RegExp(`^Style: ${name},(.*)`, "m"))?.[1].split(",");
+    expect(Number(look("Below Arabic")?.[1]) / Number(look("Arabic")?.[1])).toBeCloseTo(style.belowScale, 2);
+    expect([look("Arabic")?.[2], look("Below Arabic")?.[2]]).toEqual(["&H0000FF00", "&H003FD2FF"]);
+    expect(texts(ass, /^Below Arabic$/)).toEqual(["\\hاطلبوا العلم"]);
+    // What nothing is written in isn't listed.
+    expect(look("Below")).toBeUndefined();
+  });
+
   test("all of a subtitle comes and goes together, also the box of a word that is said later", () => {
     const words = say("satu dua tiga");
     const fading = { ...STYLE_DEFAULTS, box: true, highlight: "box" as const, fadeIn: 1.5, fadeOut: 0.5 };
@@ -206,6 +221,18 @@ describe("plain files", () => {
   });
   test("transcript with times", () => {
     expect(toText(words, { times: true })).toMatch(/^\[59:59\] Baca/);
+  });
+  test("transcript in two languages, a paragraph of each in turn", () => {
+    const talk = say("Ilmu itu cahaya. Carilah ilmu.").map((w, i) => ({ ...w, ...((i === 0 || i === 3) && { para: true }) }));
+    const second = say("Knowledge is light. Seek knowledge.").map((w) => ({ ...w, lang: "en" as const }));
+    expect(toText(talk, { second }).trim()).toBe("Ilmu itu cahaya.\nKnowledge is light.\n\nCarilah ilmu.\nSeek knowledge.");
+    expect(toText(talk, { second, times: true }).trim()).toBe("[0:00] Ilmu itu cahaya.\nKnowledge is light.\n\n[0:03] Carilah ilmu.\nSeek knowledge.");
+  });
+  test("subtitles in two languages have a line of each", () => {
+    const talk = say("Ilmu itu cahaya.");
+    const both = [{ ...whole(talk)[0], second: { from: 0, words: say("العلم نور.") } }];
+    expect(toSrt(talk, both).replace(/\u200f/g, "")).toContain("\r\nIlmu itu cahaya.\r\nالعلم نور.\r\n");
+    expect(toVtt(talk, both).replace(/\u200f/g, "")).toContain("\nIlmu itu cahaya.\nالعلم نور.\n");
   });
 });
 

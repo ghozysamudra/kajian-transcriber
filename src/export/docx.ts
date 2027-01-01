@@ -1,11 +1,12 @@
 import { ayahsIn, type Commentary, withAyahs } from "../pipeline/ayahs.ts";
 import type { CueOptions } from "../pipeline/cues.ts";
-import { heldInPlace, isInArabic, isReference, readsRightToLeft } from "../pipeline/text.ts";
+import { secondsIn } from "../pipeline/pairs.ts";
+import { asWritten, heldInPlace, isInArabic, isReference, readsRightToLeft } from "../pipeline/text.ts";
 import type { Lang, Word } from "../pipeline/types.ts";
 import { citationLang } from "../quran/quote.ts";
 import { passageName, passagesOf, rowsOf } from "../quran/rows.ts";
 import { citation } from "../quran/surahs.ts";
-import { QURAN_FONT, SPARE_FONT, writtenIn } from "../style/fonts.ts";
+import { type Font, QURAN_FONT, quranFont, SPARE_FONT, writtenIn } from "../style/fonts.ts";
 import { zip } from "./zip.ts";
 
 // The transcript as a Word document, which Google Docs, Pages and LibreOffice open as well. Its looks are in styles, so that
@@ -21,7 +22,7 @@ interface Run {
 }
 
 export interface Paragraph {
-  style?: "Title" | "Heading1" | "Ayah" | "Meaning" | "Note";
+  style?: "Title" | "Heading1" | "Ayah" | "Meaning" | "Translation" | "Note";
   /** It reads from right to left. */
   rtl: boolean;
   runs: Run[];
@@ -70,7 +71,7 @@ function runsOf(words: Word[], rtl: boolean): Run[] {
 
 function spoken(words: Word[]): Paragraph {
   const rtl = readsRightToLeft(words);
-  return { rtl, runs: runsOf(words, rtl) };
+  return { rtl, runs: runsOf(asWritten(words), rtl) };
 }
 
 const plainly = (style: Paragraph["style"], text: string, lang: Lang): Paragraph => {
@@ -81,6 +82,8 @@ const plainly = (style: Paragraph["style"], text: string, lang: Lang): Paragraph
 interface Content {
   title: string;
   words: Word[];
+  /** The same in another language, which follows each paragraph. */
+  second?: Word[];
   options: CueOptions;
   commentary: Commentary;
   /** Verses follow each other, rather than being quoted here and there. */
@@ -93,39 +96,43 @@ interface Content {
  * What the document says, from top to bottom. A verse stands on its own, as it does in the subtitles, with the same number,
  * translation and reference; only that in a recitation, headings say which surah it is.
  */
-export function manuscript({ title, words: heard, options, commentary, recited, credit }: Content): Paragraph[] {
+export function manuscript({ title, words: heard, second = [], options, commentary, recited, credit }: Content): Paragraph[] {
   const words = heard.filter((w) => !w.again);
   const main = citationLang(words, commentary.lang);
   const list = [plainly("Title", title, main)];
   const rows = rowsOf(words);
+  const others = secondsIn(words, rows, second);
   const headings = new Map((recited ? passagesOf(rows) : []).map((passage) => [passage.first, passageName(passage)]));
   const ayahs = ayahsIn(words);
   const alone = ayahs.map(({ from, to }) => ({ from, to, start: words[from].start, end: words[to - 1].end }));
   // References are added here, as a surah is in the heading already.
   const verses = withAyahs(words, alone, ayahs, { ...options, references: false }, commentary).map(({ verse }) => verse);
   const isTranslated = verses.some((verse) => verse?.below);
-  for (const row of rows) {
+  rows.forEach((row, i) => {
     const heading = headings.get(row);
     if (heading) list.push(plainly("Heading1", heading, "id"));
     const { from, to, surah, ayah } = row;
     const said = words.slice(from, to);
     const verse = surah ? verses.shift() : undefined;
     if (!surah || !verse) {
-      list.push(spoken(said));
-      continue;
+      const other = others[i];
+      list.push({ ...spoken(said), ...(other && { goesOn: true }) });
+      if (other) list.push({ ...spoken(other.words), style: "Translation" });
+      return;
     }
     const reference = !options.references ? said.find(isReference)?.text : ayah && !recited ? citation({ surah, ayah, last: ayah }, verse.lang) : undefined;
     const below = [verse.below, reference].filter(Boolean).join(" ");
-    const text = said.filter((w) => !isReference(w)).map((w) => w.text).join(" ");
+    const text = asWritten(said.filter((w) => !isReference(w))).map((w) => w.text).join(" ");
     // The number never starts a line.
     const numbered = [text, ...verse.numbers.map((number) => number.text)].join("\u00A0");
     // A basmalah in front of a surah belongs to the verse after it.
     const goesOn = below !== "" || ayah === 0;
-    list.push({ style: "Ayah", rtl: true, runs: [{ text: writtenIn(QURAN_FONT, numbered), lang: "ar", rtl: true, quran: true }], ...(goesOn && { goesOn }) });
+    list.push({ style: "Ayah", rtl: true, runs: [{ text: numbered, lang: "ar", rtl: true, quran: true }], ...(goesOn && { goesOn }) });
     if (below) list.push(plainly("Meaning", below, verse.lang));
-  }
+  });
   if (isTranslated) list.push(plainly("Note", credit, main));
-  return list;
+  const font = quranFont(options);
+  return list.map((paragraph) => ({ ...paragraph, runs: paragraph.runs.map((run) => (run.quran ? { ...run, text: writtenIn(font, run.text) } : run)) }));
 }
 
 // How it's written down
@@ -154,7 +161,7 @@ function runXml({ text, lang, rtl, quran }: Run, main: Lang, isPlain: boolean): 
 
 function paragraphXml({ style, rtl, runs, goesOn }: Paragraph, main: Lang): string {
   const look = `${style ? `<w:pStyle w:val="${style}"/>` : ""}${goesOn ? "<w:keepNext/>" : ""}${rtl ? "<w:bidi/>" : ""}`;
-  return `<w:p>${look && `<w:pPr>${look}</w:pPr>`}${runs.map((run) => runXml(run, main, !style)).join("")}</w:p>`;
+  return `<w:p>${look && `<w:pPr>${look}</w:pPr>`}${runs.map((run) => runXml(run, main, !style || style === "Translation")).join("")}</w:p>`;
 }
 
 /** Sizes are in half points; the second one is that of Arabic letters, which look smaller. Distances are in twentieths. */
@@ -173,7 +180,7 @@ const style = (id: string, name: string, isOwn: boolean, paragraph: string, lett
 const phraseStyle = (id: string, name: string, letters: string) =>
   `<w:style w:type="character" w:customStyle="1" w:styleId="${id}"><w:name w:val="${name}"/><w:qFormat/><w:rPr>${letters}</w:rPr></w:style>`;
 
-const styles = (main: Lang) =>
+const styles = (main: Lang, quran: Font) =>
   xml(`<w:styles xmlns:w="${MAIN}">
 <w:docDefaults>
 <w:rPrDefault><w:rPr>${font("Calibri", SPARE_FONT.name)}${size(11, 14)}<w:lang w:val="${TAGS[main]}" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>
@@ -185,18 +192,20 @@ ${style("Title", "Title", false, `<w:keepNext/>${space(0, 18, 1)}`, `<w:b/><w:bC
 ${style("Heading1", "heading 1", false, `<w:keepNext/><w:keepLines/>${space(20, 8, 1)}<w:outlineLvl w:val="0"/>`, `<w:b/><w:bCs/>${size(14, 18)}`)}
 ${style("Ayah", "Quran Verse", true, `<w:bidi/>${space(6, 4)}`, size(26, 26))}
 ${style("Meaning", "Quran Translation", true, space(0, 14), "")}
+${style("Translation", "Translation", true, space(0, 14), QUIET)}
 ${style("Note", "Credit", true, space(18, 0), `${QUIET}${size(9, 12)}`)}
 ${style("Footer", "footer", false, `${space(0, 0, 1)}<w:jc w:val="center"/>`, `${QUIET}${size(9, 12)}`)}
-${phraseStyle("Quran", "Quran Text", font(QURAN_FONT.name))}
+${phraseStyle("Quran", "Quran Text", font(quran.name))}
 ${phraseStyle("Arabic", "Arabic Text", `${font(SPARE_FONT.name)}${size(14, 14)}`)}
 </w:styles>`);
 
 /** What takes the place of a font that isn't there. */
-const fonts = xml(
-  `<w:fonts xmlns:w="${MAIN}">${[QURAN_FONT, SPARE_FONT]
-    .map(({ name }) => `<w:font w:name="${name}"><w:altName w:val="Traditional Arabic"/><w:charset w:val="B2"/><w:family w:val="auto"/><w:pitch w:val="variable"/></w:font>`)
-    .join("")}</w:fonts>`,
-);
+const fonts = (quran: Font) =>
+  xml(
+    `<w:fonts xmlns:w="${MAIN}">${[quran, SPARE_FONT]
+      .map(({ name }) => `<w:font w:name="${name}"><w:altName w:val="Traditional Arabic"/><w:charset w:val="B2"/><w:family w:val="auto"/><w:pitch w:val="variable"/></w:font>`)
+      .join("")}</w:fonts>`,
+  );
 
 const related = (list: [kind: string, target: string][]) =>
   xml(
@@ -206,7 +215,7 @@ const related = (list: [kind: string, target: string][]) =>
   );
 
 /** The parts of a document, by their names in the archive. */
-export function partsOfDocx(list: Paragraph[], main: Lang, title: string, now: Date): Record<string, string> {
+export function partsOfDocx(list: Paragraph[], main: Lang, title: string, now: Date, quran = QURAN_FONT): Record<string, string> {
   const time = `${now.toISOString().slice(0, 19)}Z`;
   const body = list.map((paragraph) => paragraphXml(paragraph, main)).join("\n");
   return {
@@ -235,12 +244,12 @@ export function partsOfDocx(list: Paragraph[], main: Lang, title: string, now: D
       ["fontTable", "fontTable.xml"],
       ["footer", "footer1.xml"],
     ]),
-    "word/styles.xml": styles(main),
+    "word/styles.xml": styles(main, quran),
     // Without the version it is made for, Word would open it in compatibility mode.
     "word/settings.xml": xml(
       `<w:settings xmlns:w="${MAIN}"><w:defaultTabStop w:val="720"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="${TAGS[main]}" w:bidi="ar-SA"/></w:settings>`,
     ),
-    "word/fontTable.xml": fonts,
+    "word/fontTable.xml": fonts(quran),
     "word/footer1.xml": xml(
       `<w:ftr xmlns:w="${MAIN}"><w:p><w:pPr><w:pStyle w:val="Footer"/></w:pPr><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>`,
     ),
@@ -252,5 +261,5 @@ export function partsOfDocx(list: Paragraph[], main: Lang, title: string, now: D
 
 export function toDocx(content: Content): Promise<Blob> {
   const main = citationLang(content.words, content.commentary.lang);
-  return zip(partsOfDocx(manuscript(content), main, content.title, new Date()), `${TYPE}.document`);
+  return zip(partsOfDocx(manuscript(content), main, content.title, new Date(), quranFont(content.options)), `${TYPE}.document`);
 }

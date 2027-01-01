@@ -5,6 +5,7 @@ import { findVerses, findVersesIn, type Verse } from "./find.ts";
 import { factsOf, readTranslation } from "./meaning.ts";
 import source from "./quran-simple.txt?raw";
 import { followRecitation, type ReciteOptions } from "./recite.ts";
+import { type QuranText, readText, type Writing, writingOf, type Written, writtenOut } from "./writing.ts";
 
 // Looks for quotations from the Qur'an, follows recitations, and looks up what verses mean, apart from the page, so that
 // it stays responsive.
@@ -30,6 +31,8 @@ export interface FactsRequest {
   refs: string[];
   /** The language in which their meaning is wanted, if at all. */
   lang?: "id" | "en";
+  /** How they are to be written. */
+  writing?: Writing;
 }
 
 export type Request = FindRequest | ReciteRequest | TextRequest | FactsRequest;
@@ -47,14 +50,39 @@ const TRANSLATIONS = {
 const read: Partial<Record<"id" | "en", Map<string, string>>> = {};
 let all: Map<string, Facts> | undefined;
 
-async function lookUp({ refs, lang }: FactsRequest): Promise<[string, Facts][]> {
+const TEXTS: Record<QuranText, () => Promise<{ default: string }>> = {
+  simple: async () => ({ default: source }),
+  "simple-plain": () => import("./quran-simple-plain.txt?raw"),
+  "simple-min": () => import("./quran-simple-min.txt?raw"),
+  "simple-clean": () => import("./quran-simple-clean.txt?raw"),
+  uthmani: () => import("./quran-uthmani.txt?raw"),
+  "uthmani-min": () => import("./quran-uthmani-min.txt?raw"),
+};
+/** The only one that came with the pause marks. */
+const MARKED = "uthmani";
+const texts: Partial<Record<QuranText, Map<string, Written>>> = {};
+const textIn = async (text: QuranText) => (texts[text] ??= readText((await TEXTS[text]()).default));
+
+/** Says how the words of a verse are written in the way that is wanted. */
+async function writerOf(writing: Writing): Promise<(ref: string, simple: string[]) => Facts["written"]> {
+  const name = writingOf(writing);
+  if (name === null) return () => undefined;
+  const [own, marked] = await Promise.all([textIn(writing.quranText), writing.pauseMarks ? textIn(MARKED) : undefined]);
+  return (ref, simple) => {
+    const verse = own.get(ref);
+    return verse && { [name]: writtenOut(simple, verse, marked?.get(ref)) };
+  };
+}
+
+async function lookUp({ refs, lang, writing }: FactsRequest): Promise<[string, Facts][]> {
   const facts = (all ??= factsOf(corpus));
   if (lang) read[lang] ??= readTranslation((await TRANSLATIONS[lang]()).default);
+  const write = writing && (await writerOf(writing));
   return refs.flatMap((ref) => {
     // The basmalah in front of a surah is written like the first verse of the Qur'an, and means the same.
     const own = ref.endsWith(":0") ? BASMALAH : ref;
     const found = facts.get(own);
-    return found ? [[ref, { ...found, meaning: lang ? { [lang]: read[lang]?.get(own) } : {} }]] : [];
+    return found ? [[ref, { ...found, meaning: lang ? { [lang]: read[lang]?.get(own) } : {}, written: write?.(own, found.words) }]] : [];
   });
 }
 const BASMALAH = "1:1";

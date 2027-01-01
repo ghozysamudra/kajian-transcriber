@@ -1,7 +1,7 @@
 import { type Cue, spokenIn } from "../pipeline/cues.ts";
 import type { Stretch, Word } from "../pipeline/types.ts";
 import { arabicFont, type Font, latinFont, nearestWeight, SPARE_FONT } from "../style/fonts.ts";
-import { fadesOf, type Place, readableOn, type SubtitleStyle } from "../style/style.ts";
+import { colorOf, fadesOf, type Place, readableOn, type SubtitleStyle } from "../style/style.ts";
 
 // Advanced SubStation Alpha: the one common subtitle format that keeps fonts, colors and positions. Players show it as
 // is, and ffmpeg or HandBrake can burn it into the video. Left alone, its renderers would wrap lines, order mixed
@@ -36,7 +36,7 @@ export interface PlacedWord {
   at: number;
   text: string;
   arabic: boolean;
-  /** It stands below a verse of the Qur'an. */
+  /** It stands below a verse of the Qur'an, or below another language. */
   below?: boolean;
   rect: Rect;
   /** A Latin word and what is around it, in a line that reads from right to left: what ends a phrase is on the other side of it. */
@@ -61,7 +61,7 @@ export interface Placed {
   lines: PlacedLine[];
 }
 
-type Script = "Latin" | "Arabic" | "Below";
+type Script = "Latin" | "Arabic" | "Below" | "Below Arabic";
 
 const ALIGNMENTS = { left: 1, center: 2, right: 3 } as const;
 const RIGHT_TO_LEFT = ["\u202B", "\u202C"] as const;
@@ -104,12 +104,16 @@ function drawing({ x, y, width, height }: Rect, radius: number, tags: string): s
 
 export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: SubtitleStyle, frame: Frame, title: string): string {
   const px = (style.size / 100) * Math.min(frame.width, frame.height);
-  const look: Record<Script, { font: Font; size: number; color: string }> = {
-    Latin: { font: latinFont(style.font), size: px, color: style.color },
-    Arabic: { font: arabicFont(style.arabicFont), size: px * style.arabicScale, color: style.arabicColor ?? style.color },
-    Below: { font: latinFont(style.font), size: px * style.belowScale, color: style.belowColor ?? style.color },
-  };
-  const scriptOf = (word: PlacedWord): Script => (word.below ? "Below" : word.arabic ? "Arabic" : "Latin");
+  const lookOf = (arabic: boolean, below: boolean) => ({
+    font: arabic ? arabicFont(style.arabicFont) : latinFont(style.font),
+    size: px * (arabic ? style.arabicScale : 1) * (below ? style.belowScale : 1),
+    color: colorOf(style, { arabic, below }),
+    /** Of letters that are smaller, the outline is thinner. */
+    edge: below ? style.belowScale : 1,
+  });
+  const look: Record<Script, ReturnType<typeof lookOf>> = { Latin: lookOf(false, false), Arabic: lookOf(true, false), Below: lookOf(false, true), "Below Arabic": lookOf(true, true) };
+  const scriptOf = ({ arabic, below }: PlacedWord): Script => (below ? (arabic ? "Below Arabic" : "Below") : arabic ? "Arabic" : "Latin");
+  const used = new Set(placed.flatMap(({ lines }) => lines.flatMap(({ words }) => words.map(scriptOf))));
   const outline = style.box ? 0 : (px * style.outline) / 200;
   const shadow = style.box ? 0 : style.shadow / 100;
   const soft = `\\xshad${num(px * 0.03)}\\yshad${num(px * 0.05)}\\blur${num(px * 0.053)}`;
@@ -127,9 +131,9 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
   };
   const alignment = ALIGNMENTS[style.align];
   const hidden = assColor("#000000", 0);
-  for (const [name, { font, size, color }] of Object.entries(look)) {
-    if (name === "Below" && !cues.some((cue) => cue.verse?.below)) continue;
-    const edge = name === "Below" ? outline * style.belowScale : outline;
+  for (const [name, { font, size, color, edge: share }] of Object.entries(look)) {
+    if (name.startsWith("Below") && !used.has(name as Script)) continue;
+    const edge = outline * share;
     define(name, font, size, [assColor(color), assColor(style.outlineColor), hidden], edge, alignment);
     // The shadow is a text of its own, as blurring it would otherwise blur the letters too.
     if (shadow > 0) define(`${name} shadow`, font, size, [hidden, hidden, assColor("#000000", shadow)], Math.max(0.1, edge), alignment);

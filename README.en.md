@@ -48,11 +48,14 @@ that finds the times of verses (7 MB, in `public/quran`) and the one that correc
   up the verse for words you select. The search runs in the browser.
 - **Makes subtitles of the length you want.** Set the most words or the most characters shown at a time, one or two
   lines, and where a new subtitle starts. Single subtitles can be split, joined and edited.
-- **Shows verses as a mushaf does.** Every verse has one subtitle with its number, an Indonesian or English translation
-  and its reference; each can be turned off. The time of each word is found in the sound of the recitation itself, so the
-  subtitle appears as soon as the reciter's voice is heard, is not cut up by breaths, and stays until the voice ends.
-  If only a part of a verse is recited, for example because the recording starts in the middle of it, the translation is
-  that of this part. Verses can also go by in shorter subtitles, while the translation stays until the verse is over.
+- **Shows verses as a mushaf does.** Choose any of the six Tanzil Quran texts (Simple, Simple Plain, Simple Minimal,
+  Simple Clean, Uthmani and Uthmani Minimal), with or without pause marks; Uthmani and pause marks use the font of the
+  Madinah Mushaf (KFGQPC Hafs V3) or another font that has all their signs. Every verse has one subtitle with its number,
+  an Indonesian or English translation and its reference; each can be turned off. The time of each word is found in the
+  sound of the recitation itself, so the subtitle appears as soon as the reciter's voice is heard, is not cut up by
+  breaths, and stays until the voice ends. If only a part of a verse is recited, for example because the recording starts
+  in the middle of it, the translation is that of this part. Verses can also go by in shorter subtitles, while the
+  translation stays until the verse is over.
 - **Previews and styles them** on the video itself: fonts for Latin and Arabic letters (Arabic starts out in KFGQPC
   Uthman Taha Naskh, by the King Fahd Glorious Quran Printing Complex in Madinah), size, colors, outline, shadow, a box
   with its padding, a mark on the word being spoken, which goes back with a reciter who repeats a passage, and subtitles
@@ -71,6 +74,10 @@ that finds the times of verses (7 MB, in `public/quran`) and the one that correc
 - **Translates with your own Gemini API key (BYOK).** Translate Arabic, Indonesian or English transcripts into any of
   the three languages using a free Google AI Studio key, with an in-app step-by-step guide to create one. Translations
   live as separate editable tracks alongside the original transcript and work with preview and every export format.
+- **Shows two languages together.** Turn on "Both languages" to put a translation below the original, or the other way
+  around. They are matched sentence by sentence, are shown in the preview and in the list of subtitles, can be edited
+  there, and are in every export: video, SRT, VTT, ASS, Word and text. The second text has a size and a color of its own.
+  Verses of the Quran keep their own translation.
 - **Keeps what you use most close at hand.** The settings nearly every video needs are together in one tab, and a star adds
   any other to them. A search finds all settings and features, such as exporting and translating, by their English or
   Indonesian name and by other words for them. Press `/` to search, and `?` to see all keyboard shortcuts.
@@ -84,6 +91,11 @@ that finds the times of verses (7 MB, in `public/quran`) and the one that correc
 Transcripts are kept in the browser. The recording is not copied. Chrome and Edge keep a link to the file,
 so it opens again after a reload, sometimes after asking for permission. In Safari and Firefox, choose the file again.
 Texts, images and videos you add are kept in the browser with the transcript.
+
+When the data of the browser is cleared, its transcripts are gone too. So save a backup, from the list of transcripts or
+from the Export menu. This `.kajian` file has everything but the recording: the text, translations, subtitles and their
+look, cuts, and the images and videos you added. Open it on another device with "Open backup", or drop it on the start
+page, then choose the recording again there. Opening a backup never replaces a transcript that is already there.
 
 ## How the languages are combined
 
@@ -200,14 +212,14 @@ verses is made. The word lists in `src/pipeline` come from
 ([details](src/pipeline/words.LICENSE.md)). The model of Arabic phrases in `public/arabic` is made from
 [Arabic Wikisource](https://ar.wikisource.org), [hadith-api](https://github.com/fawazahmed0/hadith-api), Tanzil's text and
 wordfreq, and is under CC BY-SA 4.0 too ([details](src/licenses/arabic-phrases.txt)). The text of the Quran in
-`src/quran/quran-simple.txt` comes from the
-[Tanzil Project](https://tanzil.net), is under CC BY 3.0 and must not be changed. Its two translations, by the
+`src/quran/quran-*.txt` come from the
+[Tanzil Project](https://tanzil.net), are under CC BY 3.0 and must not be changed. Its two translations, by the
 Indonesian Ministry of Religious Affairs and Saheeh International, come from [QuranEnc.com](https://quranenc.com). They
 must not be changed either, and have to follow the latest version: replace the CSV file, then the version in
-`src/quran/meaning.ts`, `src/app/works.ts` and `src/licenses/quranenc.txt`. The font KFGQPC Uthman Taha Naskh
-in `src/fonts` comes from the [King Fahd Glorious Quran Printing Complex](https://qurancomplex.gov.sa/fonts). It can be
-distributed free of charge, but must not be sold or changed, so it isn't compressed to WOFF2 either
-([details](src/licenses/kfgqpc-naskh.txt)). The font LPMQ Isep Misbah
+`src/quran/meaning.ts`, `src/app/works.ts` and `src/licenses/quranenc.txt`. The fonts KFGQPC Uthman Taha Naskh and KFGQPC
+Hafs V3 in `src/fonts` come from the [King Fahd Glorious Quran Printing Complex](https://qurancomplex.gov.sa/fonts). They
+can be distributed free of charge, but must not be sold or changed, so they aren't compressed to WOFF2 either
+([Naskh](src/licenses/kfgqpc-naskh.txt), [Hafs](src/licenses/kfgqpc-hafs.txt)). The font LPMQ Isep Misbah
 in `src/fonts` is by the Lajnah Pentashihan Mushaf Al-Qur'an of the same ministry, which states that developers of Quran
 apps and the general public can use it free of charge; it comes without a license text
 ([details](src/licenses/lpmq-isep-misbah.txt)). Everything else the app

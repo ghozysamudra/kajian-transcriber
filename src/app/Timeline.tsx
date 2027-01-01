@@ -6,16 +6,17 @@ import { PEAKS_PER_SECOND } from "../pipeline/recitation.ts";
 import { unfolded } from "../pipeline/repeats.ts";
 import { lineText, readsRightToLeft } from "../pipeline/text.ts";
 import { LANGS, type Word } from "../pipeline/types.ts";
-import { useOriginalWords, useSubtitles } from "../state/cues.ts";
+import { useOriginalWords, useQuranFont, useSubtitles } from "../state/cues.ts";
 import { heardOf, lengthOf, peaksOf } from "../state/cut.ts";
 import { currentTime, onTick, seek, useTime } from "../state/playback.ts";
 import { useSession } from "../state/session.ts";
 import { useStore } from "../state/store.ts";
-import { QURAN_FONT, writtenIn } from "../style/fonts.ts";
+import { type Font, writtenIn } from "../style/fonts.ts";
 import { arranged } from "./arranged.ts";
 import { type Bar, ROW, rowCount, useBarDrag, useBars } from "./bars.ts";
 import { useT } from "./i18n.ts";
 import { ZoomInIcon, ZoomOutIcon } from "./icons.tsx";
+import { useFonts } from "./layout.tsx";
 import { IconButton } from "./parts.tsx";
 import { useMode } from "./theme.ts";
 import { fitZoom, rulerSteps, setZoom, setZoomLevel, zoom, ZOOM_STEP, zoomBy, zoomByPinch, zoomByWheel, zoomLevel } from "./zoom.ts";
@@ -50,6 +51,8 @@ interface Scene {
   spokenWords: Word[];
   /** Active track words (original or translated, for subtitle cue blocks). */
   words: Word[];
+  /** What verses are written in. */
+  quranFont: Font;
   cues: Cue[];
   /** Twenty a second. */
   level: Float32Array;
@@ -216,7 +219,7 @@ function drawLayers(g: CanvasRenderingContext2D, { bars, chosen }: Scene, tone: 
 function drawCloseup(canvas: HTMLCanvasElement, scene: Scene, tone: Record<Tone, string>, now: number) {
   const height = CLOSEUP + rowCount(scene.bars) * ROW;
   const { g, width } = prepare(canvas, height);
-  const { words, cues, duration, starts } = scene;
+  const { words, cues, duration, starts, quranFont } = scene;
   const perSecond = 100 / zoom.get().seconds;
   const seconds = width / perSecond;
   const from = now - seconds / 2;
@@ -258,8 +261,8 @@ function drawCloseup(canvas: HTMLCanvasElement, scene: Scene, tone: Record<Tone,
     const [line] = cueLines(words, { ...cue, line2: undefined });
     const rtl = readsRightToLeft(line);
     [g.direction, g.textAlign] = rtl ? ["rtl", "right"] : ["ltr", "left"];
-    g.font = cue.verse ? `18px "${QURAN_FONT.css}", serif` : font;
-    g.fillText(cue.verse ? writtenIn(QURAN_FONT, lineText(line)) : lineText(line), rtl ? b - 8 : a + 8, top + tall / 2 + 0.5);
+    g.font = cue.verse ? `18px "${quranFont.css}", serif` : font;
+    g.fillText(cue.verse ? writtenIn(quranFont, lineText(line)) : lineText(line), rtl ? b - 8 : a + 8, top + tall / 2 + 0.5);
     g.restore();
   }
 
@@ -273,6 +276,7 @@ export function Timeline({ closeup: isNear = true, onArrange }: { closeup?: bool
   const original = useOriginalWords();
   const spokenWords = useMemo(() => unfolded(original), [original]);
   const { words, cues } = useSubtitles();
+  const quranFont = useQuranFont();
   const peaks = useSession((s) => s.project && peaksOf(s.project));
   const duration = useSession((s) => (s.project ? lengthOf(s.project) : 0));
   const heard = useSession((s) => (s.project ? heardOf(s.project) : 0));
@@ -289,12 +293,13 @@ export function Timeline({ closeup: isNear = true, onArrange }: { closeup?: bool
   const head = useRef<HTMLSpanElement>(null);
   const view = useRef<HTMLSpanElement>(null);
   const shown = useTime(Math.floor);
+  const fonts = useFonts();
   const m = useT();
 
   useEffect(() => {
     const [root, all, near] = [box.current, overview.current, closeup.current];
     if (!root || !all) return;
-    const scene: Scene = { spokenWords, words, cues, level, duration, heard, starts, bars, chosen };
+    const scene: Scene = { spokenWords, words, cues, quranFont, level, duration, heard, starts, bars, chosen };
     const tone = Object.fromEntries(
       [...root.querySelectorAll<HTMLElement>("[data-tone]")].map((e) => [e.dataset.tone, getComputedStyle(e).color]),
     ) as Record<Tone, string>;
@@ -322,7 +327,7 @@ export function Timeline({ closeup: isNear = true, onArrange }: { closeup?: bool
       size.disconnect();
       for (const stop of stops) stop();
     };
-  }, [spokenWords, words, cues, level, duration, heard, starts, bars, chosen, mode, isNear]);
+  }, [spokenWords, words, cues, quranFont, level, duration, heard, starts, bars, chosen, mode, isNear, fonts]);
 
   const edges = useMemo(() => cues.flatMap(({ start, end }) => [start, end]), [cues]);
   const dragged = useBarDrag({ closeup, bars, top: CLOSEUP, edges, length: duration, onArrange });

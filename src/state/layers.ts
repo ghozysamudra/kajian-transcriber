@@ -2,11 +2,9 @@ import { toFile } from "../pipeline/clips.ts";
 import type { Layer } from "../scene/scene.ts";
 import { keepFile } from "./files.ts";
 import { layersOf, RECORDING } from "./scene.ts";
-import { revise, session } from "./session.ts";
+import { newId, revise, session } from "./session.ts";
 
 // Changes to the layers on the picture. Each is a step to undo.
-
-const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 
 const all = () => {
   const { project } = session.get();

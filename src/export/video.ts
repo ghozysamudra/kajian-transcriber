@@ -3,7 +3,6 @@ import { layOut } from "../app/layout.tsx";
 import type { Effect } from "../media/effect.ts";
 import { type Clip, partsBetween } from "../pipeline/clips.ts";
 import type { Cue } from "../pipeline/cues.ts";
-import { isArabic } from "../pipeline/text.ts";
 import type { Stretch, Word } from "../pipeline/types.ts";
 import type { FrameShape } from "../state/library.ts";
 import { arabicFont, latinFont } from "../style/fonts.ts";
@@ -132,14 +131,10 @@ function encodeInWorker(params: {
   const { file, words, cues, placed, style, frame, from, to, parts, quality, maxFrameRate, scene, effect, fonts, fileHandle, room, signal, onProgress } = params;
   const worker = new Worker(new URL("./video.worker.ts", import.meta.url), { type: "module", name: "video-export" });
 
+  /** All that is drawn in a script: also the numbers of verses, and what stands below. */
   const letters = (wanted: boolean) => {
     const chars = new Set<string>();
-    for (const cue of cues) {
-      for (let i = cue.from; i < cue.to; i++) {
-        const text = words[i].text;
-        if (isArabic(text) === wanted) for (const ch of text) chars.add(ch);
-      }
-    }
+    for (const { lines } of placed) for (const { words } of lines) for (const { text, arabic } of words) if (arabic === wanted) for (const ch of text) chars.add(ch);
     return [...chars].join("");
   };
 

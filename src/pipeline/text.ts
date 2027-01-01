@@ -115,9 +115,13 @@ const RLM = "\u200F";
  */
 export const heldInPlace = (phrase: string) => (/^[^\p{L}\p{N}]/u.test(phrase) ? RLM : "") + phrase + (/[^\p{L}\p{M}\p{N}]$/u.test(phrase) ? RLM : "");
 
+/** The words as they are shown: verses can be written in another way than in the transcript. */
+export const asWritten = <W extends { text: string; written?: string }>(words: W[]): W[] =>
+  words.some(({ written }) => written !== undefined) ? words.flatMap((w) => (w.written === "" ? [] : [w.written === undefined ? w : { ...w, text: w.written }])) : words;
+
 /** The words as one line of text, for players and editors that lay out every line from left to right. */
-export function lineText(words: Pick<Word, "text" | "lang">[]): string {
-  return scriptRuns(words)
+export function lineText(words: Pick<Word, "text" | "lang" | "written">[]): string {
+  return scriptRuns(asWritten(words))
     .map((run) => {
       const text = run.words.map((w) => w.text).join(" ");
       return run.arabic ? heldInPlace(text) : text;

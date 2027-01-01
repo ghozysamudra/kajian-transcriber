@@ -7,7 +7,7 @@ const KEY = "kajian-favorites";
 const FOLDS_KEY = "kajian-sections";
 
 /** What is changed for nearly every video. Those that a recording has no use for, like the verses' translation, don't show. */
-export const USUAL: readonly SettingId[] = ["presets", "font", "size", "color", "place", "amount", "lines", "ayahs", "meaning", "effect", "shape"];
+export const USUAL: readonly SettingId[] = ["presets", "font", "size", "color", "place", "amount", "lines", "ayahs", "meaning", "bilingual", "effect", "shape"];
 
 function saved<T>(key: string, read: (value: unknown) => T | null): T | null {
   try {

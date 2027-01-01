@@ -40,11 +40,11 @@ export interface SubtitleStyle extends Place {
   /** null: like the other text. */
   arabicColor: string | null;
 
-  /** Size of the translation below a verse of the Qur'an, next to that of other Latin text. */
+  /** Size of the translation below a verse of the Qur'an, or of a second language below the first, next to that of other text. */
   belowScale: number;
   /** null: like the other text. */
   belowColor: string | null;
-  /** How far it is from the verse, in percent of the font size. null: as far as the letters need it, and what marks them. */
+  /** How far it is from what is above it, in percent of the font size. null: as far as the letters need it, and what marks them. */
   belowGap: number | null;
 
   /** What marks the word being spoken. */
@@ -193,11 +193,17 @@ export function partsOf<W extends { quran?: string }>(lines: W[][], style: Subti
   return parts.filter(({ lines }) => lines.length > 0);
 }
 
+/** The color of a word, by its script and by whether it stands below something else. */
+export const colorOf = ({ color, arabicColor, belowColor }: SubtitleStyle, { arabic, below }: { arabic: boolean; below?: boolean }) =>
+  (below ? belowColor : null) ?? (arabic ? arabicColor : null) ?? color;
+
 /** How far a verse has to be from what is below it, next to the font size. The box around a word needs more. */
 export const leastGap = ({ arabicScale, highlight }: SubtitleStyle) => arabicScale * (highlight === "box" ? 0.3 : 0.12);
 
 /** How far it is from its translation, where these aren't apart. */
 export const verseGap = (style: SubtitleStyle) => (style.belowGap === null ? leastGap(style) : style.belowGap / 100);
+/** The same for a line without Arabic: its letters don't reach as far down. */
+export const lineGap = (style: SubtitleStyle) => verseGap({ ...style, arabicScale: 1 });
 
 /**
  * How far the parts of a subtitle go down, or up (negative), so that they don't cover each other. The verse makes room, as

@@ -3,7 +3,7 @@ import { toSrt } from "../export/plain.ts";
 import { buildCues, CUE_DEFAULTS } from "../pipeline/cues.ts";
 import type { Word } from "../pipeline/types.ts";
 import { STYLE_DEFAULTS } from "../style/style.ts";
-import { activeTrackOf, activeWordsOf } from "./cues.ts";
+import { activeTrackOf, activeWordsOf, secondTrackOf } from "./cues.ts";
 import type { Project } from "./library.ts";
 import {
   closeProject,
@@ -13,6 +13,8 @@ import {
   replaceAll,
   session,
   setActiveTrack,
+  setBilingual,
+  setSecondTrack,
   undo,
 } from "./session.ts";
 
@@ -103,5 +105,70 @@ describe("translation tracks in session state", () => {
     deleteTranslation("id");
     expect(activeTrackOf(session.get().project)).toBe("original");
     expect(session.get().project?.translations).toBeUndefined();
+  });
+});
+
+describe("two languages together", () => {
+  const shown = () => [activeTrackOf(session.get().project), secondTrackOf(session.get().project)];
+  const indonesian = () => session.get().project?.translations?.id?.words.map((w) => w.text).join(" ");
+
+  beforeEach(() => {
+    closeProject();
+    session.set({ project: sampleProject() });
+  });
+
+  it("puts the translation below what was said, and takes it away again", () => {
+    expect(shown()).toEqual(["id", null]);
+    setBilingual(true);
+    expect(shown()).toEqual(["original", "id"]);
+    setBilingual(false);
+    expect(shown()).toEqual(["original", null]);
+    // Also from the original, which has the latest translation below it then.
+    setBilingual(true);
+    expect(shown()).toEqual(["original", "id"]);
+    undo();
+    undo();
+    undo();
+    expect(shown()).toEqual(["id", null]);
+  });
+
+  it("changes their places when the one below is chosen", () => {
+    setBilingual(true);
+    setActiveTrack("id");
+    expect(shown()).toEqual(["id", "original"]);
+    setActiveTrack("original");
+    expect(shown()).toEqual(["original", "id"]);
+  });
+
+  it("never shows the same one twice, and nothing where there is no other", () => {
+    setSecondTrack("id");
+    expect(shown()).toEqual(["id", "original"]);
+    setSecondTrack("en");
+    expect(shown()).toEqual(["id", "original"]);
+    session.set({ project: { ...sampleProject(), translations: undefined, activeTrack: "original" } });
+    setBilingual(true);
+    expect(shown()).toEqual(["original", null]);
+  });
+
+  it("corrects the text below where it is, and what is above stays above", () => {
+    setBilingual(true);
+    editText(4, 6, "Selamat datang semuanya.", undefined, "id");
+    expect(indonesian()).toBe("Semoga keselamatan atas kalian. Selamat datang semuanya.");
+    expect(session.get().project?.words.map((w) => w.text)).toEqual(["السلام", "عليكم.", "مرحبا", "بكم."]);
+    undo();
+    expect(indonesian()).toBe("Semoga keselamatan atas kalian. Selamat datang.");
+    expect(shown()).toEqual(["original", "id"]);
+  });
+
+  it("ends when the translation is deleted, whichever place it has", () => {
+    setBilingual(true);
+    deleteTranslation("id");
+    expect(shown()).toEqual(["original", null]);
+    undo();
+    expect(shown()).toEqual(["original", "id"]);
+    setActiveTrack("id");
+    deleteTranslation("id");
+    expect(shown()).toEqual(["original", null]);
+    expect(session.get().project?.second).toBeUndefined();
   });
 });

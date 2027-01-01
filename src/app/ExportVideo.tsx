@@ -4,7 +4,7 @@ import { bitrateOf, largestSize, roomInMemory, type VideoExportQuality } from ".
 import { type ExportResolution, outputDimensions, parseClock, resolutionsFor, usualResolution } from "../export/draw.ts";
 import { clock } from "../export/plain.ts";
 import type { SaveFileHandleLike, VideoExportProgress } from "../export/video.ts";
-import { activeTrackOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
+import { styleOf, subtitlesOf } from "../state/cues.ts";
 import { clipsOf, heardOf, lengthOf } from "../state/cut.ts";
 import { subtitlesReady } from "../state/quran.ts";
 import { files } from "../state/files.ts";
@@ -14,9 +14,11 @@ import { currentFile, session, useSession } from "../state/session.ts";
 import { createStore, useStore } from "../state/store.ts";
 import { versesTimed } from "../state/timing.ts";
 import { Relink } from "./Relink.tsx";
+import { download, fileNameOf } from "./download.ts";
 import { t, useT } from "./i18n.ts";
 import { WarningIcon } from "./icons.tsx";
 import { aboutSize, minutes, Row, Segments, showError, toasts } from "./parts.tsx";
+import { suffixOf, useExportedTracks } from "./tracks.ts";
 
 interface SavePickerWindow {
   showSaveFilePicker?: (options?: {
@@ -24,8 +26,6 @@ interface SavePickerWindow {
     types?: { description?: string; accept: Record<string, string[]> }[];
   }) => Promise<SaveFileHandleLike>;
 }
-
-const safeName = (name: string, suffix = "") => `${name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "video"}${suffix}.mp4`;
 
 const cancelled = (signal: AbortSignal) =>
   new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
@@ -36,7 +36,7 @@ export const saving = createStore<{ percent: number | null }>({ percent: null })
 /** Dialog for burning the styled subtitles into an MP4 video locally in the browser. */
 export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const project = useSession((s) => s.project);
-  const track = useActiveTrack();
+  const tracks = useExportedTracks();
   const loaded = useStore(files, (s) => s.loaded);
   const hasSource = useSession((s) => s.source !== null);
   const transcribing = useSession((s) => s.progress !== null && !s.progress.again);
@@ -158,8 +158,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
     if (!file || !latest || rangeError) return;
     setError(null);
 
-    const activeTrack = activeTrackOf(latest);
-    const filename = safeName(latest.name, activeTrack === "original" ? "" : `.${activeTrack}`);
+    const filename = fileNameOf(latest.name, `${suffixOf(latest)}.mp4`, "video");
     let fileHandle: SaveFileHandleLike | undefined;
     const picker = (window as unknown as SavePickerWindow).showSaveFilePicker;
     if (picker) {
@@ -187,7 +186,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
         file,
         words,
         cues,
-        style: latest.style,
+        style: styleOf(ready, latest.style),
         picture: framePicture(latest),
         shape: latest.shape,
         scene: sceneOf(latest),
@@ -202,13 +201,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
         signal: abort.signal,
         onProgress: setProgress,
       });
-      if (blob) {
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.download = filename;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-      }
+      if (blob) download(blob, filename);
       toasts.add({
         variant: "success",
         title: t().savedFile(filename),
@@ -270,11 +263,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
           </div>
         ) : (
           <div className="mt-4 flex flex-col gap-4">
-            {track !== "original" && (
-              <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-strong">
-                {m.exportingTrackNote(m.translatedTrackBadge(m.langs[track]))}
-              </p>
-            )}
+            {tracks && <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-strong">{tracks}</p>}
             {transcribing && (
               <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-subtle">{m.videoTranscribingNote(clock(heardOf(project)))}</p>
             )}

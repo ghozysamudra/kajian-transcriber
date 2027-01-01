@@ -2,7 +2,7 @@ import { Button, cn, Loader, Select } from "@cloudflare/kumo";
 import { type CSSProperties, useEffect, useState } from "react";
 import { clock } from "../export/plain.ts";
 import { cueAt } from "../pipeline/cues.ts";
-import { useSubtitles } from "../state/cues.ts";
+import { styleOf, useSubtitles } from "../state/cues.ts";
 import { cssOf, PLAIN } from "../scene/background.ts";
 import { lengthOf } from "../state/cut.ts";
 import { attach, attachSound, currentTime, seek, setMuted, setRate, togglePlay, usePlayback, useTime } from "../state/playback.ts";
@@ -32,7 +32,7 @@ export function Stage({ arranging, onArrange }: StageProps) {
   const picture = useSession((s) => Boolean(s.project?.picture));
   const ratio = useSession((s) => (s.project ? ratioOf(s.project) : 16 / 9));
   const background = useSession((s) => s.project?.background ?? PLAIN);
-  const style = useSession((s) => s.project?.style ?? STYLE_DEFAULTS);
+  const style = useSession((s) => (s.project ? styleOf(s.project) : STYLE_DEFAULTS));
   const sound = useSession((s) => s.sound);
   const { failed, silent } = usePlayback((s) => s);
   const unusable = useSession((s) => s.error?.final ?? false);

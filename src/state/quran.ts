@@ -4,6 +4,7 @@ import { isArabic, isReference } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import type { Verse } from "../quran/find.ts";
 import type { QuranReply, QuranRequest, Request } from "../quran/quran.worker.ts";
+import { writingOf } from "../quran/writing.ts";
 import { commentaryOf } from "./cues.ts";
 import type { Project } from "./library.ts";
 import { facts } from "./facts.ts";
@@ -125,18 +126,25 @@ onChange();
 
 let looked: { words?: Word[]; cues?: Project["cues"]; lang?: string; loading: Promise<void> } = { loading: Promise.resolve() };
 
-/** Looks up the verses in the transcript, and what they mean if that is wanted, unless it is known. */
+/** Looks up the verses in the transcript, and what they mean and how else they are written if that is wanted, unless it is known. */
 function lookUp(project: Project): Promise<void> {
   const { words, cues } = project;
   const { lang, translated, facts: known } = commentaryOf(project);
   if (looked.words === words && looked.cues === cues && looked.lang === lang) return looked.loading;
-  const isKnown = (ref: string) => (translated ? known.get(ref)?.meaning[lang] !== undefined : known.has(ref));
+  const writing = writingOf(cues);
+  const isKnown = (ref: string) => {
+    const found = known.get(ref);
+    return found !== undefined && (!translated || found.meaning[lang] !== undefined) && (writing === null || found.written?.[writing] !== undefined);
+  };
   const refs = [...new Set(words.flatMap((w) => (w.quran && !isKnown(w.quran) ? [w.quran] : [])))];
   const load = async () => {
-    const reply = await ask({ refs, lang: translated ? lang : undefined });
+    const reply = await ask({ refs, lang: translated ? lang : undefined, writing: cues });
     if (!("facts" in reply)) return;
     const next = new Map(facts.get().ayahs);
-    for (const [ref, found] of reply.facts) next.set(ref, { ...found, meaning: { ...next.get(ref)?.meaning, ...found.meaning } });
+    for (const [ref, found] of reply.facts) {
+      const old = next.get(ref);
+      next.set(ref, { ...found, meaning: { ...old?.meaning, ...found.meaning }, written: { ...old?.written, ...found.written } });
+    }
     facts.set({ ayahs: next });
   };
   const loading = refs.length ? load() : Promise.resolve();
@@ -148,14 +156,14 @@ function lookUp(project: Project): Promise<void> {
   return loading;
 }
 
-/** Waits until the subtitles are complete; fails when the translation of the verses in them cannot be loaded. */
+/** Waits until the subtitles are complete; fails when the translation of the verses in them, or the text they are to be written in, cannot be loaded. */
 export async function subtitlesReady(): Promise<void> {
   const { project } = session.get();
   if (!project) return;
   try {
     await lookUp(project);
   } catch {
-    throw new Error(t().meaningFailed);
+    throw new Error(writingOf(project.cues) === null ? t().meaningFailed : t().versesFailed);
   }
 }
 
