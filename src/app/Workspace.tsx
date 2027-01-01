@@ -1,20 +1,25 @@
-import { Button, Dialog, Tabs } from "@cloudflare/kumo";
+import { Button, Dialog } from "@cloudflare/kumo";
 import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { currentTime, seek, togglePlay } from "../state/playback.ts";
 import { closeProject, redo, stopTranscription, undo, useSession } from "../state/session.ts";
-import { BACKDROP, choose } from "./arranged.ts";
-import { removeChosen } from "./arranging.ts";
+import { useStore } from "../state/store.ts";
+import { arranged, BACKDROP, choose } from "./arranged.ts";
+import { addText, copyChosen, removeChosen } from "./arranging.ts";
 import { usePlacementToast } from "./AyahList.tsx";
 import { removeCurrent, splitNow } from "./cutting.ts";
 import { CutTools } from "./CutTools.tsx";
+import { closeDialogs, openDialog, useDialog } from "./dialogs.ts";
+import { findInText } from "./FindBar.tsx";
 import { Header } from "./Header.tsx";
 import { useT } from "./i18n.ts";
-import { LayersPanel } from "./LayersPanel.tsx";
-import { LinesPanel } from "./LinesPanel.tsx";
-import { LookPanel } from "./LookPanel.tsx";
-import { useMedia } from "./parts.tsx";
+import { InstallGuide } from "./InstallButton.tsx";
+import { Segments, useMedia } from "./parts.tsx";
 import { Stage, Transport } from "./Player.tsx";
+import { RegenerateDialog } from "./Regenerate.tsx";
 import { loadPaneSizes, type PaneSizes, resolveCompactStage, resolveDesktopPanes, savePaneSizes } from "./resize.ts";
+import { SettingsPanel, type SettingsTab } from "./SettingsPanel.tsx";
+import { ShortcutsDialog } from "./Shortcuts.tsx";
 import { SplitHandle } from "./SplitHandle.tsx";
 import { Status } from "./Status.tsx";
 import { TextPanel, type TextView } from "./TextPanel.tsx";
@@ -22,18 +27,17 @@ import { Timeline } from "./Timeline.tsx";
 import { TranslateDialog } from "./TranslateDialog.tsx";
 import { ZOOM_STEP, zoomBy } from "./zoom.ts";
 
-const PANELS = { lines: LinesPanel, look: LookPanel, layers: LayersPanel };
-type Panel = keyof typeof PANELS;
-
 export function Workspace() {
   const wide = useMedia("(min-width: 70rem)");
   const [view, setView] = useState<TextView>("transcript");
-  const [panel, setPanel] = useState<Panel>("lines");
-  /** On small screens, one of the five is open below the player. */
-  const [open, setOpen] = useState<TextView | Panel>("transcript");
+  const [tab, setTab] = useState<SettingsTab>("favorites");
+  /** The setting that is being looked for. */
+  const [query, setQuery] = useState("");
+  const settings = useRef<{ find: () => void }>(null);
+  /** On small screens, one of the three is open below the player. */
+  const [open, setOpen] = useState<TextView | "settings">("transcript");
   /** On small screens, the tools for cutting are out of the way until they're needed. */
   const [cutting, setCutting] = useState(false);
-  const [translateOpen, setTranslateOpen] = useState(false);
   const [panes, setPanes] = useState<PaneSizes>(loadPaneSizes);
   const panesRef = useRef(panes);
   panesRef.current = panes;
@@ -49,10 +53,36 @@ export function Workspace() {
   const previewPaneId = useId();
   const [leave, dialog] = useLeave();
   const m = useT();
-  const arranging = (wide ? panel : open) === "layers";
-  const onArrange = () => (wide ? setPanel("layers") : setOpen("layers"));
-  useKeys(arranging);
-  useEffect(() => () => choose(BACKDROP), []);
+  const arranging = tab === "layers" && (wide || open === "settings");
+  const onArrange = () => {
+    setOpen("settings");
+    setTab("layers");
+    setQuery("");
+  };
+  // What is written is in the settings of its layer, wherever that was asked for.
+  const isWriting = useStore(arranged, (s) => s.writing !== null);
+  useEffect(() => {
+    if (isWriting) onArrange();
+  }, [isWriting]);
+  const onFind = useCallback(() => {
+    // What is typed next already belongs in the search, also if the settings weren't open.
+    flushSync(() => setOpen("settings"));
+    settings.current?.find();
+  }, []);
+  const onFindText = () => {
+    setOpen((open) => (open === "settings" ? "transcript" : open));
+    findInText("");
+  };
+  useKeys({ arranging, onFind });
+  /** What was being done belongs to this recording. */
+  useEffect(
+    () => () => {
+      choose(BACKDROP);
+      closeDialogs();
+      findInText(null);
+    },
+    [],
+  );
 
   useLayoutEffect(() => {
     const el = mainRef.current;
@@ -106,25 +136,20 @@ export function Workspace() {
 
   usePlacementToast();
   const recited = useSession((s) => s.project?.murottal !== undefined);
-  const panels = [
-    { value: "lines", label: m.tabLength },
-    { value: "look", label: m.tabLook },
-    { value: "layers", label: m.tabLayers },
-  ];
-  const Settings = PANELS[panel];
-  const Opened = open === "transcript" || open === "subtitles" ? null : PANELS[open];
+  const settingsPanel = <SettingsPanel ref={settings} tab={tab} onTab={setTab} query={query} onQuery={setQuery} onFindText={onFindText} compact={!wide} />;
+  const onOpenTranslate = () => openDialog("translate");
 
   return (
     <div className="flex h-dvh flex-col">
-      <Header onLeave={leave} onOpenTranslate={() => setTranslateOpen(true)} />
-      <Status onOpenTranslate={() => setTranslateOpen(true)} />
+      <Header onLeave={leave} onOpenTranslate={onOpenTranslate} />
+      <Status onOpenTranslate={onOpenTranslate} />
       {wide ? (
         <main
           ref={mainRef}
           className="grid min-h-0 flex-1"
           style={{ gridTemplateColumns: `${desktop.left}px 1px minmax(0, 1fr) 1px ${desktop.right}px` }}
         >
-          <TextPanel id={textPaneId} view={view} onView={setView} onOpenTranslate={() => setTranslateOpen(true)} className="min-w-0" />
+          <TextPanel id={textPaneId} view={view} onView={setView} onOpenTranslate={onOpenTranslate} className="min-w-0" />
           <SplitHandle
             orientation="vertical"
             label={m.resizeTextPanel}
@@ -158,13 +183,7 @@ export function Workspace() {
             onReset={() => commitPanes({ right: null })}
           />
           <section id={settingsPaneId} aria-label={m.subtitlesRegion} className="flex min-h-0 min-w-0 flex-col bg-kumo-base">
-            <div className="flex h-13 shrink-0 items-center px-4">
-              {/* In another language the tabs are as wide as their new names only if they start anew. */}
-              <Tabs key={m.langTag} size="sm" aria-label={m.subtitleSettingsLabel} tabs={panels} value={panel} onValueChange={(value) => setPanel(value as Panel)} />
-            </div>
-            <div key={panel} className="scroll-area min-h-0 flex-1 border-t border-kumo-hairline">
-              <Settings />
-            </div>
+            {settingsPanel}
           </section>
         </main>
       ) : (
@@ -178,7 +197,11 @@ export function Workspace() {
           >
             <Stage arranging={arranging} onArrange={onArrange} />
             <Transport tools={{ open: cutting, toggle: () => setCutting(!cutting) }} />
-            {cutting && <CutTools />}
+            {cutting && (
+              <div className="appear [--from:-0.25rem]">
+                <CutTools />
+              </div>
+            )}
             <Timeline closeup={cutting} onArrange={onArrange} />
           </section>
           <SplitHandle
@@ -195,25 +218,25 @@ export function Workspace() {
             onReset={() => commitPanes({ compactStage: null })}
           />
           <div className="border-b border-kumo-hairline bg-kumo-base px-3 py-2">
-            <Tabs
-              key={m.langTag}
-              size="sm"
-              aria-label={m.textAndSettingsLabel}
-              tabs={[{ value: "transcript", label: recited ? m.tabAyahs : m.tabTranscript }, { value: "subtitles", label: m.tabSubtitles }, ...panels]}
+            <Segments
+              isAlone
+              label={m.textAndSettingsLabel}
+              options={[
+                ["transcript", recited ? m.tabAyahs : m.tabTranscript],
+                ["subtitles", m.tabSubtitles],
+                ["settings", m.tabSettings],
+              ]}
               value={open}
-              onValueChange={(value) => setOpen(value as TextView | Panel)}
+              onChange={setOpen}
             />
           </div>
-          {Opened ? (
-            <div key={open} className="scroll-area min-h-0 flex-1 bg-kumo-base">
-              <Opened />
-            </div>
-          ) : (
-            <TextPanel view={open as TextView} onOpenTranslate={() => setTranslateOpen(true)} className="flex-1" />
-          )}
+          {open === "settings" ? settingsPanel : <TextPanel view={open} onOpenTranslate={onOpenTranslate} className="flex-1" />}
         </main>
       )}
-      <TranslateDialog open={translateOpen} onOpenChange={setTranslateOpen} />
+      <TranslateDialog {...useDialog("translate")} />
+      <RegenerateDialog {...useDialog("again")} />
+      <ShortcutsDialog />
+      <InstallGuide />
       {dialog}
     </div>
   );
@@ -268,28 +291,48 @@ function useLeave() {
 
 /** In these, all keys are their own, also those to undo something. */
 const ELSEWHERE = "textarea, input:not([type=range], [type=color], [type=checkbox], [type=radio]), [role=menu], [role=listbox], [role=dialog]";
+/** A field for a number, while nothing is typed in it: it has no use for spaces, nor anything of its own to undo. */
+const NUMBER = "[role=spinbutton]:not([data-typing])";
+/** While it's open, what is behind it gets none: not even after a click beside it, which takes the focus out of it. */
+const DIALOG = "[role=dialog][data-open]";
 /** These have a use for some of the others. */
 const CONTROLS = "input, select, [role=slider]:not([data-position]), [role=separator]";
 
 /** `arranging`: what is chosen on the picture goes before what is played. */
-function useKeys(arranging: boolean) {
+function useKeys({ arranging, onFind }: { arranging: boolean; onFind: () => void }) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as Element;
-      if (e.defaultPrevented || target.closest(ELSEWHERE)) return;
+      const isNumber = target.matches(NUMBER);
+      if (e.defaultPrevented || (!isNumber && target.closest(ELSEWHERE)) || document.querySelector(DIALOG)) return;
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
         const key = e.key.toLowerCase();
+        if (key === "d" && arranging && !e.shiftKey && !e.repeat && copyChosen()) return e.preventDefault();
         if (key !== "z" && key !== "y") return;
         e.preventDefault();
         if (key === "y" || e.shiftKey) redo();
         else undo();
         return;
       }
-      if (e.altKey || e.ctrlKey || e.metaKey || target.closest(CONTROLS)) return;
-      // On many keyboards, + is typed with Shift.
+      if (e.altKey || e.ctrlKey || e.metaKey || (isNumber && e.key !== " ")) return;
+      // On some keyboards, / is typed with Shift.
+      if (e.key === "/") {
+        e.preventDefault();
+        return onFind();
+      }
+      if (e.key === "?") return openDialog("shortcuts");
+      if (!isNumber && target.closest(CONTROLS)) return;
+      // So is + on many.
       if (e.key === "+" || e.key === "=" || e.key === "-") return zoomBy(e.key === "-" ? 1 / ZOOM_STEP : ZOOM_STEP);
       if (e.shiftKey) return;
-      if (e.key === "s" && !e.repeat) return splitNow();
+      // In a list to choose from, letters go to what starts with them.
+      const isLetter = !e.repeat && !target.closest("[role=combobox]");
+      if (e.key === "s" && isLetter) return splitNow();
+      if (e.key === "t" && isLetter) {
+        // Or it would be the first letter of the text.
+        e.preventDefault();
+        return addText();
+      }
       // With words selected, it would seem to delete these.
       if ((e.key === "Delete" || e.key === "Backspace") && !e.repeat && document.getSelection()?.isCollapsed !== false) {
         return void ((arranging && removeChosen()) || removeCurrent());
@@ -305,5 +348,5 @@ function useKeys(arranging: boolean) {
     };
     addEventListener("keydown", onKeyDown);
     return () => removeEventListener("keydown", onKeyDown);
-  }, [arranging]);
+  }, [arranging, onFind]);
 }

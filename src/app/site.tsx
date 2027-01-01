@@ -1,29 +1,37 @@
 import { Link, LinkButton, Tooltip, TooltipProvider } from "@cloudflare/kumo";
-import { GithubLogoIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect } from "react";
 import { useT } from "./i18n.ts";
+import { GithubIcon } from "./icons.tsx";
 import { InstallButton } from "./InstallButton.tsx";
 import { LocaleButton, ModeButton } from "./parts.tsx";
 import { VERSION } from "./version.ts";
 
-const HOME = import.meta.env.BASE_URL;
-const REPOSITORY = "https://github.com/ghozysamudra/kajian-transcriber";
+export const HOME = import.meta.env.BASE_URL;
+export const REPOSITORY = "https://github.com/ghozysamudra/kajian-transcriber";
 
-/** The top of every page but the workspace. `home` makes the name a link back to the app. */
+/**
+ * The top of every page but the workspace. `home` makes the name a link back to the app.
+ *
+ * What has no room beside its neighbour goes below it: the version below the name on most phones, and the buttons below
+ * both where the page is narrower still. So neither a longer version number nor another button can make them overlap.
+ * Below 22.5rem the name itself takes two lines, and the version is left to the footer's link.
+ */
 export function SiteHeader({ home = false }: { home?: boolean }) {
   const m = useT();
   const name = (
     <>
-      <img src={`${HOME}icon.svg`} alt="" className="size-6" />
+      <img src={`${HOME}icon.svg`} alt="" className="absolute start-0 top-1/2 size-6 -translate-y-1/2" />
       Kajian Transcriber
     </>
   );
-  const nameClass = "flex items-center gap-2.5 rounded-md font-medium whitespace-nowrap";
+  const nameClass = "font-medium max-[22.5rem]:leading-tight";
+  // Close around the text, so that it does not run through the other line.
+  const ring = "-mx-1 rounded-md px-1 outline-kumo-focus focus-visible:outline-2 focus-visible:outline-offset-0";
   return (
-    <header className="flex h-14 items-center justify-between gap-2 px-4 sm:px-6">
-      <div className="flex min-w-0 items-center gap-2">
+    <header className="flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 sm:px-6">
+      <div className="relative flex grow basis-[min-content] flex-wrap items-center gap-x-3 ps-8.5">
         {home ? (
-          <a href={HOME} className={`${nameClass} outline-kumo-focus focus-visible:outline-2 focus-visible:outline-offset-2`}>
+          <a href={HOME} className={`${nameClass} ${ring}`}>
             {name}
           </a>
         ) : (
@@ -32,7 +40,7 @@ export function SiteHeader({ home = false }: { home?: boolean }) {
         <a
           href={`${HOME}changelog.html`}
           aria-label={`${m.changelog}, v${VERSION}`}
-          className="rounded-md px-1 py-1 text-xs text-kumo-subtle tabular-nums outline-kumo-focus hover:text-kumo-default focus-visible:outline-2"
+          className={`relative text-xs text-kumo-subtle tabular-nums after:absolute after:inset-x-0 after:-inset-y-1 hover:text-kumo-default max-[22.5rem]:hidden ${ring}`}
         >
           v{VERSION}
         </a>
@@ -43,7 +51,7 @@ export function SiteHeader({ home = false }: { home?: boolean }) {
         <ModeButton />
         <Tooltip
           content={m.sourceCode}
-          render={<LinkButton href={REPOSITORY} external shape="square" variant="ghost" icon={GithubLogoIcon} aria-label={m.sourceCode} />}
+          render={<LinkButton href={REPOSITORY} external shape="square" variant="ghost" icon={GithubIcon} aria-label={m.sourceCode} />}
         />
       </div>
     </header>

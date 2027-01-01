@@ -977,7 +977,7 @@ function changeAndRemember(part: Partial<Project>) {
   change(part);
 }
 
-/** Moving a slider makes many changes. They are one step to undo, unless this much time passes between two (ms). */
+/** Changing a number or dragging something makes many changes. They are one step to undo, unless this much time passes between two (ms). */
 const PAUSE = 1000;
 let going: { step: { before: Partial<Project> }; key: string; at: number } | null = null;
 
@@ -1002,7 +1002,7 @@ export function revise(part: Partial<Project>, key?: string, pause = PAUSE) {
   changeAndRemember(part);
 }
 
-/** Sliders and color fields change a number or a color, and do that many times. Everything else is a step of its own. */
+/** Numbers and colors change many times until they are right. Everything else is a step of its own. */
 const keyOf = (what: string, part: object): string | undefined =>
   Object.values(part).every((value) => typeof value === "number" || /^#/.test(String(value))) ? `${what} ${Object.keys(part).join()}` : undefined;
 

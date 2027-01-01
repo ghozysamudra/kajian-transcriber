@@ -33,13 +33,17 @@ const AROUND = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{M}\p{N}]*)$/su;
  */
 const piecesOf = (text: string, isApart: boolean) => (isApart && AROUND.exec(text)?.slice(1)) || ["", text, ""];
 
-const kindOf = (line: Shown[]) => (line[0]?.below ? "below" : line.some((w) => w.quran && isArabic(w.text)) ? "verse" : undefined);
+/** In a text that was added, whatever has vowel signs is taken for a verse: nobody said what it is, and the signs need the same room. */
+const isVerse = ({ text, quran }: Shown, isAdded: boolean) => isArabic(text) && (isAdded ? /\p{M}/u.test(text) : Boolean(quran));
+
+const kindOf = (line: Shown[], isAdded: boolean) => (line[0]?.below ? "below" : line.some((w) => isVerse(w, isAdded)) ? "verse" : undefined);
 
 /** The lines of one subtitle in its style, without a position. Has to be inside a `.frame`, which it takes its size from. */
 export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: SubtitleStyle; /** The place of the word being spoken. */ spoken?: number }) {
   const latin = latinFont(style.font);
   const arabic = arabicFont(style.arabicFont);
   const [outlined, shaded] = [style.outline > 0 && !style.box, style.shadow > 0 && !style.box];
+  const isAdded = style.lineHeight !== undefined;
   const css = {
     "--size": style.size,
     "--outline": outlined ? `${style.outline / 100}em` : undefined,
@@ -55,22 +59,28 @@ export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: Su
     "--mark-color": style.highlight === "box" ? readableOn(style.highlightColor) : style.highlightColor,
     "--mark-box": style.highlightColor,
     "--shadow-color": shaded ? `rgb(0 0 0 / ${style.shadow / 100})` : undefined,
+    "--line-height": style.lineHeight,
+    "--letter-spacing": style.letterSpacing ? `${style.letterSpacing / 100}em` : undefined,
     color: style.color,
     fontFamily: `"${latin.css}", "${latin.name}", sans-serif`,
     fontWeight: nearestWeight(latin, style.weight),
     textAlign: style.align,
     textTransform: style.uppercase ? "uppercase" : undefined,
+    // On many screens letters are as wide as whole pixels. Then a text would end its lines elsewhere in a saved video, which is larger.
+    textRendering: isAdded ? "geometricPrecision" : undefined,
     ...(style.box && {
       background: `color-mix(in srgb, ${style.boxColor} ${style.boxOpacity * 100}%, transparent)`,
       borderRadius: `${style.boxRadius / 100}em`,
       padding: `${style.boxPadY / 100}em ${style.boxPadX / 100}em`,
     }),
+    // Lines as even as possible are for a width that follows from them.
+    ...(style.isFixed && { width: "auto", textWrap: "wrap" }),
   } as CSSProperties;
 
   return (
     <span className="subtitle" style={css} data-highlight={style.highlight} data-shadow={shaded ? (outlined ? "outline" : "letters") : undefined}>
       {lines.map((line, l) => (
-        <span key={l} dir={readsRightToLeft(line) ? "rtl" : "ltr"} className={kindOf(line)}>
+        <span key={l} dir={readsRightToLeft(line) ? "rtl" : "ltr"} className={kindOf(line, isAdded)}>
           {(line[0]?.below ? [{ arabic: false, words: line }] : scriptRuns(line)).map((run, r) => {
             const words = run.words.map((w, i) => {
               const isApart = !run.arabic && readsRightToLeft(line) && !isReference(w);

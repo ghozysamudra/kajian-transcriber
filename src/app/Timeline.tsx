@@ -1,4 +1,3 @@
-import { MagnifyingGlassMinusIcon, MagnifyingGlassPlusIcon } from "@phosphor-icons/react";
 import { type KeyboardEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef } from "react";
 import { clock, exact } from "../export/plain.ts";
 import { startsOf } from "../pipeline/clips.ts";
@@ -15,6 +14,7 @@ import { QURAN_FONT, writtenIn } from "../style/fonts.ts";
 import { arranged } from "./arranged.ts";
 import { type Bar, ROW, rowCount, useBarDrag, useBars } from "./bars.ts";
 import { useT } from "./i18n.ts";
+import { ZoomInIcon, ZoomOutIcon } from "./icons.tsx";
 import { IconButton } from "./parts.tsx";
 import { useMode } from "./theme.ts";
 import { fitZoom, rulerSteps, setZoom, setZoomLevel, zoom, ZOOM_STEP, zoomBy, zoomByPinch, zoomByWheel, zoomLevel } from "./zoom.ts";
@@ -403,7 +403,7 @@ function Zoom() {
   const m = useT();
   return (
     <div role="group" aria-label={m.zoomLabel} className="flex shrink-0 items-center gap-1">
-      <IconButton size="sm" label={m.zoomOut} icon={MagnifyingGlassMinusIcon} disabled={level <= 0} onClick={() => zoomBy(1 / ZOOM_STEP)} />
+      <IconButton size="sm" label={m.zoomOut} icon={ZoomOutIcon} disabled={level <= 0} onClick={() => zoomBy(1 / ZOOM_STEP)} />
       <input
         type="range"
         aria-label={m.zoomLabel}
@@ -415,7 +415,7 @@ function Zoom() {
         value={level}
         onChange={(e) => setZoomLevel(e.target.valueAsNumber)}
       />
-      <IconButton size="sm" label={m.zoomIn} icon={MagnifyingGlassPlusIcon} disabled={level >= 1} onClick={() => zoomBy(ZOOM_STEP)} />
+      <IconButton size="sm" label={m.zoomIn} icon={ZoomInIcon} disabled={level >= 1} onClick={() => zoomBy(ZOOM_STEP)} />
     </div>
   );
 }

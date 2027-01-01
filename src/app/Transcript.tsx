@@ -1,5 +1,4 @@
 import { Button, DropdownMenu } from "@cloudflare/kumo";
-import { ArrowLineUpIcon, CopyIcon, DotsThreeIcon, EarIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import { memo, useMemo } from "react";
 import { clock, paragraphs } from "../export/plain.ts";
 import { lineText } from "../pipeline/text.ts";
@@ -10,6 +9,7 @@ import { editText, setParagraph } from "../state/session.ts";
 import { hearAgain } from "./actions.ts";
 import { Editor } from "./Editor.tsx";
 import { useT } from "./i18n.ts";
+import { CopyIcon, EditIcon, HearIcon, MergeIcon, MoreIcon } from "./icons.tsx";
 import { copyText } from "./parts.tsx";
 import { directionOf, follow, type Found, foundIn, sameFound, sameWords, Words } from "./Words.tsx";
 
@@ -97,16 +97,16 @@ function ParagraphMenu({ from, words, onEdit }: { from: number; words: Word[]; o
   const track = useActiveTrack();
   const m = useT();
   return (
-    <div className="flex items-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
-      <Button variant="ghost" size="xs" shape="square" icon={PencilSimpleIcon} aria-label={m.editParagraph} onClick={onEdit} />
+    <div className="flex items-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100 pointer-coarse:*:size-8">
+      <Button variant="ghost" size="xs" shape="square" icon={EditIcon} aria-label={m.editParagraph} onClick={onEdit} />
       <DropdownMenu>
-        <DropdownMenu.Trigger render={<Button variant="ghost" size="xs" shape="square" icon={DotsThreeIcon} aria-label={m.moreForParagraph} />} />
+        <DropdownMenu.Trigger render={<Button variant="ghost" size="xs" shape="square" icon={MoreIcon} aria-label={m.moreForParagraph} />} />
         <DropdownMenu.Content align="end">
           <DropdownMenu.Item icon={CopyIcon} onClick={() => void copyText(lineText(words), m.paragraphCopied)}>
             {m.copy}
           </DropdownMenu.Item>
           {from > 0 && (
-            <DropdownMenu.Item icon={ArrowLineUpIcon} onClick={() => setParagraph(from, false)}>
+            <DropdownMenu.Item icon={MergeIcon} onClick={() => setParagraph(from, false)}>
               {m.joinAbove}
             </DropdownMenu.Item>
           )}
@@ -116,7 +116,7 @@ function ParagraphMenu({ from, words, onEdit }: { from: number; words: Word[]; o
               <DropdownMenu.Group>
                 <DropdownMenu.Label>{m.listenAgainAs}</DropdownMenu.Label>
                 {LANGS.map((lang) => (
-                  <DropdownMenu.Item key={lang} icon={EarIcon} onClick={() => hearAgain(from, from + words.length, lang)}>
+                  <DropdownMenu.Item key={lang} icon={HearIcon} onClick={() => hearAgain(from, from + words.length, lang)}>
                     {m.langs[lang]}
                   </DropdownMenu.Item>
                 ))}

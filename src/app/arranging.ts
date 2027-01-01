@@ -1,11 +1,13 @@
 import { outputDimensions } from "../export/draw.ts";
 import { AddError, readImage, readVideo } from "../media/added.ts";
-import type { Layer } from "../scene/scene.ts";
+import { dragged, placedAt } from "../scene/drag.ts";
+import { LETTERING, titleOf } from "../scene/lettering.ts";
+import { type Layer, rectOf } from "../scene/scene.ts";
 import type { Project } from "../state/library.ts";
-import { addLayer, removeLayer, replaceFile, setLayer } from "../state/layers.ts";
-import { framePicture, layersOf, RECORDING } from "../state/scene.ts";
+import { addLayer, copyLayer, removeLayer, replaceFile, setLayer } from "../state/layers.ts";
+import { framePicture, layersOf, ratioOf, RECORDING } from "../state/scene.ts";
 import { session } from "../state/session.ts";
-import { arranged, BACKDROP, choose } from "./arranged.ts";
+import { arranged, BACKDROP, choose, textSizes, write } from "./arranged.ts";
 import { t } from "./i18n.ts";
 import { showError, toasts, undoable } from "./parts.tsx";
 
@@ -47,7 +49,7 @@ const APART = 4;
 
 /** Where something new goes: behind sound alone it covers the frame, otherwise it's in the middle and no larger than it is. */
 function placeOf({ width, height, clear }: Read, project: Project): Pick<Layer, "x" | "y" | "scale" | "fill"> {
-  const layers = layersOf(project).filter(({ shade }) => !shade);
+  const layers = layersOf(project).filter(({ shade, text }) => !shade && !text);
   if (layers.length === 0 && !clear) return { x: 50, y: 50, scale: 1, fill: true };
   const frame = outputDimensions(framePicture(project), project.shape, "1080p");
   let at = 50;
@@ -84,13 +86,54 @@ export function addShade() {
   if (added) choose(added.id);
 }
 
+/** From one new text to the next (%), and so near to each other they would be in the same place. */
+const BELOW = 14;
+
+/** Puts a text on the picture, in the fonts of the subtitles and where these aren't, and goes on to what it says. */
+export function addText() {
+  const { project } = session.get();
+  if (!project) return;
+  const { font, arabicFont, arabicScale, color, box, y: below } = project.style;
+  const text = { ...LETTERING, content: t().newText, font, arabicFont, arabicScale, color: box ? LETTERING.color : color };
+  const layer = { kind: "text", name: "", text, width: 0, height: text.size * text.lineHeight, x: 50, y: 50, scale: 1, opacity: 1, radius: 0 } as const;
+  const side = below < 35 ? 1 : -1;
+  const taken = layersOf(project).filter((other) => other.text);
+  let { y } = placedAt({ ...layer, id: "" }, frameOf(project), 0, side);
+  while (Math.abs(y - 50) > BELOW && taken.some((other) => Math.abs(other.y - y) < BELOW / 2)) y -= side * BELOW;
+  const added = addLayer({ ...layer, y });
+  if (added) write(added.id);
+}
+
+const frameOf = (project: Project) => ({ width: ratioOf(project), height: 1 });
+
+/** Puts another one like the chosen layer on the picture; false: nothing is chosen that could be. */
+export function copyChosen(): boolean {
+  const { project } = session.get();
+  const layer = project && layersOf(project).find(({ id }) => id === arranged.get().chosen);
+  if (!layer || layer.id === RECORDING) return false;
+  const copy = copyLayer(layer.id, layer.shade || layer.fill ? {} : besides(layer, project));
+  if (copy) choose(copy);
+  return true;
+}
+
+/** Where a copy of a layer goes: a text below it, or above it at the lower edge, and everything else a little to the side. */
+function besides(layer: Layer, project: Project): Pick<Layer, "x" | "y"> {
+  const frame = frameOf(project);
+  const there = { ...layer, ...textSizes.get()[layer.id] };
+  const { y, height } = rectOf(there, frame);
+  const isLast = y + 2 * height > frame.height;
+  const { guides: _, ...place } = layer.text ? dragged(there, frame, 0, isLast ? -height : height) : dragged(there, frame, APART / 100, APART / 100);
+  return place;
+}
+
 /** Gives a layer another file, in the same place. */
 export const replaceWith = (layer: Layer, file: File) =>
   withFile(file, layer.kind === "video" ? "video" : "image", ({ blob, name, width, height, duration, sound }) =>
     replaceFile(layer.id, { name, width, height, duration, volume: sound ? (layer.volume ?? 0) : undefined }, blob),
   );
 
-export const nameOf = (layer: Layer) => (layer.id === RECORDING ? t().layerRecording : layer.shade ? t().layerShade : layer.name);
+/** What a layer is called; a text by what it says. */
+export const nameOf = (layer: Layer) => (layer.id === RECORDING ? t().layerRecording : layer.shade ? t().layerShade : layer.text ? titleOf(layer.text) || t().emptyText : layer.name);
 
 /** Removes the chosen layer; false: nothing is chosen that could be. */
 export function removeChosen(): boolean {

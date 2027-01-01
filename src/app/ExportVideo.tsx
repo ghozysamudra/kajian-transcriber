@@ -1,5 +1,4 @@
-import { Banner, Button, Dialog, Input, Meter, Tabs } from "@cloudflare/kumo";
-import { WarningIcon } from "@phosphor-icons/react";
+import { Banner, Button, Dialog, Input, Meter } from "@cloudflare/kumo";
 import { useEffect, useRef, useState } from "react";
 import { type ExportResolution, outputDimensions, parseClock, resolutionsFor } from "../export/draw.ts";
 import { clock } from "../export/plain.ts";
@@ -11,11 +10,12 @@ import { files } from "../state/files.ts";
 import { currentTime } from "../state/playback.ts";
 import { framePicture, layersOf, sceneOf } from "../state/scene.ts";
 import { currentFile, session, useSession } from "../state/session.ts";
-import { useStore } from "../state/store.ts";
+import { createStore, useStore } from "../state/store.ts";
 import { versesTimed } from "../state/timing.ts";
 import { Relink } from "./Relink.tsx";
 import { t, useT } from "./i18n.ts";
-import { minutes, Row, showError, toasts } from "./parts.tsx";
+import { WarningIcon } from "./icons.tsx";
+import { minutes, Row, Segments, showError, toasts } from "./parts.tsx";
 
 interface SavePickerWindow {
   showSaveFilePicker?: (options?: {
@@ -31,6 +31,9 @@ const HEAVY = 1920 * 1080 * 1200;
 
 const cancelled = (signal: AbortSignal) =>
   new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+
+/** How much of a video is saved, in percent. */
+export const saving = createStore<{ percent: number | null }>({ percent: null });
 
 /** Dialog for burning the styled subtitles into an MP4 video locally in the browser. */
 export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -59,6 +62,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   const moves = layers.some(({ kind }) => kind === "recording" || kind === "video");
   const missing = layers.filter(({ file }) => file && loaded[file] === null).map(({ name }) => `“${name}”`);
   const busy = progress !== null;
+  const percent = progress && (progress.phase === "encode" ? Math.floor(progress.done * 100) : 0);
   const supported = typeof VideoEncoder !== "undefined";
   const canStream = typeof (window as unknown as SavePickerWindow).showSaveFilePicker === "function";
   const sizes = resolutionsFor(picture, shape);
@@ -101,6 +105,11 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
     addEventListener("beforeunload", warn);
     return () => removeEventListener("beforeunload", warn);
   }, [busy]);
+
+  useEffect(() => {
+    saving.set({ percent });
+    return () => saving.set({ percent: null });
+  }, [percent]);
 
   if (!project) return null;
 
@@ -176,6 +185,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
         setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
       }
       toasts.add({
+        variant: "success",
         title: t().savedFile(filename),
         description: `${frame.width} × ${frame.height}, ${clock(clipLength)}`,
       });
@@ -196,7 +206,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   };
 
   const progressLabel =
-    progress?.phase === "layout" ? m.videoPreparingSubtitles : m.videoExportingPct(Math.floor((progress?.done ?? 0) * 100));
+    progress?.phase === "layout" ? m.videoPreparingSubtitles : m.videoExportingPct(percent ?? 0);
   const progressDetail =
     progress?.phase === "encode"
       ? progress.left !== undefined
@@ -219,7 +229,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
           <div className="mt-4">
             <Banner
               variant="error"
-              icon={<WarningIcon weight="fill" />}
+              icon={<WarningIcon filled />}
               title={m.videoUnsupportedTitle}
               description={m.videoUnsupportedDesc}
             />
@@ -247,15 +257,14 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
             {missing.length > 0 && <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-strong">{m.videoWithoutLayers(missing.join(", "))}</p>}
 
             <Row label={m.rangeLabel}>
-              <Tabs
-                size="sm"
-                aria-label={m.rangeAria}
-                tabs={[
-                  { value: "full", label: m.rangeFull },
-                  { value: "clip", label: m.rangeClip },
+              <Segments
+                label={m.rangeAria}
+                options={[
+                  ["full", m.rangeFull],
+                  ["clip", m.rangeClip],
                 ]}
                 value={mode}
-                onValueChange={(value) => setMode(value as "full" | "clip")}
+                onChange={setMode}
               />
             </Row>
 
@@ -277,41 +286,38 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
 
             {sizes.length > 1 && (
               <Row label={m.sizeLabel}>
-                <Tabs
-                  size="sm"
-                  aria-label={m.resSizeAria}
-                  tabs={sizes.map((value) => ({ value, label: value === "original" ? m.resOriginal : value === "2160p" ? "4K" : value }))}
+                <Segments
+                  label={m.resSizeAria}
+                  options={sizes.map((size) => [size, size === "original" ? m.resOriginal : size === "2160p" ? "4K" : size])}
                   value={effectiveRes}
-                  onValueChange={(value) => setResolution(value as ExportResolution)}
+                  onChange={setResolution}
                 />
               </Row>
             )}
 
             {moves && (
               <Row label={m.fpsLabel}>
-                <Tabs
-                  size="sm"
-                  aria-label={m.fpsAria}
-                  tabs={[
-                    { value: "original", label: m.fpsOriginal },
-                    { value: "30", label: m.fps30 },
+                <Segments
+                  label={m.fpsAria}
+                  options={[
+                    ["original", m.fpsOriginal],
+                    ["30", m.fps30],
                   ]}
                   value={fpsCap}
-                  onValueChange={(value) => setFpsCap(value as "original" | "30")}
+                  onChange={setFpsCap}
                 />
               </Row>
             )}
 
             <Row label={m.qualityLabel}>
-              <Tabs
-                size="sm"
-                aria-label={m.qualityAria}
-                tabs={[
-                  { value: "medium", label: m.qualityStandard },
-                  { value: "high", label: m.qualityHigh },
+              <Segments
+                label={m.qualityAria}
+                options={[
+                  ["medium", m.qualityStandard],
+                  ["high", m.qualityHigh],
                 ]}
                 value={quality}
-                onValueChange={(value) => setQuality(value as VideoExportQuality)}
+                onChange={setQuality}
               />
             </Row>
 

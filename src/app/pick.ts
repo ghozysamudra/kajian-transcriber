@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { type FileLink, rememberLink } from "../state/link.ts";
 import { t } from "./i18n.ts";
 
@@ -62,6 +63,39 @@ export async function droppedFile(data: DataTransfer): Promise<File | undefined>
   const link = await item?.getAsFileSystemHandle?.().catch(() => null);
   if (file && link?.kind === "file") rememberLink(file, link as FileLink);
   return file;
+}
+
+/** Takes files that are dropped anywhere on the page, which they would otherwise replace. True while they are above it. */
+export function useDrop(onDrop: (dropped: DataTransfer) => void): boolean {
+  const [isOver, setOver] = useState(false);
+  const latest = useRef(onDrop);
+  latest.current = onDrop;
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setOver(true);
+    };
+    const leave = (e: DragEvent) => {
+      if (!e.relatedTarget) setOver(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!e.dataTransfer || !hasFiles(e)) return;
+      e.preventDefault();
+      setOver(false);
+      latest.current(e.dataTransfer);
+    };
+    addEventListener("dragover", over);
+    addEventListener("dragleave", leave);
+    addEventListener("drop", drop);
+    return () => {
+      removeEventListener("dragover", over);
+      removeEventListener("dragleave", leave);
+      removeEventListener("drop", drop);
+    };
+  }, []);
+  return isOver;
 }
 
 function chooseWithInput(accept: string, isMany: boolean, onFiles: (files: File[]) => void) {

@@ -1,4 +1,4 @@
-import { Button, Dialog, Tabs } from "@cloudflare/kumo";
+import { Button, Dialog } from "@cloudflare/kumo";
 import { useEffect, useState } from "react";
 import { clock } from "../export/plain.ts";
 import type { Lang } from "../pipeline/types.ts";
@@ -8,7 +8,7 @@ import { type AgainOptions, regenerate, session, useSession } from "../state/ses
 import { currentPart } from "./cutting.ts";
 import { ARABIC, LanguagePicker, SpeedPicker, useModelNote } from "./hearing.tsx";
 import { t, useT } from "./i18n.ts";
-import { Row, showError, toasts, undoable } from "./parts.tsx";
+import { Row, Segments, showError, toasts, undoable } from "./parts.tsx";
 import { Relink } from "./Relink.tsx";
 import { SurahPicker } from "./SurahPicker.tsx";
 
@@ -79,15 +79,14 @@ function Choices({ onDone }: { onDone: () => void }) {
         <div className="mt-5 flex flex-col gap-5">
           {canChoose && (
             <Row label={m.regenerateScope}>
-              <Tabs
-                size="sm"
-                aria-label={m.regenerateScope}
-                tabs={[
-                  { value: "all", label: m.regenerateAll },
-                  { value: "part", label: m.regeneratePart },
+              <Segments
+                label={m.regenerateScope}
+                options={[
+                  ["all", m.regenerateAll],
+                  ["part", m.regeneratePart],
                 ]}
                 value={onlyPart ? "part" : "all"}
-                onValueChange={(value) => setOnlyPart(value === "part")}
+                onChange={(scope) => setOnlyPart(scope === "part")}
               />
             </Row>
           )}

@@ -1,5 +1,4 @@
 import { Button, cn } from "@cloudflare/kumo";
-import { BookOpenTextIcon, BookmarkSimpleIcon, CheckIcon, PencilSimpleIcon, PlayIcon, PlusIcon, WarningIcon } from "@phosphor-icons/react";
 import { memo, type RefObject, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { clock } from "../export/plain.ts";
 import { numberOf } from "../pipeline/ayahs.ts";
@@ -16,6 +15,7 @@ import { useStore } from "../state/store.ts";
 import { AyahEditor } from "./AyahEditor.tsx";
 import { Editor } from "./Editor.tsx";
 import { t, useT } from "./i18n.ts";
+import { BookIcon, BookmarkIcon, CheckIcon, EditIcon, PlayIcon, PlusIcon, WarningIcon } from "./icons.tsx";
 import { IconButton, showError, toasts, undoable, undoButton } from "./parts.tsx";
 import { SurahPicker } from "./SurahPicker.tsx";
 import type { Editing } from "./Transcript.tsx";
@@ -73,7 +73,7 @@ export function RecitationStrip({ list }: { list: RefObject<HTMLElement | null> 
   return (
     <div className="flex shrink-0 flex-col gap-1.5 border-y border-kumo-hairline bg-kumo-tint/60 px-4 py-1.5">
       <div className="flex min-h-6.5 items-center gap-2">
-        <BookOpenTextIcon size={16} className="shrink-0 text-kumo-subtle" aria-hidden />
+        <BookIcon size={16} className="shrink-0 text-kumo-subtle" aria-hidden />
         <p className="min-w-0 flex-1 truncate text-xs" title={passages.join(", ")}>
           {count > 0 ? (
             <>
@@ -183,10 +183,10 @@ const Item = memo(
             </button>
             <h3 className={cn("min-w-0 flex-1 truncate text-xs", isVerse && "font-medium")}>{name}</h3>
             {!locked && !editing && (
-              <div className="flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+              <div className="flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 pointer-coarse:*:size-8">
                 <IconButton size="xs" label={m.playFromHere} icon={PlayIcon} disabled={!playable} onClick={() => go(true)} />
-                {!isVerse && <IconButton size="xs" label={m.makeAyah} icon={BookmarkSimpleIcon} onClick={() => onEdit({ from, verse: true })} />}
-                <IconButton size="xs" label={isVerse ? m.editAyah(name) : m.edit} icon={PencilSimpleIcon} onClick={() => onEdit({ from })} />
+                {!isVerse && <IconButton size="xs" label={m.makeAyah} icon={BookmarkIcon} onClick={() => onEdit({ from, verse: true })} />}
+                <IconButton size="xs" label={isVerse ? m.editAyah(name) : m.edit} icon={EditIcon} onClick={() => onEdit({ from })} />
               </div>
             )}
           </div>

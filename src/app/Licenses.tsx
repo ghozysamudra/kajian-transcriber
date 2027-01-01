@@ -1,6 +1,6 @@
 import { Badge, Link } from "@cloudflare/kumo";
-import { CaretRightIcon } from "@phosphor-icons/react";
 import { useLocale, useT } from "./i18n.ts";
+import { CaretRightIcon } from "./icons.tsx";
 import { SitePage } from "./site.tsx";
 import { WORKS } from "./works.ts";
 

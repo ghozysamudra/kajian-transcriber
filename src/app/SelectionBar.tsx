@@ -1,5 +1,4 @@
 import { Button } from "@cloudflare/kumo";
-import { BookOpenTextIcon, EarIcon, PencilSimpleIcon, PlayIcon } from "@phosphor-icons/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isArabic } from "../pipeline/text.ts";
 import { LANGS } from "../pipeline/types.ts";
@@ -8,6 +7,8 @@ import { seek } from "../state/playback.ts";
 import { session, useSession } from "../state/session.ts";
 import { hearAgain } from "./actions.ts";
 import { useT } from "./i18n.ts";
+import { BookIcon, EditIcon, HearIcon, PlayIcon } from "./icons.tsx";
+import { IconButton } from "./parts.tsx";
 
 interface Selected {
   from: number;
@@ -83,6 +84,7 @@ export function SelectionBar({ list, onEdit, onFindVerse }: { list: RefObject<HT
     const below = box.bottom + 8 + height < innerHeight;
     bar.current.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, box.left + box.width / 2 - width / 2))}px`;
     bar.current.style.top = `${below ? box.bottom + 8 : Math.max(8, box.top - height - 8)}px`;
+    bar.current.style.setProperty("--from", below ? "-0.25rem" : "0.25rem");
   }, [selected]);
   if (!selected) return null;
   const { from, to } = selected;
@@ -94,37 +96,26 @@ export function SelectionBar({ list, onEdit, onFindVerse }: { list: RefObject<HT
       data-selection-bar
       role="toolbar"
       aria-label={to - from === 1 ? m.selectedOneWord : m.selectedWords(to - from)}
-      className="fixed z-20 flex items-center gap-1 rounded-lg bg-kumo-base p-1 shadow-lg ring ring-kumo-line"
+      className="appear fixed z-20 flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-1 rounded-lg bg-kumo-base p-1 shadow-lg ring ring-kumo-line"
       onPointerDown={(e) => e.preventDefault()}
     >
       <Button
         size="sm"
         variant="ghost"
-        shape="square"
-        icon={PlayIcon}
-        aria-label={m.playFromHere}
-        disabled={!playable}
-        onClick={() => seek(activeWordsOf(session.get().project)[from]?.start ?? 0, true)}
-      />
-      <Button
-        size="sm"
-        variant="ghost"
-        shape="square"
-        icon={PencilSimpleIcon}
-        aria-label={m.edit}
+        icon={EditIcon}
         onClick={() => {
           clear();
           onEdit(from, to);
         }}
-      />
+      >
+        {m.edit}
+      </Button>
+      <IconButton size="sm" label={m.playFromHere} icon={PlayIcon} disabled={!playable} onClick={() => seek(activeWordsOf(session.get().project)[from]?.start ?? 0, true)} />
       {arabic && (
-        <Button
+        <IconButton
           size="sm"
-          variant="ghost"
-          shape="square"
-          icon={BookOpenTextIcon}
-          aria-label={m.findVerse}
-          title={m.findVerse}
+          label={m.findVerse}
+          icon={BookIcon}
           onClick={() => {
             clear();
             onFindVerse(from, to);
@@ -135,7 +126,7 @@ export function SelectionBar({ list, onEdit, onFindVerse }: { list: RefObject<HT
       {track === "original" && !recited && (
         <>
           <span className="ms-1 flex items-center gap-1.5 border-s border-kumo-hairline ps-2 text-xs text-kumo-subtle">
-            <EarIcon size={14} aria-hidden />
+            <HearIcon size={14} aria-hidden />
             <span className="max-sm:sr-only">{m.listenAgainAs}</span>
           </span>
           {LANGS.map((lang) => (

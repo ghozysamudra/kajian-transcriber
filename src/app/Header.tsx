@@ -1,10 +1,11 @@
 import { Button } from "@cloudflare/kumo";
-import { ArrowLeftIcon, ArrowUUpLeftIcon, ArrowUUpRightIcon, TranslateIcon } from "@phosphor-icons/react";
 import { canGoTo, redo, rename, undo, useSession } from "../state/session.ts";
 import { ExportMenu } from "./ExportMenu.tsx";
 import { useT } from "./i18n.ts";
-import { InstallButton } from "./InstallButton.tsx";
-import { IconButton, LocaleButton, ModeButton } from "./parts.tsx";
+import { BackIcon, RedoIcon, TranslateIcon, UndoIcon } from "./icons.tsx";
+import { REDO_KEYS, UNDO_KEYS } from "./keys.ts";
+import { MoreMenu } from "./MoreMenu.tsx";
+import { IconButton } from "./parts.tsx";
 
 export function Header({ onLeave, onOpenTranslate }: { onLeave: () => void; onOpenTranslate: () => void }) {
   const name = useSession((s) => s.project?.name ?? "");
@@ -16,8 +17,8 @@ export function Header({ onLeave, onOpenTranslate }: { onLeave: () => void; onOp
   const recited = useSession((s) => s.project?.murottal !== undefined);
   const m = useT();
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-kumo-hairline bg-kumo-base px-3">
-      <IconButton label={m.allTranscripts} icon={ArrowLeftIcon} onClick={onLeave} />
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-kumo-hairline bg-kumo-base px-3 max-sm:gap-1">
+      <IconButton label={m.allTranscripts} icon={BackIcon} onClick={onLeave} />
       <h1 className="min-w-0 flex-1">
         <input
           aria-label={m.transcriptNameLabel}
@@ -28,19 +29,13 @@ export function Header({ onLeave, onOpenTranslate }: { onLeave: () => void; onOp
           onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && e.currentTarget.blur()}
         />
       </h1>
-      <div className="flex items-center gap-1">
-        <IconButton label={m.undo} icon={ArrowUUpLeftIcon} disabled={!canUndo} onClick={undo} />
-        <IconButton label={m.redo} icon={ArrowUUpRightIcon} disabled={!canRedo} onClick={redo} />
-        <span className="max-sm:hidden">
-          <InstallButton compact />
-        </span>
-        <LocaleButton />
-        <span className="max-sm:hidden">
-          <ModeButton />
-        </span>
+      <div className="flex shrink-0 items-center gap-1 max-sm:gap-0">
+        <IconButton label={m.undo} keys={UNDO_KEYS} icon={UndoIcon} disabled={!canUndo} onClick={undo} />
+        <IconButton className="max-[22.5rem]:hidden" label={m.redo} keys={REDO_KEYS} icon={RedoIcon} disabled={!canRedo} onClick={redo} />
+        <MoreMenu />
       </div>
       {!recited && (
-        <Button variant="secondary" icon={TranslateIcon} disabled={empty || translating} onClick={onOpenTranslate}>
+        <Button variant="secondary" className="max-sm:hidden" icon={TranslateIcon} disabled={empty || translating} onClick={onOpenTranslate}>
           <span className="max-md:sr-only">{m.translateBtn}</span>
         </Button>
       )}

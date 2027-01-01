@@ -1,5 +1,5 @@
 import { Banner, Button, Meter } from "@cloudflare/kumo";
-import { WarningIcon } from "@phosphor-icons/react";
+import { useEffect, useRef } from "react";
 import { clock } from "../export/plain.ts";
 import { heardOf, lengthOf } from "../state/cut.ts";
 import {
@@ -7,15 +7,34 @@ import {
   closeProject,
   isUnfinished,
   type Session,
+  session,
   stopTranscription,
   stopTranslation,
   useSession,
 } from "../state/session.ts";
 import { loadTranslateConfig } from "../translate/config.ts";
 import { goOn } from "./actions.ts";
-import { type Messages, useT } from "./i18n.ts";
-import { megabytes, minutes } from "./parts.tsx";
+import { type Messages, t, useT } from "./i18n.ts";
+import { WarningIcon } from "./icons.tsx";
+import { megabytes, minutes, toasts } from "./parts.tsx";
 import { formatGeminiError, runTranslationWithToast } from "./TranslateDialog.tsx";
+
+/**
+ * Says so when a recording is transcribed: until then, people do something else. What is heard again says it by itself, and
+ * so do the verses of a recitation.
+ */
+function useDoneToast() {
+  const isHearing = useSession((s) => s.progress !== null && !s.progress.again);
+  const wasHearing = useRef(false);
+  useEffect(() => {
+    const { project, error } = session.get();
+    const isDone = wasHearing.current && !isHearing && project && !project.murottal && project.words.length > 0 && !error;
+    wasHearing.current = isHearing;
+    if (!isDone || isUnfinished({ heard: heardOf(project), duration: lengthOf(project) })) return;
+    const m = t();
+    toasts.add({ variant: "success", title: m.transcribed, description: m.transcribedDesc(project.words.length.toLocaleString(m.langTag), clock(lengthOf(project))) });
+  }, [isHearing]);
+}
 
 /** How far transcription or translation is, or why either stopped. */
 export function Status({ onOpenTranslate }: { onOpenTranslate: () => void }) {
@@ -27,6 +46,7 @@ export function Status({ onOpenTranslate }: { onOpenTranslate: () => void }) {
   const heard = useSession((s) => (s.project ? heardOf(s.project) : 0));
   const empty = useSession((s) => !s.project?.words.length);
   const m = useT();
+  useDoneToast();
 
   const retryTranslation = () => {
     if (!translationError) return;
@@ -46,7 +66,7 @@ export function Status({ onOpenTranslate }: { onOpenTranslate: () => void }) {
         <div className="shrink-0 border-b border-kumo-hairline p-3">
           <Banner
             variant="error"
-            icon={<WarningIcon weight="fill" />}
+            icon={<WarningIcon filled />}
             title={empty ? m.errorEmptyTitle : m.errorStoppedTitle}
             description={error.message}
             action={
@@ -78,7 +98,7 @@ export function Status({ onOpenTranslate }: { onOpenTranslate: () => void }) {
         <div className="shrink-0 border-b border-kumo-hairline p-3">
           <Banner
             variant="error"
-            icon={<WarningIcon weight="fill" />}
+            icon={<WarningIcon filled />}
             title={m.errorTranslationTitle}
             description={formatGeminiError(translationError.code, translationError.message, m)}
             action={

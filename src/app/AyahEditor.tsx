@@ -1,5 +1,4 @@
 import { Button, Input, Select } from "@cloudflare/kumo";
-import { CrosshairSimpleIcon, MinusIcon, PlayIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { parseClock } from "../export/draw.ts";
 import { exact } from "../export/plain.ts";
@@ -10,6 +9,7 @@ import { textsOf } from "../state/murottal.ts";
 import { currentTime, seek } from "../state/playback.ts";
 import { replaceOriginal, session, useSession } from "../state/session.ts";
 import { useT } from "./i18n.ts";
+import { MinusIcon, PlayheadIcon, PlayIcon, PlusIcon, TrashIcon } from "./icons.tsx";
 import { IconButton, showError } from "./parts.tsx";
 import { SurahPicker } from "./SurahPicker.tsx";
 import { follow } from "./Words.tsx";
@@ -161,7 +161,7 @@ export function TimeField({ label, value, onChange, onPick = (time) => onChange(
       <IconButton size="sm" label={m.earlier(label)} icon={MinusIcon} onClick={() => step(-STEP)} />
       <Input size="sm" aria-label={label} aria-invalid={problemId !== undefined} aria-describedby={problemId} className="w-20 text-center tabular-nums" value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} />
       <IconButton size="sm" label={m.later(label)} icon={PlusIcon} onClick={() => step(STEP)} />
-      <IconButton size="sm" label={m.atPlayhead(label)} icon={CrosshairSimpleIcon} onClick={() => onPick(currentTime())} />
+      <IconButton size="sm" label={m.atPlayhead(label)} icon={PlayheadIcon} onClick={() => onPick(currentTime())} />
     </div>
   );
 }

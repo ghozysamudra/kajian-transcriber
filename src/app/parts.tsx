@@ -1,8 +1,10 @@
-import { Button, type ButtonProps, cn, createKumoToastManager, Slider, Switch, Tooltip } from "@cloudflare/kumo";
-import { MoonIcon, SunIcon, TranslateIcon } from "@phosphor-icons/react";
+import { Button, type ButtonProps, cn, createKumoToastManager, Switch, Tabs, Tooltip } from "@cloudflare/kumo";
 import { type ReactNode, type Ref, useSyncExternalStore } from "react";
 import { session, undoFrom } from "../state/session.ts";
-import { setLocale, t, useLocale, useT } from "./i18n.ts";
+import { Marked } from "./find.tsx";
+import { type SettingId, setLocale, t, useLocale, useT } from "./i18n.ts";
+import { GlobeIcon, IconSwap, MoonIcon, SunIcon } from "./icons.tsx";
+import { Setting } from "./settings.tsx";
 import { setMode, useMode } from "./theme.ts";
 
 /** Short messages at the edge of the screen, also from outside of components. */
@@ -33,15 +35,40 @@ export async function copyText(text: string, done: string) {
   }
 }
 
+/** Keys that are pressed together. */
+export const Keys = ({ children }: { children: readonly string[] }) => (
+  <span className="inline-flex gap-0.5">
+    {children.map((key) => (
+      <kbd key={key} className="key">
+        {key}
+      </kbd>
+    ))}
+  </span>
+);
+
+interface IconButtonProps extends Omit<ButtonProps, "children" | "aria-label" | "shape"> {
+  label: string;
+  /** The keys that do the same. */
+  keys?: readonly string[];
+  ref?: Ref<HTMLButtonElement>;
+}
+
 /** A button that is only an icon: its name shows as a tooltip. */
-export function IconButton({ label, ...props }: Omit<ButtonProps, "children" | "aria-label" | "shape"> & { label: string; ref?: Ref<HTMLButtonElement> }) {
-  return <Tooltip content={label} render={<Button shape="square" variant="ghost" aria-label={label} {...(props as object)} />} />;
+export function IconButton({ label, keys, ...props }: IconButtonProps) {
+  const content = keys ? (
+    <span className="flex items-center gap-2">
+      {label} <Keys>{keys}</Keys>
+    </span>
+  ) : (
+    label
+  );
+  return <Tooltip content={content} render={<Button shape="square" variant="ghost" aria-label={label} {...(props as object)} />} />;
 }
 
 export function ModeButton() {
   const dark = useMode() === "dark";
   const m = useT();
-  return <IconButton label={dark ? m.lightMode : m.darkMode} icon={dark ? SunIcon : MoonIcon} onClick={() => setMode(dark ? "light" : "dark")} />;
+  return <IconButton label={dark ? m.lightMode : m.darkMode} icon={<IconSwap swapped={dark} from={<MoonIcon />} to={<SunIcon />} />} onClick={() => setMode(dark ? "light" : "dark")} />;
 }
 
 export function LocaleButton() {
@@ -54,7 +81,7 @@ export function LocaleButton() {
         <Button
           size="sm"
           variant="ghost"
-          icon={TranslateIcon}
+          icon={GlobeIcon}
           aria-label={m.switchLocaleLabel}
           onClick={() => setLocale(locale === "id" ? "en" : "id")}
         >
@@ -76,49 +103,84 @@ export function useMedia(query: string): boolean {
   );
 }
 
-/** A group of settings with a heading. */
-export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3 border-t border-kumo-hairline px-4 py-4 first:border-t-0">
-      <div className="flex h-6 items-center justify-between gap-2">
-        <h3 className="min-w-0 truncate font-medium">{title}</h3>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
+interface Named {
+  label: string;
+  /** With it, this is a setting: it can be found, and be a favorite. */
+  id?: SettingId;
+  /** Other words for the setting, besides its name. */
+  also?: string;
 }
 
-/** A label on the left, a control on the right. */
-export function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex min-h-8 items-center justify-between gap-3">
-      <span className="text-kumo-strong">{label}</span>
+/** A label on the left, a control on the right; or below it, where there isn't room for both. */
+export function Row({ id, also, label, children }: Omit<Named, "label"> & { label: ReactNode; children: ReactNode }) {
+  const row = (
+    <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1.5 pointer-coarse:min-h-9">
+      <span className="min-w-0 flex-[1_1_4.5rem] text-kumo-strong">{typeof label === "string" ? <Marked>{label}</Marked> : label}</span>
       {children}
     </div>
   );
+  return id && typeof label === "string" ? (
+    <Setting id={id} label={label} also={also}>
+      {row}
+    </Setting>
+  ) : (
+    row
+  );
 }
 
-export function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function Toggle({ checked, onChange, ...named }: Named & { checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <Row label={label}>
-      <Switch size="sm" aria-label={label} checked={checked} onCheckedChange={onChange} />
+    <Row {...named}>
+      <Switch size="sm" aria-label={named.label} checked={checked} onCheckedChange={onChange} />
     </Row>
   );
 }
 
-export const percent = { style: "percent", maximumFractionDigits: 0 } as const;
-
-export function Range({ label, onChange, ...props }: { label: string; value: number; min: number; max: number; step: number; onChange: (value: number) => void; format?: Intl.NumberFormatOptions }) {
-  const m = useT();
-  return <Slider size="sm" label={label} locale={m.langTag} getAriaLabel={() => label} onValueChange={onChange} largeStep={props.step * 10} {...props} />;
+interface SegmentsProps<T extends string> {
+  label: string;
+  /** With a third one, the second is an icon, and that is its name. */
+  options: readonly (readonly [value: T, shown: ReactNode, name?: string])[];
+  value: T;
+  onChange: (value: T) => void;
+  /** It has a line for itself: each takes the same share of it. */
+  isAlone?: boolean;
 }
 
-export function ColorRow({ label, value, onChange }: { label: string; value: string; onChange: (color: string) => void }) {
+/** One out of a few. */
+export function Segments<T extends string>({ label, options, value, onChange, isAlone = false }: SegmentsProps<T>) {
+  const isTouched = useMedia("(pointer: coarse)");
+  const m = useT();
   return (
-    <Row label={label}>
-      <label className="flex h-6.5 w-40 cursor-pointer items-center gap-2 rounded-md bg-kumo-control px-1 text-xs ring ring-kumo-line outline-kumo-focus has-focus-visible:outline-2">
-        <input type="color" aria-label={label} value={value} className="size-4.5 cursor-pointer appearance-none rounded-sm border-0 bg-transparent p-0 outline-none swatch" onChange={(e) => onChange(e.target.value)} />
+    <Tabs
+      // In another language, they are as wide as their new names only if they start anew.
+      key={m.langTag}
+      size={isTouched ? "base" : "sm"}
+      aria-label={label}
+      listClassName={isAlone ? "w-full" : undefined}
+      tabs={options.map(([value, shown, name]) => ({ value, label: name ? <IconName name={name}>{shown}</IconName> : shown, className: isAlone ? "flex-1 justify-center" : undefined }))}
+      value={value}
+      onValueChange={(value) => onChange(value as T)}
+    />
+  );
+}
+
+const IconName = ({ name, children }: { name: string; children: ReactNode }) => (
+  <Tooltip content={name} render={<span />}>
+    {children}
+    <span className="sr-only">{name}</span>
+  </Tooltip>
+);
+
+export const percent = { style: "percent", maximumFractionDigits: 0 } as const;
+
+/** Lists and colors are as high as number fields where they are for fingers. */
+export const FOR_FINGERS = "pointer-coarse:h-9 pointer-coarse:text-sm";
+
+export function ColorRow({ value, onChange, ...named }: Named & { value: string; onChange: (color: string) => void }) {
+  return (
+    <Row {...named}>
+      <label className={cn("flex h-6.5 w-40 cursor-pointer items-center gap-2 rounded-md bg-kumo-control px-1 text-xs ring ring-kumo-line outline-kumo-focus has-focus-visible:outline-2", FOR_FINGERS)}>
+        <input type="color" aria-label={named.label} value={value} className="size-4.5 cursor-pointer appearance-none rounded-sm border-0 bg-transparent p-0 outline-none swatch pointer-coarse:size-7" onChange={(e) => onChange(e.target.value)} />
         <span className="uppercase tabular-nums">{value}</span>
       </label>
     </Row>
@@ -127,28 +189,28 @@ export function ColorRow({ label, value, onChange }: { label: string; value: str
 
 /** -1: left or top, 0: in the middle, 1: right or bottom. */
 export type Side = -1 | 0 | 1;
-const SIDES = [
-  { side: -1, column: "left", row: "Top" },
-  { side: 0, column: "center", row: "Middle" },
-  { side: 1, column: "right", row: "Bottom" },
-] as const;
+const SIDES: readonly Side[] = [-1, 0, 1];
+const COLUMNS = { [-1]: "left", 0: "center", 1: "right" } as const;
+const ROWS = { [-1]: "Top", 0: "Middle", 1: "Bottom" } as const;
+
+/** One of nine places in the frame, in words. */
+export const sideName = (column: Side, row: Side) => `${t().posRows[ROWS[row]]} ${t().posCols[COLUMNS[column]]}`;
 
 /** Nine places in the frame to put something. */
 export function PlaceGrid({ isOn, onPick }: { isOn: (column: Side, row: Side) => boolean; onPick: (column: Side, row: Side) => void }) {
-  const m = useT();
   return (
     <div className="grid shrink-0 grid-cols-3 gap-px overflow-hidden rounded-md bg-kumo-line ring ring-kumo-line">
-      {SIDES.flatMap(({ side: y, row }) =>
-        SIDES.map(({ side: x, column }) => {
-          const on = isOn(x, y);
+      {SIDES.flatMap((row) =>
+        SIDES.map((column) => {
+          const on = isOn(column, row);
           return (
             <button
-              key={row + column}
+              key={`${row} ${column}`}
               type="button"
-              aria-label={`${m.posRows[row]} ${m.posCols[column]}`}
+              aria-label={sideName(column, row)}
               aria-pressed={on}
               className="grid h-7 w-10 cursor-pointer place-items-center bg-kumo-base outline-kumo-focus hover:bg-kumo-tint focus-visible:z-1 focus-visible:outline-2"
-              onClick={() => onPick(x, y)}
+              onClick={() => onPick(column, row)}
             >
               <span className={cn("h-1 w-4 rounded-full bg-kumo-line", on && "bg-kumo-brand")} />
             </button>

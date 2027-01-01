@@ -1,22 +1,8 @@
-import { Button, cn, Loader, Tabs, Tooltip } from "@cloudflare/kumo";
-import {
-  ArrowsClockwiseIcon,
-  CaretDownIcon,
-  CaretUpIcon,
-  DotsSixVerticalIcon,
-  EyeIcon,
-  EyeSlashIcon,
-  FilmStripIcon,
-  GradientIcon,
-  ImageBrokenIcon,
-  ImageIcon,
-  MonitorPlayIcon,
-  TrashIcon,
-} from "@phosphor-icons/react";
+import { Button, cn, Loader, Tooltip } from "@cloudflare/kumo";
 import { type ComponentProps, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { parseClock } from "../export/draw.ts";
 import { clock, exact } from "../export/plain.ts";
-import { type Background, BACKGROUNDS, cssOf, matchesLook, PLAIN } from "../scene/background.ts";
+import { BACKGROUNDS, cssOf, matchesLook, PLAIN } from "../scene/background.ts";
 import { SHORTEST } from "../scene/bars.ts";
 import { isPlacedAt, placedAt, withinScales } from "../scene/drag.ts";
 import { isSeen, type Layer, scaleOf } from "../scene/scene.ts";
@@ -26,16 +12,45 @@ import { files } from "../state/files.ts";
 import { moveLayer, setLayer, showBetween } from "../state/layers.ts";
 import type { FrameShape } from "../state/library.ts";
 import { currentTime, playback, seek } from "../state/playback.ts";
-import { isBackdropHidden, ratioOf, RECORDING, SHAPES } from "../state/scene.ts";
+import { isBackdropHidden, ratioOf, RECORDING, SHAPE_NAMES } from "../state/scene.ts";
 import { setBackground, setShape, useSession } from "../state/session.ts";
 import { useStore } from "../state/store.ts";
 import { arranged, BACKDROP, choose } from "./arranged.ts";
-import { addFiles, addShade, nameOf, removeChosen, replaceWith } from "./arranging.ts";
+import { addFiles, addShade, addText, copyChosen, nameOf, removeChosen, replaceWith } from "./arranging.ts";
 import { TimeField } from "./AyahEditor.tsx";
 import { useT } from "./i18n.ts";
+import {
+  type AppIcon,
+  CaretDownIcon,
+  CaretUpIcon,
+  ClockIcon,
+  CopyIcon,
+  EyeIcon,
+  EyeSlashIcon,
+  FillIcon,
+  FilmIcon,
+  GripIcon,
+  IconSwap,
+  ImageIcon,
+  ImageMissingIcon,
+  LayersIcon,
+  PlayIcon,
+  PlusIcon,
+  RecordingIcon,
+  RefreshIcon,
+  ShadeIcon,
+  TextIcon,
+  TrashIcon,
+} from "./icons.tsx";
 import { useLayers, useShown } from "./Layers.tsx";
-import { ColorRow, IconButton, percent, PlaceGrid, Range, Row, Section, Toggle } from "./parts.tsx";
+import { NumberField } from "./NumberField.tsx";
+import { COPY_KEYS } from "./keys.ts";
+import { ColorRow, IconButton, Keys, percent, PlaceGrid, Row, Segments, Toggle } from "./parts.tsx";
 import { chooseAdded } from "./pick.ts";
+import { Section, Setting, useIsGathered } from "./settings.tsx";
+import { LetterSettings, TextPlacement } from "./TextSettings.tsx";
+
+const KINDS: Record<Layer["kind"], AppIcon> = { recording: RecordingIcon, image: ImageIcon, video: FilmIcon, shade: ShadeIcon, text: TextIcon };
 
 /** What is on the picture besides the subtitles: a list from the front to the back, and the settings of what is chosen in it. */
 export function LayersPanel() {
@@ -44,29 +59,55 @@ export function LayersPanel() {
   const reading = useStore(arranged, (s) => s.reading > 0);
   const layer = layers.find(({ id }) => id === chosen);
   const added = layers.some(({ file }) => file);
+  const isGathered = useIsGathered();
   const m = useT();
   const add = (kind: "image" | "video") => chooseAdded(kind, (chosen) => void addFiles(chosen));
   return (
     <>
-      <Section title={m.layersSection} action={reading && <Loader size={14} />}>
-        <div className="grid grid-cols-2 gap-2 *:w-full *:justify-center">
-          <Button size="sm" icon={ImageIcon} onClick={() => add("image")}>
-            {m.addImage}
-          </Button>
-          <Button size="sm" icon={FilmStripIcon} onClick={() => add("video")}>
-            {m.addVideo}
-          </Button>
-          <Button size="sm" className="col-span-2" icon={GradientIcon} onClick={addShade}>
-            {m.addShade}
-          </Button>
-        </div>
-        <LayerList layers={layers} chosen={layer?.id ?? BACKDROP} />
-        <p className="text-xs text-pretty text-kumo-subtle">
-          {added ? m.layersKept : m.layersHint} {!added && <span className="pointer-coarse:hidden">{m.layersDropHint}</span>}
-        </p>
+      <Section icon={LayersIcon} title={m.layersSection} action={reading && <Loader size={14} />}>
+        <Setting id="layers" label={m.layersSection} also={`${m.addText} ${m.addImage} ${m.addVideo} ${m.addShade}`}>
+          <div className="grid grid-cols-4 gap-2">
+            <AddButton kind="text" label={m.addText} keys={["T"]} onAdd={addText} />
+            <AddButton kind="image" label={m.addImage} onAdd={() => add("image")} />
+            <AddButton kind="video" label={m.addVideo} onAdd={() => add("video")} />
+            <AddButton kind="shade" label={m.addShade} onAdd={addShade} />
+          </div>
+          <LayerList layers={layers} chosen={layer?.id ?? BACKDROP} />
+          <p className="text-xs text-pretty text-kumo-subtle">
+            {added ? m.layersKept : m.layersHint} {!added && <span className="pointer-coarse:hidden">{m.layersDropHint}</span>}
+          </p>
+        </Setting>
       </Section>
-      {layer ? <LayerSettings key={layer.id} layer={layer} /> : <BackdropSettings />}
+      {layer && <LayerSettings key={layer.id} layer={layer} />}
+      {(!layer || isGathered) && <BackdropSettings />}
     </>
+  );
+}
+
+/** Adds a layer of a kind. */
+function AddButton({ kind, label, keys, onAdd }: { kind: Exclude<Layer["kind"], "recording">; label: string; keys?: readonly string[]; onAdd: () => void }) {
+  const Icon = KINDS[kind];
+  const m = useT();
+  return (
+    <Tooltip
+      content={
+        <span className="flex items-center gap-2">
+          {label} {keys && <Keys>{keys}</Keys>}
+        </span>
+      }
+      render={
+        <button
+          type="button"
+          aria-label={label}
+          className="press relative flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-lg bg-kumo-control px-0.5 py-2 text-xs ring ring-kumo-line outline-kumo-focus hover:bg-kumo-tint focus-visible:outline-2"
+          onClick={onAdd}
+        >
+          <PlusIcon size={12} className="absolute end-1 top-1 text-kumo-subtle" />
+          <Icon size={18} className="text-kumo-subtle" />
+          <span className="max-w-full truncate">{m.layerKinds[kind]}</span>
+        </button>
+      }
+    />
   );
 }
 
@@ -205,7 +246,7 @@ function LayerRow({ layer, isChosen, handle }: { layer: Layer; isChosen: boolean
   const name = nameOf(layer);
   const isPartly = shown.start > 0 || shown.end < length;
   const detail = layer.hidden ? m.layerHidden : file === null ? m.layerMissing : isPartly ? `${clock(shown.start)} – ${clock(Math.min(shown.end, length))}` : undefined;
-  const Icon = file === null ? ImageBrokenIcon : layer.kind === "recording" ? MonitorPlayIcon : layer.kind === "video" ? FilmStripIcon : ImageIcon;
+  const Icon = file === null ? ImageMissingIcon : KINDS[layer.kind];
 
   const onChoose = () => {
     choose(layer.id);
@@ -241,7 +282,7 @@ function LayerRow({ layer, isChosen, handle }: { layer: Layer; isChosen: boolean
               className="grid h-9 w-6 cursor-grab touch-none place-items-center rounded text-kumo-subtle outline-kumo-focus hover:text-kumo-default focus-visible:outline-2 active:cursor-grabbing"
               {...handle}
             >
-              <DotsSixVerticalIcon size={16} />
+              <GripIcon size={16} />
             </button>
           }
         />
@@ -250,7 +291,7 @@ function LayerRow({ layer, isChosen, handle }: { layer: Layer; isChosen: boolean
         <IconButton
           size="sm"
           label={layer.hidden ? m.layerShow(name) : m.layerHide(name)}
-          icon={layer.hidden ? EyeSlashIcon : EyeIcon}
+          icon={<IconSwap swapped={layer.hidden === true} from={<EyeIcon />} to={<EyeSlashIcon />} />}
           onClick={() => setLayer(layer.id, { hidden: !layer.hidden || undefined })}
         />
       }
@@ -261,21 +302,23 @@ function LayerRow({ layer, isChosen, handle }: { layer: Layer; isChosen: boolean
 // The settings of a layer
 
 function LayerSettings({ layer }: { layer: Layer }) {
-  const isMissing = useStore(files, (s) => s.loaded[layer.file ?? ""] === null);
-  const layers = useLayers();
-  const at = layers.indexOf(layer);
+  const isMissing = useStore(files, (s) => s.loaded[layer.file ?? ""] === null) && !useIsGathered();
+  const ids = useLayers().map(({ id }) => id);
+  const at = ids.indexOf(layer.id);
   const m = useT();
   const set = (part: Partial<Layer>) => setLayer(layer.id, part, Object.keys(part).join());
   const replace = () => chooseAdded(layer.kind === "video" ? "video" : "image", ([file]) => void replaceWith(layer, file), false);
   return (
     <>
       <Section
+        icon={KINDS[layer.kind]}
         title={nameOf(layer)}
         action={
           <div className="flex shrink-0">
-            <IconButton size="sm" label={m.layerForward} icon={CaretUpIcon} disabled={at === layers.length - 1} onClick={() => moveLayer(layer.id, at + 1)} />
+            <IconButton size="sm" label={m.layerForward} icon={CaretUpIcon} disabled={at === ids.length - 1} onClick={() => moveLayer(layer.id, at + 1)} />
             <IconButton size="sm" label={m.layerBackward} icon={CaretDownIcon} disabled={at === 0} onClick={() => moveLayer(layer.id, at - 1)} />
-            {layer.file && <IconButton size="sm" label={m.layerReplace} icon={ArrowsClockwiseIcon} onClick={replace} />}
+            {layer.file && <IconButton size="sm" label={m.layerReplace} icon={RefreshIcon} onClick={replace} />}
+            {layer.id !== RECORDING && !layer.shade && <IconButton size="sm" label={m.layerCopy} keys={COPY_KEYS} icon={CopyIcon} onClick={copyChosen} />}
             {layer.id !== RECORDING && <IconButton size="sm" label={m.layerRemove} icon={TrashIcon} onClick={removeChosen} />}
           </div>
         }
@@ -288,15 +331,18 @@ function LayerSettings({ layer }: { layer: Layer }) {
             </Button>
           </div>
         )}
-        {layer.shade ? <ShadeSettings id={layer.id} shade={layer.shade} /> : <PlaceSettings layer={layer} set={set} />}
-        <Range label={m.opacityLabel} min={0.05} max={1} step={0.01} value={layer.opacity} onChange={(opacity) => set({ opacity })} format={percent} />
-        {!layer.shade && <Range label={m.roundCornersLabel} min={0} max={1} step={0.01} value={layer.radius} onChange={(radius) => set({ radius })} format={percent} />}
+        {layer.shade ? <ShadeSettings id={layer.id} shade={layer.shade} /> : layer.text ? <LetterSettings layer={layer} text={layer.text} /> : <PlaceSettings layer={layer} set={set} />}
+        <NumberField id="layerOpacity" label={m.opacityLabel} min={0.05} max={1} step={0.05} fine={0.01} value={layer.opacity} onChange={(opacity) => set({ opacity })} format={percent} />
+        {!layer.shade && !layer.text && <NumberField id="layerRadius" label={m.roundCornersLabel} min={0} max={1} step={0.05} fine={0.01} value={layer.radius} onChange={(radius) => set({ radius })} format={percent} />}
       </Section>
+      {layer.text && <TextPlacement layer={layer} text={layer.text} />}
       <LayerTimes layer={layer} />
       {layer.kind === "video" && (
-        <Section title={m.addedVideoSection}>
-          <Toggle label={m.layerLoop} checked={layer.loop === true} onChange={(loop) => set({ loop })} />
-          {layer.volume !== undefined && <Range label={m.layerVolume} min={0} max={1} step={0.01} value={layer.volume} onChange={(volume) => set({ volume })} format={percent} />}
+        <Section icon={PlayIcon} title={m.addedVideoSection}>
+          <Setting id="layerPlayback" label={m.addedVideoSection} also={`${m.layerLoop} ${m.layerVolume}`}>
+            <Toggle label={m.layerLoop} checked={layer.loop === true} onChange={(loop) => set({ loop })} />
+            {layer.volume !== undefined && <NumberField label={m.layerVolume} min={0} max={1} step={0.05} fine={0.01} value={layer.volume} onChange={(volume) => set({ volume })} format={percent} />}
+          </Setting>
         </Section>
       )}
     </>
@@ -312,27 +358,32 @@ function PlaceSettings({ layer, set }: { layer: Layer; set: (part: Partial<Layer
   const largest = Math.ceil(scaleOf({ ...layer, fill: true }, frame) * 3) / 2;
   return (
     <>
-      <Range
-        label={m.sizeLabel}
-        min={0.05}
-        max={largest}
-        step={0.01}
-        value={Math.min(largest, scaleOf(layer, frame))}
-        onChange={(scale) => set({ scale: withinScales(scale), fill: undefined })}
-        format={percent}
-      />
-      <div role="group" aria-label={m.layerFillAria} className="grid grid-cols-2 gap-2 *:w-full *:justify-center *:aria-pressed:ring-2 *:aria-pressed:ring-kumo-brand">
-        <Button size="sm" aria-pressed={!layer.fill && layer.scale === 1} onClick={() => set({ x: 50, y: 50, scale: 1, fill: undefined })}>
-          {m.layerFit}
-        </Button>
-        <Button size="sm" aria-pressed={layer.fill === true} onClick={() => set({ fill: true })}>
-          {m.layerFill}
-        </Button>
-      </div>
-      <div className="flex items-start gap-4">
-        <PlaceGrid isOn={(column, row) => isPlacedAt(layer, frame, column, row)} onPick={(column, row) => set(placedAt(layer, frame, column, row))} />
-        <p className="text-sm text-pretty text-kumo-subtle">{m.layerPlaceHint}</p>
-      </div>
+      <Setting id="layerSize" label={m.sizeLabel} also={`${m.layerFit} ${m.layerFill}`}>
+        <NumberField
+          label={m.sizeLabel}
+          min={0.05}
+          max={largest}
+          step={0.05}
+          fine={0.01}
+          value={Math.min(largest, scaleOf(layer, frame))}
+          onChange={(scale) => set({ scale: withinScales(scale), fill: undefined })}
+          format={percent}
+        />
+        <div role="group" aria-label={m.layerFillAria} className="grid grid-cols-2 gap-2 *:w-full *:justify-center *:aria-pressed:ring-2 *:aria-pressed:ring-kumo-brand">
+          <Button size="sm" aria-pressed={!layer.fill && layer.scale === 1} onClick={() => set({ x: 50, y: 50, scale: 1, fill: undefined })}>
+            {m.layerFit}
+          </Button>
+          <Button size="sm" aria-pressed={layer.fill === true} onClick={() => set({ fill: true })}>
+            {m.layerFill}
+          </Button>
+        </div>
+      </Setting>
+      <Setting id="layerPlace" label={m.positionSection}>
+        <div className="flex items-start gap-4">
+          <PlaceGrid isOn={(column, row) => isPlacedAt(layer, frame, column, row)} onPick={(column, row) => set(placedAt(layer, frame, column, row))} />
+          <p className="text-sm text-pretty text-kumo-subtle">{m.layerPlaceHint}</p>
+        </div>
+      </Setting>
     </>
   );
 }
@@ -342,7 +393,7 @@ function ShadeSettings({ id, shade }: { id: string; shade: Shade }) {
   const m = useT();
   const set = (part: Partial<Shade>) => setLayer(id, { shade: { ...shade, ...part } }, Object.keys(part).join());
   return (
-    <>
+    <Setting id="shade" label={m.layerShade} also={`${m.shadeReach} ${m.colorLabel}`}>
       <p className="text-xs text-pretty text-kumo-subtle">{m.shadeHint}</p>
       <div role="group" aria-label={m.gradientAngle} className="grid grid-cols-6 gap-2">
         {SHADE_SIDES.map((from) => (
@@ -350,8 +401,8 @@ function ShadeSettings({ id, shade }: { id: string; shade: Shade }) {
         ))}
       </div>
       <ColorRow label={m.colorLabel} value={shade.color} onChange={(color) => set({ color })} />
-      {shade.from !== "all" && <Range label={m.shadeReach} min={0.1} max={1} step={0.01} value={shade.reach} onChange={(reach) => set({ reach })} format={percent} />}
-    </>
+      {shade.from !== "all" && <NumberField label={m.shadeReach} min={0.1} max={1} step={0.05} fine={0.01} value={shade.reach} onChange={(reach) => set({ reach })} format={percent} />}
+    </Setting>
   );
 }
 
@@ -416,28 +467,30 @@ function LayerTimes({ layer }: { layer: Layer }) {
   );
 
   return (
-    <Section title={m.layerTimes}>
-      <Tabs
-        size="sm"
-        aria-label={m.layerTimes}
-        tabs={[
-          { value: "always", label: m.layerAlways },
-          { value: "partly", label: m.layerPartly },
-        ]}
-        value={isPartly ? "partly" : "always"}
-        onValueChange={(value) => (value === "always" ? showBetween(layer.id, null) : isPartly || choosePart())}
-      />
-      {isPartly && (
-        <div className="flex flex-col gap-3" onBlur={finish} onKeyDown={(e: KeyboardEvent) => e.key === "Enter" && finish()}>
-          {field("start", m.startLabel, start)}
-          {field("end", m.endLabel, end)}
-          {problem && (
-            <p id={problemId} className="text-xs text-pretty text-kumo-danger">
-              {m.timeUnreadable}
-            </p>
-          )}
-        </div>
-      )}
+    <Section icon={ClockIcon} title={m.layerTimes}>
+      <Setting id="layerTimes" label={m.layerTimes} also={`${m.layerAlways} ${m.layerPartly}`}>
+        <Segments
+          isAlone
+          label={m.layerTimes}
+          options={[
+            ["always", m.layerAlways],
+            ["partly", m.layerPartly],
+          ]}
+          value={isPartly ? "partly" : "always"}
+          onChange={(value) => (value === "always" ? showBetween(layer.id, null) : isPartly || choosePart())}
+        />
+        {isPartly && (
+          <div className="flex flex-col gap-3" onBlur={finish} onKeyDown={(e: KeyboardEvent) => e.key === "Enter" && finish()}>
+            {field("start", m.startLabel, start)}
+            {field("end", m.endLabel, end)}
+            {problem && (
+              <p id={problemId} className="text-xs text-pretty text-kumo-danger">
+                {m.timeUnreadable}
+              </p>
+            )}
+          </div>
+        )}
+      </Setting>
     </Section>
   );
 }
@@ -453,53 +506,54 @@ function BackdropSettings() {
   const { kind, color, middle, end, angle } = background;
   const isGradient = kind !== "solid";
   return (
-    <Section title={m.layerBackdrop}>
-      <div className="grid grid-cols-6 gap-2">
-        {BACKGROUNDS.map(({ name, look }) => (
-          <Swatch
-            key={name}
-            name={m.backdropPresets[name] ?? name}
-            isOn={matchesLook(background, look)}
-            background={cssOf({ ...PLAIN, ...look })}
-            onPick={() => setBackground({ middle: null, ...look })}
-          />
-        ))}
-      </div>
-      <Tabs
-        size="sm"
-        aria-label={m.backdropAria}
-        tabs={[
-          { value: "solid", label: m.backdropSolid },
-          { value: "gradient", label: m.backdropGradient },
-        ]}
-        value={isGradient ? "gradient" : "solid"}
-        onValueChange={(value) => setBackground({ kind: value === "solid" ? "solid" : isGradient ? kind : "linear" })}
-      />
-      {isGradient ? (
-        <>
-          <Row label={m.gradientShape}>
-            <Tabs
-              size="sm"
-              aria-label={m.gradientShape}
-              tabs={[
-                { value: "linear", label: m.gradientLinear },
-                { value: "radial", label: m.gradientRadial },
-              ]}
-              value={kind}
-              onValueChange={(value) => setBackground({ kind: value as Background["kind"] })}
+    <Section icon={FillIcon} title={m.layerBackdrop}>
+      <Setting id="backdrop" label={m.layerBackdrop} also={BACKGROUNDS.map(({ name }) => `${name} ${m.backdropPresets[name] ?? ""}`).join(" ")}>
+        {isHidden && <p className="text-xs text-pretty text-kumo-subtle">{m.backdropCovered}</p>}
+        <div className="grid grid-cols-6 gap-2">
+          {BACKGROUNDS.map(({ name, look }) => (
+            <Swatch
+              key={name}
+              name={m.backdropPresets[name] ?? name}
+              isOn={matchesLook(background, look)}
+              background={cssOf({ ...PLAIN, ...look })}
+              onPick={() => setBackground({ middle: null, ...look })}
             />
-          </Row>
-          <ColorRow label={m.gradientStart} value={color} onChange={(color) => setBackground({ color })} />
-          <Toggle label={m.gradientMiddle} checked={middle !== null} onChange={(on) => setBackground({ middle: on ? "#7a2f5d" : null })} />
-          {middle !== null && <ColorRow label={m.colorLabel} value={middle} onChange={(middle) => setBackground({ middle })} />}
-          <ColorRow label={m.gradientEnd} value={end} onChange={(end) => setBackground({ end })} />
-          {kind === "linear" && <Range label={m.gradientAngle} min={0} max={360} step={5} value={angle} onChange={(angle) => setBackground({ angle })} format={DEGREES} />}
-        </>
-      ) : (
-        <ColorRow label={m.colorLabel} value={color} onChange={(color) => setBackground({ color })} />
-      )}
+          ))}
+        </div>
+        <Segments
+          isAlone
+          label={m.backdropAria}
+          options={[
+            ["solid", m.backdropSolid],
+            ["gradient", m.backdropGradient],
+          ]}
+          value={isGradient ? "gradient" : "solid"}
+          onChange={(value) => setBackground({ kind: value === "solid" ? "solid" : isGradient ? kind : "linear" })}
+        />
+        {isGradient ? (
+          <>
+            <Row label={m.gradientShape}>
+              <Segments
+                label={m.gradientShape}
+                options={[
+                  ["linear", m.gradientLinear],
+                  ["radial", m.gradientRadial],
+                ]}
+                value={kind}
+                onChange={(kind) => setBackground({ kind })}
+              />
+            </Row>
+            <ColorRow label={m.gradientStart} value={color} onChange={(color) => setBackground({ color })} />
+            <Toggle label={m.gradientMiddle} checked={middle !== null} onChange={(on) => setBackground({ middle: on ? "#7a2f5d" : null })} />
+            {middle !== null && <ColorRow label={m.colorLabel} value={middle} onChange={(middle) => setBackground({ middle })} />}
+            <ColorRow label={m.gradientEnd} value={end} onChange={(end) => setBackground({ end })} />
+            {kind === "linear" && <NumberField label={m.gradientAngle} min={0} max={360} step={15} fine={1} value={angle} onChange={(angle) => setBackground({ angle })} format={DEGREES} />}
+          </>
+        ) : (
+          <ColorRow label={m.colorLabel} value={color} onChange={(color) => setBackground({ color })} />
+        )}
+      </Setting>
       <ShapeRow />
-      {isHidden && <p className="text-xs text-pretty text-kumo-subtle">{m.backdropCovered}</p>}
     </Section>
   );
 }
@@ -510,15 +564,13 @@ function ShapeRow() {
   const isOwn = useSession((s) => Boolean(s.project?.picture && !s.project.framed));
   const shape = useSession((s) => s.project?.shape ?? "16:9");
   const m = useT();
-  const shapes = Object.keys(SHAPES).map((value) => ({ value, label: value }));
   return (
-    <Row label={m.videoShapeLabel}>
-      <Tabs
-        size="sm"
-        aria-label={m.videoShapeLabel}
-        tabs={picture ? [{ value: "own", label: m.shapeOriginal }, ...shapes] : shapes}
+    <Row id="shape" label={m.videoShapeLabel}>
+      <Segments<FrameShape | "own">
+        label={m.videoShapeLabel}
+        options={picture ? [["own", m.shapeOriginal], ...SHAPE_NAMES] : SHAPE_NAMES}
         value={isOwn ? "own" : shape}
-        onValueChange={(value) => setShape(value === "own" ? null : (value as FrameShape))}
+        onChange={(value) => setShape(value === "own" ? null : value)}
       />
     </Row>
   );

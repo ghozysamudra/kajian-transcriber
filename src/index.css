@@ -12,6 +12,11 @@
   --color-lang-id: light-dark(#8c8c8c, #8f8f8f);
   --color-lang-ar: light-dark(#dd6409, #f6821f);
   --color-lang-en: light-dark(#2f6fd6, #6ba6f7);
+
+  /* Whatever moves answers at once, and then takes its time to settle. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --default-transition-timing-function: var(--ease-out);
 }
 
 @layer base {
@@ -88,6 +93,101 @@
   font-size: 1.1em;
 }
 
+/*
+ * Motion. What is done all day, or with a key, is there at once: playing, tabs, what a search finds. The rest shows that it
+ * was felt, or where it came from, and is over before anyone waits for it.
+ */
+
+/*
+ * It gives way when it's pressed. Not what opens a menu, or the menu would stand beside it a moment later. The ring around
+ * what has the focus isn't among what changes slowly.
+ */
+@utility press {
+  transition: 150ms var(--ease-out);
+  transition-property: scale, opacity, color, background-color;
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not(:disabled, [aria-disabled="true"], [aria-haspopup]) {
+      scale: 0.97;
+    }
+  }
+}
+/* What wasn't there comes from a little way off: from above if `--from` is negative. */
+@utility appear {
+  animation: appear 150ms var(--ease-out) backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation-name: fade;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    translate: var(--tw-translate-x, 0) var(--from, 0.25rem);
+  }
+}
+/* The parts of a page that is seen for the first time, each a moment `--after` the one before. */
+@utility arrive {
+  animation: arrive 450ms var(--ease-out) var(--after, 0ms) backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation-name: fade;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 0.75rem;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@layer components {
+  [data-kumo-component="Button"],
+  [data-kumo-component="LinkButton"] {
+    @apply press;
+  }
+}
+
+/* What opens from a button grows out of it, and a dialog comes closer: by so little that it's felt rather than seen. */
+.kumo-tooltip-popup:is([data-starting-style], [data-ending-style]),
+[role="dialog"][data-starting-style] {
+  scale: 0.96;
+}
+[role="dialog"][data-ending-style] {
+  scale: 0.98;
+}
+
+/* Those who asked for less motion still see what changes, by how it fades, but nothing moves or grows. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-property: opacity, color, background-color, border-color, visibility !important;
+  }
+  [data-starting-style],
+  [data-ending-style] {
+    scale: none !important;
+  }
+}
+
+/* A key to press, where it's said what it does. */
+@utility key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding-inline: 0.25rem;
+  border-radius: 0.25rem;
+  background: var(--color-kumo-tint);
+  box-shadow: inset 0 0 0 1px var(--color-kumo-hairline);
+  color: var(--text-color-kumo-subtle);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  line-height: 1;
+}
+
 /* Long lists: only what is on screen is laid out. */
 @utility row-lazy {
   content-visibility: auto;
@@ -155,11 +255,18 @@
   object-fit: contain;
 }
 
+/* A picture on a page to read has an edge, also where it's as dark or as light as the page. */
+.picture {
+  outline: 1px solid light-dark(oklch(0 0 0 / 0.1), oklch(1 0 0 / 0.1));
+  outline-offset: -1px;
+}
+
 .subtitle {
   display: block;
   width: fit-content;
   font-size: calc(var(--size) * 1cqmin);
-  line-height: 1.35;
+  line-height: var(--line-height, 1.35);
+  letter-spacing: var(--letter-spacing, normal);
   text-wrap: balance;
   overflow-wrap: break-word;
   paint-order: stroke fill;
@@ -170,17 +277,23 @@
 .subtitle > span {
   display: block;
 }
+/* What is added between letters also comes after the last one of a line, which would then not be at its side or in the middle. */
+.subtitle > [dir="ltr"] {
+  margin-inline-end: calc(-1 * var(--letter-spacing, 0em));
+}
 .subtitle [lang="ar"] {
   font-family: var(--arabic-font);
   font-size: var(--arabic-scale);
   font-weight: var(--arabic-weight);
   color: var(--arabic-color);
-  line-height: 1.2;
+  /* As far apart as the other lines, for letters that are larger and have more room around them. */
+  line-height: var(--line-height, 1.2);
+  letter-spacing: normal;
   text-transform: none;
 }
 /* The vowel signs of a verse need room, */
 .subtitle > .verse [lang="ar"] {
-  line-height: var(--verse-line, 1.45);
+  line-height: calc(var(--verse-line, 1.45) * var(--line-height, 1.2) / 1.2);
 }
 /* and so does the box around the word being recited, which the translation would hide. */
 .subtitle > .verse:has(+ .below) {
@@ -212,6 +325,10 @@
 }
 .subtitle[data-shadow] {
   text-shadow: 0.03em 0.05em 0.09em var(--shadow-color);
+}
+/* In Safari, what is painted first casts it. Without an outline that would be nothing. */
+.subtitle[data-shadow="letters"] {
+  paint-order: normal;
 }
 /*
  * In Safari and in saved files, letters with an outline cast the shadow of both. In Chrome and Firefox, it is that of the

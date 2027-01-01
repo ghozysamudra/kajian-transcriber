@@ -8,6 +8,10 @@ export interface Place {
   y: number;
   /** Lines wrap at this share of the picture's width. */
   width: number;
+  /** It is as wide as that, also if its lines are shorter. */
+  isFixed?: boolean;
+  /** `x` is where the side is that its lines are aligned to, or their middle: that stays there when they get longer. */
+  isAnchored?: boolean;
 }
 
 /** Where something is, in the unit of whatever it is in. */
@@ -26,6 +30,9 @@ export interface SubtitleStyle extends Place {
   size: number;
   uppercase: boolean;
   color: string;
+  /** From one line to the next, next to the font size, and what is added between letters, in percent of it. None: as the font has it. */
+  lineHeight?: number;
+  letterSpacing?: number;
 
   arabicFont: string;
   /** Size of Arabic letters next to Latin ones; they look smaller at the same font size. */
@@ -136,19 +143,29 @@ export function upToDate(style: Partial<SubtitleStyle>): Partial<SubtitleStyle> 
   return now ? { ...style, arabicFont: LOOK.arabicFont, arabicScale: now } : style;
 }
 
+/** Font sizes are said in whole pixels of a video in 1080p, as other apps do. It is the same share of any other video. */
+export const pixelsOf = (size: number) => Math.round(size * 10.8);
+export const sizeOf = (pixels: number) => pixels / 10.8;
+
 /** Whether the style still looks like a preset. */
 export const matchesPreset = (style: SubtitleStyle, look: Look) =>
-  (Object.keys(look) as (keyof Look)[]).every((key) => style[key] === look[key]);
+  (Object.keys(look) as (keyof Look)[]).every((key) => (key === "size" ? pixelsOf(style.size) === pixelsOf(look.size) : style[key] === look[key]));
 
-/** Puts the point (x %, y %) of a subtitle on the point (x %, y %) of the picture, so that 0 and 100 touch its edges. */
-export const placeOf = ({ x, y, width }: Place) =>
+/** Which point of something that is aligned like this is the one that stays (share of its width). */
+export const ANCHORS = { left: 0, center: 0.5, right: 1 } as const;
+
+/**
+ * Puts the point (x %, y %) of a subtitle on the point (x %, y %) of the picture, so that 0 and 100 touch its edges. One
+ * that is held by a side goes no further than to an edge.
+ */
+export const placeOf = ({ align, x, y, width, isFixed, isAnchored }: Place) =>
   ({
     position: "absolute",
-    width: "max-content",
+    width: isFixed ? `${width}%` : "max-content",
     maxWidth: `${width}%`,
-    left: `${x}%`,
+    left: isAnchored ? 0 : `${x}%`,
     top: `${y}%`,
-    translate: `${-x}% ${-y}%`,
+    translate: `${isAnchored ? `clamp(0px, ${x}cqw - ${ANCHORS[align] * 100}%, 100cqw - 100%)` : `${-x}%`} ${-y}%`,
   }) as const;
 
 /** What a subtitle shows in one place, with the style that puts it there. */

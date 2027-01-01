@@ -5,14 +5,59 @@ export interface Release {
   version: string;
   /** Day it came out, as YYYY-MM-DD. */
   date: string;
+  /**
+   * What the picture of a major version says, the large tile first. `scripts/build-pictures.mjs` draws it, and whoever
+   * doesn't see it is told the same.
+   */
+  picture?: Record<Locale, string[]>;
   changes: Record<Locale, string[]>;
 }
 
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.3",
+    date: "2027-01-01",
+    picture: {
+      id: ["Teks sendiri di atas video", "Angka dengan − dan +", "Cari semua pengaturan", "Favorit di satu tempat", "Tampilan dan ikon baru"],
+      en: ["Your own text on the video", "Numbers with − and +", "Search every setting", "Favorites in one place", "A new look, new icons"],
+    },
+    changes: {
+      id: [
+        "Tambahkan teks sendiri di atas gambar, seperti judul kajian, nama ustadz, atau nama akun. Setiap teks punya font, ukuran, warna, jarak baris dan huruf, perataan, serta garis tepi, bayangan, atau kotaknya sendiri.",
+        "Seret teks di pratinjau untuk memindahkannya, tarik sudutnya untuk mengubah ukurannya dan sisinya untuk mengubah lebarnya, lalu tentukan kapan ia tampil. Teks ini ikut dalam video MP4, bukan dalam file SRT, VTT, dan ASS.",
+        "Angka di pengaturan kini berupa kotak kecil dengan tombol − dan +, bukan penggeser. Ketik angkanya atau hitungan seperti 72+24, pilih dari daftar, atau seret namanya ke samping. Ukuran huruf ditulis dalam piksel untuk video 1080p.",
+        "Cari semua pengaturan dan fitur, seperti mengekspor dan menerjemahkan, dengan nama Indonesia atau Inggrisnya dan kata lain yang semakna. Tekan / untuk mencari, dan ? untuk melihat semua pintasan keyboard.",
+        "Tab Favorit mengumpulkan pengaturan yang dipakai di hampir setiap video. Beri bintang pada pengaturan lain untuk menambahkannya ke sana.",
+        "Menu Ekspor dikelompokkan menjadi video, subtitle, dan teks, dan menyebutkan kegunaan setiap file.",
+        "Tampilan yang lebih rapi dengan ikon baru dari Reicon, dan gerakan kecil yang menunjukkan apa yang berubah. Gerakannya berkurang jika perangkat Anda diatur untuk itu.",
+        "Di ponsel, nama dan tombol di bagian atas halaman tidak lagi bertumpuk.",
+        "Memperbaiki kata bertanda hubung, seperti “orang-orang”, di akhir baris: dalam video MP4 dan file ASS, letaknya bisa berbeda dari pratinjau.",
+        "Memperbaiki bayangan teks tanpa garis tepi, yang tidak terlihat di pratinjau Safari.",
+        "Kunjungan ke situs ini kini dihitung dengan Umami, tanpa cookie. Rekaman, nama, dan isinya tidak ikut dikirim.",
+      ],
+      en: [
+        "Add texts of your own on the picture, such as a title, the speaker’s name or your account. Every text has its own font, size, color, line height, letter spacing and alignment, and an outline, a shadow or a box.",
+        "Drag a text on the preview to move it, drag a corner for its size or a side for its width, and set when it’s seen. These texts are in MP4 videos, not in SRT, VTT and ASS files.",
+        "Numbers in the settings are small fields with − and + instead of sliders. Type a number or a sum such as 72+24, pick one from the list, or drag its name to the side. Letter sizes are in pixels of a 1080p video.",
+        "Search all settings and features, such as exporting and translating, by their English or Indonesian name and by other words for them. Press / to search, and ? to see all keyboard shortcuts.",
+        "The Favorites tab has the settings nearly every video needs. Star any other setting to add it.",
+        "The Export menu is grouped into video, subtitles and text, and says what each file is for.",
+        "A tidier look with new icons from Reicon, and small movements that show what changed. There are fewer of them if your device asks for that.",
+        "On phones, the name and the buttons at the top of the page no longer overlap.",
+        "Fixes words with a hyphen at the end of a line, such as “well-known”: in MP4 videos and ASS files, they could be in a different place than in the preview.",
+        "Fixes the shadow of text without an outline, which was missing from the preview in Safari.",
+        "Visits to this site are now counted with Umami, without cookies. Recordings, their names and their text are not part of it.",
+      ],
+    },
+  },
+  {
     version: "1.2",
     date: "2027-01-01",
+    picture: {
+      id: ["Latar, gambar, dan video berlapis", "Bingkai 16:9, 9:16, 1:1", "Video sampai 4K", "Dokumen Word", "Urungkan 200 langkah"],
+      en: ["Backgrounds, images and videos", "Frames: 16:9, 9:16 and 1:1", "Video in up to 4K", "Word documents", "Undo up to 200 steps"],
+    },
     changes: {
       id: [
         "Latar di belakang gambar: warna polos atau gradasi, dengan dua belas pilihan siap pakai. Untuk rekaman video, pilih bingkai 16:9, 9:16, atau 1:1, lalu latarnya terlihat di sekelilingnya.",
@@ -83,6 +128,10 @@ export const RELEASES: Release[] = [
   {
     version: "1.1",
     date: "2027-01-01",
+    picture: {
+      id: ["Mode Murottal mengenali ayat", "Kutipan ayat dalam kajian", "Waktu tepat setiap kata", "Terjemahan dan rujukan", "Font mushaf Kemenag"],
+      en: ["Murottal mode finds the verses", "Quoted verses in talks", "Exact time of every word", "Translation and reference", "Kemenag’s Qur’an font"],
+    },
     changes: {
       id: [
         "Mode Murottal, untuk rekaman yang seluruhnya bacaan Al-Qur’an. Pilih Kajian atau Murottal sebelum memilih file.",
@@ -151,6 +200,10 @@ export const RELEASES: Release[] = [
   {
     version: "1.0",
     date: "2026-12-31",
+    picture: {
+      id: ["Tiga bahasa dalam satu rekaman", "Tidak ada yang diunggah", "Koreksi, cari, ganti teks", "Atur gaya subtitle", "Ekspor video bersubtitle"],
+      en: ["Three languages in one recording", "Nothing is uploaded", "Correct, find, replace text", "Style your subtitles", "Export video with subtitles"],
+    },
     changes: {
       id: [
         "Transkripsi rekaman panjang yang mencampur bahasa Indonesia, Arab, dan Inggris, langsung di browser. Rekaman tidak pernah diunggah.",

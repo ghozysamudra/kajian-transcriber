@@ -1,10 +1,10 @@
-import { Checkbox, Tabs } from "@cloudflare/kumo";
+import { Checkbox } from "@cloudflare/kumo";
 import { useEffect, useState } from "react";
 import { modelsFor } from "../asr/transcribe.ts";
 import { missingBytes } from "../models/models.ts";
 import { LANGS, type Lang } from "../pipeline/types.ts";
 import { useT } from "./i18n.ts";
-import { megabytes, Row } from "./parts.tsx";
+import { megabytes, Row, Segments } from "./parts.tsx";
 
 // What is chosen before a recording is heard, for the first time or again.
 
@@ -31,15 +31,14 @@ export function SpeedPicker({ fast, onChange }: { fast: boolean; onChange: (fast
   const m = useT();
   return (
     <Row label={m.transcribeModeLabel}>
-      <Tabs
-        size="sm"
-        aria-label={m.transcribeModeAria}
-        tabs={[
-          { value: "accurate", label: m.transcribeModeAccurate },
-          { value: "fast", label: m.transcribeModeFast },
+      <Segments
+        label={m.transcribeModeAria}
+        options={[
+          ["accurate", m.transcribeModeAccurate],
+          ["fast", m.transcribeModeFast],
         ]}
         value={fast ? "fast" : "accurate"}
-        onValueChange={(value) => onChange(value === "fast")}
+        onChange={(mode) => onChange(mode === "fast")}
       />
     </Row>
   );

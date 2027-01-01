@@ -1,14 +1,4 @@
-import { Button, Dialog, Input, LinkButton, Select, Tabs } from "@cloudflare/kumo";
-import {
-  ArrowSquareOutIcon,
-  CaretRightIcon,
-  CheckCircleIcon,
-  EyeIcon,
-  EyeSlashIcon,
-  KeyIcon,
-  TrashIcon,
-  WarningIcon,
-} from "@phosphor-icons/react";
+import { Button, Dialog, Input, LinkButton, Select } from "@cloudflare/kumo";
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { LANGS, type Lang } from "../pipeline/types.ts";
 import { deleteTranslation, type StartTranslationOptions, startTranslation, useSession } from "../state/session.ts";
@@ -23,7 +13,8 @@ import {
 import { GeminiError, type GeminiErrorCode, testGeminiKey } from "../translate/gemini.ts";
 import { previewTranslationWork } from "../translate/translate.ts";
 import { type Messages, t, useT } from "./i18n.ts";
-import { Row, Toggle, toasts, undoable } from "./parts.tsx";
+import { CaretRightIcon, CheckCircleIcon, ExternalIcon, EyeIcon, EyeSlashIcon, KeyIcon, TrashIcon, WarningIcon } from "./icons.tsx";
+import { Row, Segments, Toggle, toasts, undoable } from "./parts.tsx";
 
 export function formatGeminiError(code: GeminiErrorCode, fallback: string, m: Messages): string {
   switch (code) {
@@ -193,13 +184,12 @@ export function TranslateDialog({ open, onOpenChange }: { open: boolean; onOpenC
 
         <form className="mt-5 flex flex-col gap-4" onSubmit={onSubmit} noValidate>
           <Row label={m.translateTargetLabel}>
-            <Tabs
-              size="sm"
-              aria-label={m.translateTargetAria}
-              tabs={LANGS.map((lang) => ({ value: lang, label: m.langs[lang] }))}
+            <Segments
+              label={m.translateTargetAria}
+              options={LANGS.map((lang) => [lang, m.langs[lang]])}
               value={targetLang}
-              onValueChange={(value) => {
-                setTargetLang(value as Lang);
+              onChange={(lang) => {
+                setTargetLang(lang);
                 setForce(false);
               }}
             />
@@ -303,14 +293,14 @@ export function TranslateDialog({ open, onOpenChange }: { open: boolean; onOpenC
                 aria-live="polite"
                 className={
                   testState === "ok"
-                    ? "flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400"
+                    ? "flex items-center gap-1.5 text-xs text-kumo-success"
                     : "flex items-center gap-1.5 text-xs text-kumo-danger"
                 }
               >
                 {testState === "ok" ? (
-                  <CheckCircleIcon size={14} weight="fill" className="shrink-0" aria-hidden />
+                  <CheckCircleIcon size={14} filled className="shrink-0" aria-hidden />
                 ) : (
-                  <WarningIcon size={14} weight="fill" className="shrink-0" aria-hidden />
+                  <WarningIcon size={14} filled className="shrink-0" aria-hidden />
                 )}
                 <span>{testMessage}</span>
               </p>
@@ -346,7 +336,7 @@ export function TranslateDialog({ open, onOpenChange }: { open: boolean; onOpenC
                   external
                   size="sm"
                   variant="secondary"
-                  icon={ArrowSquareOutIcon}
+                  icon={ExternalIcon}
                 >
                   {m.translateTutorialOpenStudio}
                 </LinkButton>

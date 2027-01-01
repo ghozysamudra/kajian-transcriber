@@ -1,15 +1,15 @@
 import { Button, DropdownMenu, Tooltip } from "@cloudflare/kumo";
-import { ArrowsClockwiseIcon, CaretDownIcon, ClockCounterClockwiseIcon, type Icon, ScissorsIcon, TrashIcon } from "@phosphor-icons/react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { exact } from "../export/plain.ts";
 import { splitAt } from "../pipeline/clips.ts";
 import { clipsOf, cutPartsOf } from "../state/cut.ts";
 import { useTime } from "../state/playback.ts";
 import { canCut, session, useSession } from "../state/session.ts";
 import { removeCurrent, restore, splitNow } from "./cutting.ts";
+import { openDialog } from "./dialogs.ts";
 import { useT } from "./i18n.ts";
+import { type AppIcon, CaretDownIcon, HistoryIcon, RefreshIcon, ScissorsIcon, TrashIcon } from "./icons.tsx";
 import { toasts } from "./parts.tsx";
-import { RegenerateDialog } from "./Regenerate.tsx";
 
 /** Cuts the recording at the playhead, and has what is left of it heard again. */
 export function CutTools() {
@@ -19,7 +19,6 @@ export function CutTools() {
     const { project } = session.get();
     return project !== null && splitAt(clipsOf(project), time) !== null;
   });
-  const [again, setAgain] = useState(false);
   const m = useT();
   const wait = free ? undefined : m.cutWait;
 
@@ -29,8 +28,7 @@ export function CutTools() {
       <Tool icon={TrashIcon} label={m.removePart} hint={m.removePartHint} problem={wait ?? (parts > 1 ? undefined : m.removeNothing)} onClick={removeCurrent} />
       <Restore problem={wait} />
       <span className="flex-1" />
-      <Tool main icon={ArrowsClockwiseIcon} label={m.regenerate} hint={m.regenerateHint} problem={wait} onClick={() => setAgain(true)} />
-      <RegenerateDialog open={again} onOpenChange={setAgain} />
+      <Tool main icon={RefreshIcon} label={m.regenerate} hint={m.regenerateHint} problem={wait} onClick={() => openDialog("again")} />
     </div>
   );
 }
@@ -39,7 +37,7 @@ export function CutTools() {
 const Name = ({ main = false, children }: { main?: boolean; children: ReactNode }) => <span className={main ? "@max-xs:sr-only" : "@max-xl:sr-only"}>{children}</span>;
 
 interface ToolProps {
-  icon: Icon;
+  icon: AppIcon;
   label: string;
   hint: string;
   /** Why it can't be used now. */
@@ -73,7 +71,7 @@ function Restore({ problem }: { problem?: string }) {
     <DropdownMenu>
       <DropdownMenu.Trigger
         render={
-          <Button size="sm" icon={ClockCounterClockwiseIcon} disabled={problem !== undefined}>
+          <Button size="sm" icon={HistoryIcon} disabled={problem !== undefined}>
             <Name>{m.restorePart}</Name>
             <CaretDownIcon size={12} aria-hidden />
           </Button>
@@ -93,7 +91,7 @@ function Restore({ problem }: { problem?: string }) {
             <DropdownMenu.Separator />
           </>
         )}
-        <DropdownMenu.Item icon={ClockCounterClockwiseIcon} onClick={() => restore()}>
+        <DropdownMenu.Item icon={HistoryIcon} onClick={() => restore()}>
           {m.restoreAll}
         </DropdownMenu.Item>
       </DropdownMenu.Content>

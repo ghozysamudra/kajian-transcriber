@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { CUE_DEFAULTS } from "../pipeline/cues.ts";
 import { PLAIN } from "../scene/background.ts";
+import { LETTERING } from "../scene/lettering.ts";
 import type { Layer } from "../scene/scene.ts";
 import { STYLE_DEFAULTS } from "../style/style.ts";
 import { files } from "./files.ts";
-import { addLayer, moveLayer, removeLayer, replaceFile, setLayer, showBetween } from "./layers.ts";
+import { addLayer, copyLayer, moveLayer, removeLayer, replaceFile, setLayer, showBetween } from "./layers.ts";
 import type { Project } from "./library.ts";
 import { isBackdropHidden, isComposed, layersOf, RECORDING, ratioOf, sceneOf, shownIn } from "./scene.ts";
 import { closeProject, redo, removePart, restorePart, session, setBackground, setShape, splitHere, undo } from "./session.ts";
@@ -72,6 +73,31 @@ describe("layers", () => {
     moveLayer(bottom?.id as string, 1);
     await add("c");
     expect(names()).toEqual([RECORDING, "shade", "a", "b", "c", "another"]);
+  });
+
+  test("go behind texts, which are there to be read, and so does a shade", async () => {
+    const text: Omit<Layer, "id" | "file"> = { ...photo, kind: "text", name: "title", text: { ...LETTERING, content: "Adab" } };
+    addLayer(text);
+    await add("a");
+    addLayer({ ...photo, kind: "shade", name: "shade", shade: { from: "bottom", color: "#000000", reach: 0.6 } });
+    addLayer({ ...text, name: "another" });
+    await add("b");
+    expect(names()).toEqual([RECORDING, "a", "b", "shade", "title", "another"]);
+  });
+
+  test("are copied right in front of themselves, and the copy has the same file", async () => {
+    const a = await add("a");
+    await add("b");
+    const copy = byId(copyLayer(a.id, { x: 20 }));
+    expect(names()).toEqual([RECORDING, "a", "a", "b"]);
+    expect(layersOf(now())[2]).toBe(copy);
+    expect(copy).toEqual({ ...a, x: 20, id: copy.id });
+    setLayer(copy.id, { y: 10 });
+    expect(byId(a.id).y).toBe(50);
+    expect(copyLayer(RECORDING, {})).toBeUndefined();
+    undo();
+    undo();
+    expect(names()).toEqual([RECORDING, "a", "b"]);
   });
 
   test("come back with every step that is undone", async () => {
@@ -193,6 +219,11 @@ describe("the frame", () => {
     // A shade has no file to lose.
     addLayer({ ...photo, kind: "shade", shade: { from: "bottom", color: "#000000", reach: 0.6 } });
     expect(sceneOf(now())?.layers.map(({ kind }) => kind)).toEqual(["recording", "shade"]);
+    // Neither has a text, but one that says nothing isn't seen.
+    const text = addLayer({ ...photo, kind: "text", name: "", text: { ...LETTERING, content: " \n" } });
+    expect(sceneOf(now())?.layers.map(({ kind }) => kind)).toEqual(["recording", "shade"]);
+    setLayer(text?.id as string, { text: { ...LETTERING, content: "Adab" } });
+    expect(sceneOf(now())?.layers.map(({ kind }) => kind)).toEqual(["recording", "shade", "text"]);
   });
 
   test("is put together picture by picture if subtitles come and go slowly", () => {

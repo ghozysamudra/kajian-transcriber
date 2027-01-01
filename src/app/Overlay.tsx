@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cueAt, cueLines } from "../pipeline/cues.ts";
 import { useSubtitles } from "../state/cues.ts";
 import { currentTime, onTick, usePlayback, useTime } from "../state/playback.ts";
@@ -6,7 +6,7 @@ import { setPlace } from "../state/session.ts";
 import { type Part, partsOf, placeOf, presenceAt, type SubtitleStyle } from "../style/style.ts";
 import { useT } from "./i18n.ts";
 import { Guides } from "./Layers.tsx";
-import { settle } from "./layout.tsx";
+import { settle, useFonts } from "./layout.tsx";
 import { type Shown, Subtitle } from "./Subtitle.tsx";
 
 /** Shown until there is a transcript, so that the look can be set up in the meantime. */
@@ -23,7 +23,7 @@ const clamp = (n: number) => Math.min(100, Math.max(0, n));
 const frameOf = (part: HTMLElement) => part.offsetParent as HTMLElement;
 const subtitlesIn = (box: HTMLElement | null) => [...(box?.querySelectorAll<HTMLElement>(".subtitle") ?? [])];
 
-/** How long a slider rests before it's shown what it does (ms). */
+/** How long a number stays the same before it's shown what it does (ms). */
 const REST = 300;
 
 /** The subtitle of the moment on the picture, which is this wide next to its height. */
@@ -43,11 +43,7 @@ export function Overlay({ style, ratio }: { style: SubtitleStyle; ratio: number 
 
   // Text that wraps leaves its box too wide; fonts that arrive later change where it wraps.
   const box = useRef<HTMLDivElement>(null);
-  const [fonts, fontsChanged] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    document.fonts.addEventListener("loadingdone", fontsChanged);
-    return () => document.fonts.removeEventListener("loadingdone", fontsChanged);
-  }, []);
+  const fonts = useFonts();
   useLayoutEffect(() => {
     if (box.current) settle([...box.current.querySelectorAll<HTMLElement>(":scope > button")], style);
   }, [parts, style, fonts, ratio]);

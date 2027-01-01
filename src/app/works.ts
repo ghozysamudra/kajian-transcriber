@@ -4,9 +4,9 @@ import kumo from "../licenses/kumo.txt?raw";
 import misbah from "../licenses/lpmq-isep-misbah.txt?raw";
 import aligner from "../licenses/mfa-quran-hafs.txt?raw";
 import mediabunny from "../licenses/mediabunny.txt?raw";
-import phosphor from "../licenses/phosphor-icons.txt?raw";
 import quranenc from "../licenses/quranenc.txt?raw";
 import react from "../licenses/react.txt?raw";
+import reicon from "../licenses/reicon.txt?raw";
 import silero from "../licenses/silero-vad.txt?raw";
 import tailwind from "../licenses/tailwindcss.txt?raw";
 import tanzil from "../licenses/tanzil.txt?raw";
@@ -121,11 +121,11 @@ export const WORKS: Work[] = [
     text: kumo,
   },
   {
-    name: "Phosphor Icons",
+    name: "Reicon",
     license: "MIT",
     about: { id: "Ikon.", en: "Icons." },
-    links: ["https://phosphoricons.com"],
-    text: phosphor,
+    links: ["https://reicon.dev"],
+    text: reicon,
   },
   {
     name: "React",

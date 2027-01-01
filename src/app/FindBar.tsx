@@ -1,12 +1,17 @@
 import { Button, Input } from "@cloudflare/kumo";
-import { CaretDownIcon, CaretUpIcon, XIcon } from "@phosphor-icons/react";
 import { type KeyboardEvent, useState } from "react";
 import { replaced } from "../pipeline/search.ts";
 import { activeWordsOf } from "../state/cues.ts";
 import { replaceAll, session } from "../state/session.ts";
+import { createStore } from "../state/store.ts";
 import { useT } from "./i18n.ts";
+import { CaretDownIcon, CaretUpIcon, CloseIcon } from "./icons.tsx";
 import { IconButton, toasts } from "./parts.tsx";
 import type { Found } from "./Words.tsx";
+
+/** What is being looked for in the text. null: nothing is, and the bar for it isn't there. */
+export const finder = createStore<{ query: string | null }>({ query: null });
+export const findInText = (query: string | null) => finder.set({ query });
 
 interface Props {
   query: string;
@@ -42,7 +47,7 @@ export function FindBar({ query, onQuery, found, onStep, onClose }: Props) {
         </span>
         <IconButton size="sm" label={m.prevMatch} icon={CaretUpIcon} disabled={!count} onClick={() => onStep(-1)} />
         <IconButton size="sm" label={m.nextMatch} icon={CaretDownIcon} disabled={!count} onClick={() => onStep(1)} />
-        <IconButton size="sm" label={m.closeSearch} icon={XIcon} onClick={onClose} />
+        <IconButton size="sm" label={m.closeSearch} icon={CloseIcon} onClick={onClose} />
       </div>
       <div className="flex items-center gap-2">
         <Input size="sm" className="min-w-0 flex-1" aria-label={m.replacePlaceholder} placeholder={m.replacePlaceholder} dir="auto" value={by} onChange={(e) => setBy(e.target.value)} />

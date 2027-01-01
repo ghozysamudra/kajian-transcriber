@@ -1,6 +1,5 @@
 import { Button, cn, LayerCard, Loader, Tabs } from "@cloudflare/kumo";
-import { FileAudioIcon, FileVideoIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
-import { type DragEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { clock } from "../export/plain.ts";
 import type { Lang } from "../pipeline/types.ts";
 import { clearFiles } from "../state/files.ts";
@@ -8,20 +7,28 @@ import { deleteProject, listProjects, loadSettings, type Mode, openProject, type
 import { isUnfinished, openSaved, startTranscription } from "../state/session.ts";
 import { ARABIC, LanguagePicker, SpeedPicker, useModelNote } from "./hearing.tsx";
 import { useT } from "./i18n.ts";
+import { AudioIcon, BookIcon, TextFileIcon, TrashIcon, UploadIcon, VideoIcon } from "./icons.tsx";
 import { IconButton, megabytes, Row, showError, toasts } from "./parts.tsx";
-import { chooseFile, droppedFile, problemWith } from "./pick.ts";
+import { chooseFile, droppedFile, problemWith, useDrop } from "./pick.ts";
 import { SiteFooter, SiteHeader } from "./site.tsx";
 import { SurahPicker } from "./SurahPicker.tsx";
 
+/** Whether this page was seen. Its parts come in one after the other, but only once: who comes back to it wants to go on. */
+let wasSeen = false;
+
 export function Start() {
   const [mode, setMode] = useState<Mode>(() => loadSettings().mode);
+  const [isNew] = useState(!wasSeen);
+  useEffect(() => {
+    wasSeen = true;
+  }, []);
   const m = useT();
   return (
     <div className="min-h-dvh">
       <SiteHeader />
-      <main className="mx-auto flex max-w-152 flex-col gap-10 px-4 pt-[clamp(1.5rem,8vh,5rem)] pb-16">
+      <main data-new={isNew || undefined} className="mx-auto flex max-w-152 flex-col gap-10 px-4 pt-[clamp(1.5rem,8vh,5rem)] pb-16">
         <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 in-data-new:arrive">
             <h1 className="text-2xl font-semibold tracking-tight text-balance">{mode === "murottal" ? m.murottalTitle : m.startTitle}</h1>
             <p className="text-lg text-pretty text-kumo-subtle">{mode === "murottal" ? m.murottalLead : m.startLead}</p>
           </div>
@@ -46,7 +53,6 @@ function NewTranscript({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => v
   const [langs, setLangs] = useState<Lang[]>(() => loadSettings().langs);
   const [fast, setFast] = useState<boolean>(() => loadSettings().fast);
   const [surah, setSurah] = useState<number>();
-  const [over, setOver] = useState(false);
   const models = useModelNote(recited ? ARABIC : langs, recited);
   const m = useT();
 
@@ -56,25 +62,11 @@ function NewTranscript({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => v
     if (problem) showError(m.fileUnusableTitle, problem);
     else setFile(chosen);
   };
-  // A file that misses the box would otherwise replace the page.
-  useEffect(() => {
-    const stop = (e: globalThis.DragEvent) => e.preventDefault();
-    addEventListener("dragover", stop);
-    addEventListener("drop", stop);
-    return () => {
-      removeEventListener("dragover", stop);
-      removeEventListener("drop", stop);
-    };
-  }, []);
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setOver(false);
-    void droppedFile(e.dataTransfer).then(choose);
-  };
-  const FileIcon = file?.type.startsWith("video/") ? FileVideoIcon : FileAudioIcon;
+  const isOver = useDrop((dropped) => void droppedFile(dropped).then(choose));
+  const FileIcon = file?.type.startsWith("video/") ? VideoIcon : AudioIcon;
 
   return (
-    <LayerCard>
+    <LayerCard className="[--after:60ms] in-data-new:arrive">
       <LayerCard.Primary className="flex flex-col gap-5 p-4 sm:p-5">
         <Tabs
           aria-label={m.modeAria}
@@ -87,17 +79,9 @@ function NewTranscript({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => v
           value={mode}
           onValueChange={(value) => onMode(value as Mode)}
         />
-        <div
-          className={cn("rounded-lg border border-dashed border-kumo-line transition-colors", over && "border-kumo-brand bg-kumo-brand/8", file && "border-solid")}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={onDrop}
-        >
+        <div className={cn("rounded-lg border border-dashed border-kumo-line transition-colors", isOver && "border-kumo-brand bg-kumo-brand/8", file && "border-solid")}>
           {file ? (
-            <div className="flex items-center gap-3 p-3">
+            <div className="appear flex items-center gap-3 p-3">
               <FileIcon size={28} className="shrink-0 text-kumo-subtle" aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{file.name}</p>
@@ -109,7 +93,7 @@ function NewTranscript({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => v
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3 px-4 py-9 text-center">
-              <Button variant="primary" size="lg" icon={UploadSimpleIcon} onClick={() => chooseFile(choose)}>
+              <Button variant="primary" size="lg" icon={UploadIcon} onClick={() => chooseFile(choose)}>
                 {m.chooseARecording}
               </Button>
               <p className="text-sm text-balance text-kumo-subtle">
@@ -178,20 +162,24 @@ function Saved() {
   };
 
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-3 [--after:110ms] in-data-new:arrive">
       <h2 className="font-medium">{m.savedHeading}</h2>
       <ul className="overflow-hidden rounded-lg bg-kumo-base ring ring-kumo-hairline">
         {list.map((item) => {
+          const KindIcon = item.mode === "murottal" ? BookIcon : TextFileIcon;
           return (
-            <li key={item.id} className="flex items-center gap-2 border-t border-kumo-hairline pe-2 first:border-t-0 hover:bg-kumo-tint">
-              <button type="button" className="min-w-0 flex-1 cursor-pointer px-4 py-3 text-start outline-kumo-focus focus-visible:outline-2 focus-visible:-outline-offset-2" onClick={() => open(item.id)}>
-                <span className="block truncate font-medium">{item.name}</span>
-                <span className="block text-sm text-kumo-subtle">
-                  {new Date(item.created).toLocaleDateString(m.langTag, { day: "numeric", month: "short", year: "numeric" })}
-                  {" · "}
-                  {isUnfinished(item) ? m.savedTranscribedOf(clock(item.heard), clock(item.duration)) : clock(item.duration)}
-                  {" · "}
-                  {item.mode === "murottal" ? m.modes.murottal : m.savedWords(item.words.toLocaleString(m.langTag))}
+            <li key={item.id} className="flex items-center gap-2 border-t border-kumo-hairline pe-2 first:border-t-0 hover:bg-kumo-tint has-[>:first-child:active]:bg-kumo-fill">
+              <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-4 py-3 text-start outline-kumo-focus focus-visible:outline-2 focus-visible:-outline-offset-2" onClick={() => open(item.id)}>
+                <KindIcon size={20} className="text-kumo-subtle" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{item.name}</span>
+                  <span className="block text-sm text-kumo-subtle">
+                    {new Date(item.created).toLocaleDateString(m.langTag, { day: "numeric", month: "short", year: "numeric" })}
+                    {" · "}
+                    {isUnfinished(item) ? m.savedTranscribedOf(clock(item.heard), clock(item.duration)) : clock(item.duration)}
+                    {" · "}
+                    {item.mode === "murottal" ? m.modes.murottal : m.savedWords(item.words.toLocaleString(m.langTag))}
+                  </span>
                 </span>
               </button>
               {opening === item.id ? (
@@ -201,6 +189,7 @@ function Saved() {
               ) : (
                 <IconButton
                   size="sm"
+                  className="pointer-coarse:size-10"
                   label={m.deleteItem(item.name)}
                   icon={TrashIcon}
                   onClick={() => remove(item).catch((error) => showError(m.deleteFailedTitle, error))}

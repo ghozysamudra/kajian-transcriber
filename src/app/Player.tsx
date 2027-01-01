@@ -1,15 +1,4 @@
 import { Button, cn, Loader, Select } from "@cloudflare/kumo";
-import {
-  ArrowClockwiseIcon,
-  ArrowCounterClockwiseIcon,
-  PauseIcon,
-  PlayIcon,
-  ScissorsIcon,
-  SkipBackIcon,
-  SkipForwardIcon,
-  SpeakerHighIcon,
-  SpeakerSlashIcon,
-} from "@phosphor-icons/react";
 import { type CSSProperties, useEffect, useState } from "react";
 import { clock } from "../export/plain.ts";
 import { cueAt } from "../pipeline/cues.ts";
@@ -28,6 +17,7 @@ import { Added, Grips, lookOf, useLayers, useSeen } from "./Layers.tsx";
 import { Overlay } from "./Overlay.tsx";
 import { Relink } from "./Relink.tsx";
 import { t, useT } from "./i18n.ts";
+import { Back5Icon, Forward5Icon, IconSwap, PauseIcon, PlayIcon, ScissorsIcon, SkipNextIcon, SkipPreviousIcon, VolumeIcon, VolumeOffIcon } from "./icons.tsx";
 import { IconButton, toasts } from "./parts.tsx";
 
 interface StageProps {
@@ -171,31 +161,32 @@ export function Transport({ tools }: { tools?: { open: boolean; toggle: () => vo
   return (
     <div className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-1">
-        <IconButton label={m.back5s} icon={ArrowCounterClockwiseIcon} disabled={!playable} onClick={() => seek(currentTime() - 5)} />
+        <IconButton label={m.back5s} keys={["←"]} icon={Back5Icon} disabled={!playable} onClick={() => seek(currentTime() - 5)} />
         <span className="max-sm:hidden">
-          <IconButton label={m.prevSubtitle} icon={SkipBackIcon} disabled={cues.length === 0} onClick={() => jump(-1)} />
+          <IconButton label={m.prevSubtitle} icon={SkipPreviousIcon} disabled={cues.length === 0} onClick={() => jump(-1)} />
         </span>
         <Button
           variant="primary"
           shape="circle"
           size="lg"
-          icon={playing ? <PauseIcon weight="fill" /> : <PlayIcon weight="fill" />}
+          icon={playing ? <PauseIcon filled /> : <PlayIcon filled />}
           aria-label={playing ? m.pause : m.play}
           disabled={!playable}
           onClick={togglePlay}
         />
         <span className="max-sm:hidden">
-          <IconButton label={m.nextSubtitle} icon={SkipForwardIcon} disabled={cues.length === 0} onClick={() => jump(1)} />
+          <IconButton label={m.nextSubtitle} icon={SkipNextIcon} disabled={cues.length === 0} onClick={() => jump(1)} />
         </span>
-        <IconButton label={m.forward5s} icon={ArrowClockwiseIcon} disabled={!playable} onClick={() => seek(currentTime() + 5)} />
-        <span className="ps-2 text-sm tabular-nums text-kumo-subtle">
-          <Clock /> / {clock(duration)}
+        <IconButton label={m.forward5s} keys={["→"]} icon={Forward5Icon} disabled={!playable} onClick={() => seek(currentTime() + 5)} />
+        <span className="ps-2 text-sm whitespace-nowrap tabular-nums text-kumo-subtle">
+          <Clock />
+          <span className="max-[22.5rem]:sr-only"> / {clock(duration)}</span>
         </span>
       </div>
       <div className="flex items-center gap-2">
         {tools && <IconButton label={m.cutTools} icon={ScissorsIcon} variant={tools.open ? "secondary" : "ghost"} aria-expanded={tools.open} onClick={tools.toggle} />}
         <Select aria-label={m.speed} size="sm" items={RATES} value={String(rate)} onValueChange={(value) => setRate(Number(value))} />
-        <IconButton label={muted ? m.soundOn : m.mute} icon={muted ? SpeakerSlashIcon : SpeakerHighIcon} disabled={!playable} onClick={() => setMuted(!muted)} />
+        <IconButton label={muted ? m.soundOn : m.mute} icon={<IconSwap swapped={muted} from={<VolumeIcon />} to={<VolumeOffIcon />} />} disabled={!playable} onClick={() => setMuted(!muted)} />
       </div>
     </div>
   );

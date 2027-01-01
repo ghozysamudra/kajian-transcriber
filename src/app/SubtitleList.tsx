@@ -1,5 +1,4 @@
 import { Button, Tooltip } from "@cloudflare/kumo";
-import { ArrowsMergeIcon, GaugeIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import { memo, useDeferredValue, useState } from "react";
 import { clock } from "../export/plain.ts";
 import { type Cue, FAST, readingSpeed } from "../pipeline/cues.ts";
@@ -10,12 +9,13 @@ import { seek } from "../state/playback.ts";
 import { editText, isLocked, joinSubtitles, useSession } from "../state/session.ts";
 import { Editor } from "./Editor.tsx";
 import { useT } from "./i18n.ts";
+import { EditIcon, GaugeIcon, MergeIcon } from "./icons.tsx";
 import type { Editing } from "./Transcript.tsx";
 import { directionOf, follow, type Found, foundIn, sameFound, sameWords, Words } from "./Words.tsx";
 
 /** Every subtitle with its time, as it will be in the file. */
 export function SubtitleList({ found, editing, onEdit }: { found: Found | null; editing: Editing | null; onEdit: (editing: Editing | null) => void }) {
-  // More than a thousand rows change when a limit does; the sliders and the preview go first.
+  // More than a thousand rows change when a limit does; the number itself and the preview go first.
   const { words, cues } = useDeferredValue(useSubtitles());
   const locked = useSession((s) => isLocked(s.project));
   return cues.map((cue, i) => (
@@ -125,11 +125,11 @@ const Row = memo(
               />
             )}
             {near && !locked && (
-              <div className="absolute end-3 flex rounded-md bg-kumo-tint opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:group-has-data-on:opacity-100">
+              <div className="absolute end-3 flex rounded-md bg-kumo-tint opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:group-has-data-on:opacity-100 pointer-coarse:*:size-8">
                 <Tooltip
                   content={m.edit}
                   render={
-                    <Button variant="ghost" size="xs" shape="square" icon={PencilSimpleIcon} aria-label={m.editSubtitle(number)} onClick={() => onEdit({ from: cue.from })} />
+                    <Button variant="ghost" size="xs" shape="square" icon={EditIcon} aria-label={m.editSubtitle(number)} onClick={() => onEdit({ from: cue.from })} />
                   }
                 />
                 {next && (
@@ -140,7 +140,7 @@ const Row = memo(
                         variant="ghost"
                         size="xs"
                         shape="square"
-                        icon={ArrowsMergeIcon}
+                        icon={MergeIcon}
                         aria-label={m.joinSubtitleAria(number)}
                         onClick={() => joinSubtitles(cue.from, next.to)}
                       />

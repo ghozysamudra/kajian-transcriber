@@ -1,25 +1,35 @@
 import type { Frame, Rect } from "../export/ass.ts";
 import { type Clip, fromFile } from "../pipeline/clips.ts";
 import type { Stretch } from "../pipeline/types.ts";
+import { ANCHORS } from "../style/style.ts";
+import type { Lettering } from "./lettering.ts";
 import type { Shade } from "./shade.ts";
 
 // What is on the picture besides the subtitles: a background, and on it any number of layers, one in front of the other.
-// Each is an image, a video, the picture of the recording itself, or a shade that makes subtitles easier to read. All
+// Each is an image, a video, the picture of the recording itself, a text, or a shade that makes text easier to read. All
 // lengths are relative, so that the same layers fit a frame of any size, in the preview as in a saved video.
 
 export interface Layer {
   id: string;
-  kind: "recording" | "image" | "video" | "shade";
-  /** That of its file; a shade has none. */
+  kind: "recording" | "image" | "video" | "shade" | "text";
+  /** That of its file; others have none. */
   name: string;
   /** What its file is kept as; that of the recording isn't. */
   file?: string;
   /** A shade is over all of the frame, so nothing that follows about size, place and corners applies to it. */
   shade?: Shade;
+  /**
+   * What a text says and how it looks. How large it is follows from that, so its `width` and `height` are only known once
+   * it's on the page (in percent of the frame's shorter side), and the corners and `scale` don't apply to it.
+   */
+  text?: Lettering;
   /** The size of its picture (px). */
   width: number;
   height: number;
-  /** Where its middle is in the frame (%). */
+  /**
+   * Where its middle is in the frame (%). Of a text, `x` is where the side is that its lines are aligned to, and like a
+   * subtitle it touches the edges when `y` is 0 and 100: it stays in the frame, however long it gets.
+   */
   x: number;
   y: number;
   /** How large it is: at 1, all of it just fits into the frame. */
@@ -54,6 +64,12 @@ export const scaleOf = (layer: Layer, frame: Frame) => (layer.fill ? coverOf(lay
 /** Where a layer is in the frame. One that covers it leaves no side of it free. */
 export function rectOf(layer: Layer, frame: Frame): Rect {
   if (layer.shade) return { x: 0, y: 0, width: frame.width, height: frame.height };
+  if (layer.text) {
+    const unit = Math.min(frame.width, frame.height) / 100;
+    const [width, height] = [layer.width * unit, layer.height * unit];
+    const x = (layer.x / 100) * frame.width - ANCHORS[layer.text.align] * width;
+    return { x: Math.max(0, Math.min(frame.width - width, x)), y: ((frame.height - height) * layer.y) / 100, width, height };
+  }
   const size = Math.min(frame.width / layer.width, frame.height / layer.height) * scaleOf(layer, frame);
   const [width, height] = [layer.width * size, layer.height * size];
   let [x, y] = [(layer.x / 100) * frame.width, (layer.y / 100) * frame.height];

@@ -1,6 +1,7 @@
 import type { Frame } from "../export/ass.ts";
 import type { Scene } from "../export/compose.ts";
 import { PLAIN } from "../scene/background.ts";
+import { titleOf } from "../scene/lettering.ts";
 import { type Layer, rectOf, scaleOf, shownOf } from "../scene/scene.ts";
 import { lengthOf } from "./cut.ts";
 import { files } from "./files.ts";
@@ -9,6 +10,7 @@ import type { FrameShape, Project } from "./library.ts";
 // What a project has on its picture, see scene/scene.ts.
 
 export const SHAPES: Record<FrameShape, [width: number, height: number]> = { "16:9": [16, 9], "9:16": [9, 16], "1:1": [1, 1] };
+export const SHAPE_NAMES = (Object.keys(SHAPES) as FrameShape[]).map((shape) => [shape, shape] as const);
 
 /** The picture of the recording, if the frame is as large; otherwise the frame has a shape that was chosen. */
 export const framePicture = ({ picture, framed }: Pick<Project, "picture" | "framed">): Frame | undefined => (framed ? undefined : picture);
@@ -68,6 +70,9 @@ export function isComposed(project: Project): boolean {
 /** What is saved of a layer's file; none: it has one that isn't there any more. */
 const blobOf = ({ file }: Layer) => (file ? files.get().loaded[file]?.blob : undefined);
 
+/** Whether there is anything of a layer to be seen, at some time. */
+const hasContent = (layer: Layer) => !layer.hidden && (layer.text ? titleOf(layer.text) !== "" : !layer.file || Boolean(blobOf(layer)));
+
 /**
  * What is on the picture of the video that is saved; none: no more than the recording has by itself, which is faster to save.
  * Subtitles that come and go slowly need pictures in between too, as a recording can have few or none.
@@ -75,6 +80,6 @@ const blobOf = ({ file }: Layer) => (file ? files.get().loaded[file]?.blob : und
 export function sceneOf(project: Project): Scene | undefined {
   const { fadeIn, fadeOut } = project.style;
   if (!isComposed(project) && fadeIn + fadeOut === 0) return;
-  const layers = layersOf(project).filter((layer) => !layer.hidden && (!layer.file || blobOf(layer)));
+  const layers = layersOf(project).filter(hasContent);
   return { background: project.background ?? PLAIN, layers: layers.map((layer) => ({ ...layer, shown: shownIn(project, layer), blob: blobOf(layer) })) };
 }

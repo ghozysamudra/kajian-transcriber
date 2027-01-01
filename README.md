@@ -2,9 +2,9 @@
 
 **Bahasa Indonesia** · [English](README.en.md)
 
-[![Kajian Transcriber: kajian jadi teks dan subtitle. Bahasa Indonesia, Arab, dan Inggris; tidak ada yang diunggah; koreksi, cari, dan ganti teks; atur gaya subtitle; ekspor video, SRT, VTT, ASS, dan TXT.](public/og.png)](https://srt.syameela.id/)
+[![Kajian Transcriber: kajian jadi teks dan subtitle, tanpa diunggah. Bahasa Indonesia, Arab, dan Inggris; ayat Al-Qur’an dikenali; terjemahkan subtitle; koreksi, cari, dan ganti teks; potong rekaman; atur gaya subtitle; latar, gambar, dan teks; ekspor video sampai 4K; SRT, VTT, ASS, TXT, dan Word.](public/og.png)](https://srt.syameela.id/)
 
-**[Buka aplikasinya](https://srt.syameela.id/)** · Versi 1.2 ([riwayat versi](https://srt.syameela.id/changelog))
+**[Buka aplikasinya](https://srt.syameela.id/)** · Versi 1.3 ([riwayat versi](https://srt.syameela.id/changelog))
 
 Mengubah rekaman panjang yang mencampur bahasa Indonesia, Arab, dan Inggris menjadi transkrip dan subtitle. Semuanya
 berjalan di browser dengan WebAssembly: rekaman tidak pernah meninggalkan perangkat Anda.
@@ -56,6 +56,10 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
   padding-nya, penanda pada kata yang sedang diucapkan, serta subtitle yang muncul dan hilang perlahan (fade). Seret
   subtitle untuk memindahkannya. Jarak antara ayat dan terjemahannya bisa diatur, atau keduanya dipisah, misalnya ayat di
   tengah dan terjemahannya di bawah.
+- **Menambahkan teks sendiri,** seperti judul kajian, nama ustadz, atau nama akun. Setiap teks punya font, ukuran, warna,
+  jarak baris dan huruf, perataan, serta garis tepi, bayangan, atau kotaknya sendiri, dan kata Arab di dalamnya memakai
+  font Arab. Seret teks di pratinjau untuk memindahkannya, tarik sudutnya untuk mengubah ukurannya dan sisinya untuk
+  mengubah lebarnya, lalu tentukan kapan ia tampil.
 - **Menambahkan latar, gambar, dan video.** Beri latar polos atau gradasi, lalu taruh logo, foto, dan video di depannya
   sebagai lapisan: seret untuk memindahkannya, tarik sudutnya untuk mengubah ukurannya, atur urutannya, dan tentukan kapan
   masing-masing tampil. Gradasi gelap di belakang subtitle menjaga teksnya tetap mudah dibaca di atas gambar yang terang.
@@ -63,6 +67,10 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
 - **Menerjemahkan dengan kunci API Gemini sendiri (BYOK).** Terjemahkan transkrip Arab, Indonesia, atau Inggris ke bahasa
   lain memakai kunci Google AI Studio gratis, lengkap dengan panduan langkah demi langkah di dalam aplikasi. Hasil
   terjemahan disimpan sebagai jalur terpisah yang dapat diedit, dipratinjau, dan diekspor ke semua format.
+- **Mendekatkan yang paling sering dipakai.** Pengaturan yang dipakai di hampir setiap video berkumpul di satu tab, dan
+  pengaturan lain bisa ditambahkan ke sana dengan bintang. Pencarian menemukan semua pengaturan dan fitur, seperti
+  mengekspor dan menerjemahkan, dengan nama Indonesia atau Inggrisnya dan kata lain yang semakna. Tekan `/` untuk mencari,
+  dan `?` untuk melihat semua pintasan keyboard.
 - **Mengurungkan dan mengulangi** setiap perubahan pada teks, subtitle dan gayanya, lapisan, serta potongan, sampai 200
   langkah selama transkripnya terbuka.
 - **Mengekspor** video MP4 sampai 4K dengan subtitle bergaya yang menyatu dengan gambar (rekaman penuh atau klip, untuk
@@ -71,7 +79,7 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
 
 Transkrip disimpan di browser. Rekamannya tidak disalin. Chrome dan Edge menyimpan tautan ke filenya, sehingga rekaman
 terbuka lagi setelah halaman dimuat ulang, kadang setelah meminta izin. Di Safari dan Firefox, pilih kembali filenya.
-Gambar dan video yang Anda tambahkan disimpan di browser bersama transkripnya.
+Teks, gambar, dan video yang Anda tambahkan disimpan di browser bersama transkripnya.
 
 ## Cara ketiga bahasa digabungkan
 
@@ -135,9 +143,14 @@ keluaran dengan `dist`.
 di akar sebuah domain. Tidak ada file yang lebih besar dari 17 MB. Sajikan lewat https: tanpanya, browser tidak menyimpan
 model dan hanya bisa membaca sebagian format.
 
-Halaman hasil build memiliki Content Security Policy yang hanya mengizinkannya berhubungan dengan servernya sendiri dan,
-bila Anda memilih menerjemahkan dengan kunci API Anda, Google Gemini API (`generativelanguage.googleapis.com`). Rekaman
-tidak pernah dikirim ke mana pun.
+Halaman hasil build memiliki Content Security Policy yang hanya mengizinkannya berhubungan dengan servernya sendiri,
+dengan server [Umami](https://umami.is) yang menghitung kunjungan ke situs (`analytics.ghozy.web.id`), dan, bila Anda
+memilih menerjemahkan dengan kunci API Anda, dengan Google Gemini API (`generativelanguage.googleapis.com`). Rekaman tidak
+pernah dikirim ke mana pun. Umami bekerja tanpa cookie, dan nama rekaman serta alamat transkrip tidak disampaikan
+kepadanya.
+
+Untuk salinan di server Anda sendiri, hapus baris Umami di `index.html`, `changelog.html`, dan `licenses.html`, atau ganti
+dengan milik Anda, lalu sesuaikan alamatnya di `vite.config.ts`.
 
 ## Mengembangkan
 
@@ -156,9 +169,11 @@ tidak pernah dikirim ke mana pun.
 
 `npm test` menjalankan pengujian, `npm run typecheck` memeriksa tipe.
 
-Untuk versi baru, ubah nomornya di `package.json` (`npm version --no-git-tag-version 1.2.0`) dan jelaskan isinya di bagian
+Untuk versi baru, ubah nomornya di `package.json` (`npm version --no-git-tag-version 1.3.0`) dan jelaskan isinya di bagian
 atas [`src/app/releases.ts`](src/app/releases.ts), dalam kedua bahasa. Situs menampilkan keduanya; sebuah pengujian
-memastikan nomornya cocok.
+memastikan nomornya cocok. Versi utama, seperti 1.3, juga punya gambar: tulis isi petaknya di sana, pilih ikonnya di
+[`scripts/build-pictures.mjs`](scripts/build-pictures.mjs), lalu jalankan skrip itu. Skrip yang sama menggambar
+`public/og.png`.
 
 Mesin yang sudah dibangun termasuk dalam proyek ini (`public/engine`). Untuk membangunnya lagi, pasang
 [Rust](https://rustup.rs), jalankan `rustup target add wasm32-unknown-unknown`, lalu `engine/build.sh`. Model waktu ayat

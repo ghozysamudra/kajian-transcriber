@@ -1,8 +1,8 @@
 import { Button } from "@cloudflare/kumo";
-import { FileVideoIcon } from "@phosphor-icons/react";
 import { useSession } from "../state/session.ts";
 import { chooseAgain, reopen } from "./actions.ts";
 import { useT } from "./i18n.ts";
+import { VideoIcon } from "./icons.tsx";
 
 /** A saved transcript is there, its recording is not open: opens it through its link, or has it chosen again. */
 export function Relink({ note, className }: { note: string; className?: string }) {
@@ -17,7 +17,7 @@ export function Relink({ note, className }: { note: string; className?: string }
             {m.reopenRecording}
           </Button>
         )}
-        <Button size="sm" icon={FileVideoIcon} onClick={chooseAgain}>
+        <Button size="sm" icon={VideoIcon} onClick={chooseAgain}>
           {linked ? m.chooseAnotherFile : m.chooseRecording}
         </Button>
       </div>

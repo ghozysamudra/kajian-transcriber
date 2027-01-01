@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { BACKGROUNDS, type Background, lineOf, matchesLook, PLAIN, stopsOf } from "./background.ts";
-import { dragged, isPlacedAt, placedAt, resized } from "./drag.ts";
+import { pixelsOf, sizeOf } from "../style/style.ts";
+import { aligned, dragged, isPlacedAt, placedAt, resized, widened } from "./drag.ts";
+import { LETTERING } from "./lettering.ts";
 import { isSeen, type Layer, positionIn, rectOf, scaleOf, shownOf } from "./scene.ts";
 import { type Shade, SHADE_SIDES, shadeCss, shadeStops } from "./shade.ts";
 
@@ -149,5 +151,90 @@ describe("dragging a layer", () => {
     expect(places(layer({ width: 1600, height: 900 }))).toEqual(["0 0"]);
     expect(places(layer({ ...placedAt(layer(), frame, 1, 0) }))).toEqual(["1 0"]);
     expect(places({ ...small, x: 40 })).toEqual([]);
+  });
+});
+
+describe("a text on the picture", () => {
+  // 360 × 90 in the frame: sizes are in percent of its shorter side.
+  const text = (more: Partial<Layer> = {}) => ({ ...layer({ kind: "text", name: "", width: 40, height: 10, ...more }), text: { ...LETTERING, content: "Adab", size: sizeOf(60), ...more.text } });
+  const corners = (layer: Layer, size = frame) => {
+    const { x, y, width, height } = rectOf(layer, size);
+    return { left: x, top: y, right: x + width, bottom: y + height };
+  };
+
+  const towards = (align: "left" | "center" | "right", more: Partial<Layer> = {}) => text({ ...more, text: { ...LETTERING, align } });
+
+  test("is held by the side that its lines are aligned to, and stays in the frame", () => {
+    expect(rectOf(text(), frame)).toEqual({ x: 620, y: 405, width: 360, height: 90 });
+    expect(rectOf(text({ y: 100 }), { width: 900, height: 1600 })).toEqual({ x: 270, y: 1510, width: 360, height: 90 });
+    for (const width of [40, 60]) {
+      expect(corners(towards("left", { x: 25, width })).left).toBe(400);
+      expect(corners(towards("right", { x: 75, width })).right).toBe(1200);
+      // There is no room for more.
+      expect(corners(towards("left", { x: 90, width })).right).toBe(1600);
+      expect(corners(towards("right", { x: 5, width })).left).toBe(0);
+    }
+  });
+
+  test("stays where it is when its lines are aligned to another side", () => {
+    for (const from of ["left", "center", "right"] as const) {
+      const was = towards(from, { x: 40 });
+      for (const to of ["left", "center", "right"] as const) {
+        const now = aligned(was, was.text, frame, to);
+        expect(now.text?.align).toBe(to);
+        expect(corners({ ...was, ...now }).left).toBeCloseTo(corners(was).left);
+      }
+    }
+  });
+
+  test("stays in the frame wherever it's dragged, and settles in the middle and at the edges", () => {
+    expect(corners({ ...text(), ...dragged(text(), frame, 5000, -5000) })).toMatchObject({ right: 1600, top: 0 });
+    expect(dragged(text({ x: 27 }), frame, 370, 100, 6)).toEqual({ x: 50, y: 62.35, guides: { x: true, y: false } });
+    // The left edge of 360 px is at 4 px then, and near enough goes to 0.
+    expect(dragged(text(), frame, -616, 0, 6).x).toBe(11.25);
+    expect(dragged(text(), frame, -616, 0).x).toBe(11.5);
+  });
+
+  test("that is higher than the frame can be moved from one end to the other", () => {
+    const high = text({ height: 150 });
+    expect(corners({ ...high, ...dragged(high, frame, 0, -5000) }).bottom).toBeCloseTo(900);
+    expect(corners({ ...high, ...dragged(high, frame, 0, 5000) }).top).toBeCloseTo(0);
+    expect(dragged(text({ width: 1600 / 9 }), frame, 50, 0).x).toBe(50);
+  });
+
+  test("gets letters of a whole size by a corner, and the opposite one stays", () => {
+    const was = corners(text());
+    for (const [right, down] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+      const part = resized(text(), frame, [right, down], 120 * right, 30 * down);
+      expect(pixelsOf(part.text?.size ?? 0)).toBe(80);
+      const now = corners({ ...text(), ...part, width: (40 * 80) / 60, height: (10 * 80) / 60 });
+      expect(now[right > 0 ? "left" : "right"]).toBeCloseTo(was[right > 0 ? "left" : "right"], 0);
+      expect(now[down > 0 ? "top" : "bottom"]).toBeCloseTo(was[down > 0 ? "top" : "bottom"], 0);
+    }
+    expect(pixelsOf(resized(text(), frame, [1, 1], -5000, -5000).text?.size ?? 0)).toBe(12);
+    expect(pixelsOf(resized(text(), frame, [1, 1], 50000, 50000).text?.size ?? 0)).toBe(400);
+  });
+
+  test("keeps its lines by a corner if its width was set, and gets others by a side", () => {
+    const fixed = text({ text: { ...LETTERING, width: 22.5 } });
+    expect(resized(fixed, frame, [1, 1], 360, 90).text?.width).toBe(45);
+    expect(resized(text(), frame, [1, 1], 360, 90).text?.width).toBe(null);
+
+    for (const side of [1, -1] as const) {
+      const wide = widened(text(), text().text, frame, side, 200 * side);
+      expect(wide.text).toMatchObject({ width: 35, size: sizeOf(60) });
+      const now = corners({ ...text(), ...wide, width: 560 / 9 });
+      expect([now.left, now.right].map(Math.round)).toEqual(side > 0 ? [620, 1180] : [420, 980]);
+    }
+    // As far as the frame goes, and never so narrow that it couldn't be taken again.
+    expect(widened(text(), text().text, frame, 1, 5000)).toMatchObject({ x: 69.38, text: { width: 61.25 } });
+    expect(widened(text(), text().text, frame, -1, 5000).text?.width).toBe(5);
+  });
+
+  test("is put at a side with the same room around it as anything else", () => {
+    const corner = corners({ ...text(), ...placedAt(text(), frame, 1, -1) });
+    expect([frame.width - corner.right, corner.top].map(Math.round)).toEqual([36, 36]);
+    const placed = { ...text(), ...placedAt(text(), frame, 0, 1) };
+    expect([isPlacedAt(placed, frame, 0, 1), isPlacedAt(placed, frame, 0, 0), isPlacedAt(placed, frame, 1, 1)]).toEqual([true, false, false]);
   });
 });

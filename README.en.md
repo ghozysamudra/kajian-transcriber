@@ -2,9 +2,9 @@
 
 [Bahasa Indonesia](README.md) · **English**
 
-[![Kajian Transcriber turns kajian into text and subtitles. Indonesian, Arabic and English; nothing is uploaded; correct, find and replace text; subtitle styles; export to video, SRT, VTT, ASS and TXT.](public/og.png)](https://srt.syameela.id/)
+[![Kajian Transcriber turns kajian into text and subtitles, without uploading them. Indonesian, Arabic and English; recognizes Quran verses; translates subtitles; correct, find and replace text; cut recordings; subtitle styles; backgrounds, images and texts; export videos in up to 4K; SRT, VTT, ASS, TXT and Word.](public/og.png)](https://srt.syameela.id/)
 
-**[Open the app](https://srt.syameela.id/)** · Version 1.2 ([changelog](https://srt.syameela.id/changelog))
+**[Open the app](https://srt.syameela.id/)** · Version 1.3 ([changelog](https://srt.syameela.id/changelog))
 
 Turns a long recording that mixes Indonesian, Arabic and English into a transcript and subtitles. Everything runs in the
 browser with WebAssembly: the recording never leaves the device.
@@ -55,6 +55,9 @@ already in this repository, in `public/quran`.
   with its padding, a mark on the word being spoken, and subtitles that fade in and out. Drag the subtitle to place it.
   Set how far an ayah is from its translation, or put them in different places, for example the ayah in the middle and the
   translation at the bottom.
+- **Adds texts of your own,** such as a title, the speaker's name or your account. Every text has its own font, size,
+  color, line height, letter spacing and alignment, and an outline, a shadow or a box; Arabic words in it have an Arabic
+  font. Drag a text on the preview to move it, drag a corner for its size or a side for its width, and set when it's seen.
 - **Adds a background, images and videos.** Choose a solid color or a gradient, then put logos, photos and videos in
   front of it as layers: drag them to move them, drag a corner to resize them, change their order, and set when each is
   seen. A dark gradient behind the subtitles keeps them easy to read on a bright picture. A video recording can also be
@@ -62,6 +65,9 @@ already in this repository, in `public/quran`.
 - **Translates with your own Gemini API key (BYOK).** Translate Arabic, Indonesian or English transcripts into any of
   the three languages using a free Google AI Studio key, with an in-app step-by-step guide to create one. Translations
   live as separate editable tracks alongside the original transcript and work with preview and every export format.
+- **Keeps what you use most close at hand.** The settings nearly every video needs are together in one tab, and a star adds
+  any other to them. A search finds all settings and features, such as exporting and translating, by their English or
+  Indonesian name and by other words for them. Press `/` to search, and `?` to see all keyboard shortcuts.
 - **Undoes and redoes** every change to the text, the subtitles and their look, the layers and the cuts, up to 200 steps
   while the transcript is open.
 - **Exports** MP4 video up to 4K with the styled subtitles burned in (full recording or a clip, for both video and
@@ -70,7 +76,7 @@ already in this repository, in `public/quran`.
 
 Transcripts are kept in the browser. The recording is not copied. Chrome and Edge keep a link to the file,
 so it opens again after a reload, sometimes after asking for permission. In Safari and Firefox, choose the file again.
-Images and videos you add are kept in the browser with the transcript.
+Texts, images and videos you add are kept in the browser with the transcript.
 
 ## How the languages are combined
 
@@ -131,8 +137,13 @@ to `dist`.
 too, at the root of a domain. No file is larger than 17 MB. Serve it over https: without it, browsers do not keep the
 models and only decode some formats.
 
-The built page has a Content Security Policy that only lets it talk to its own server and, when you opt in to translate
-with your own API key, Google's Gemini API (`generativelanguage.googleapis.com`). Recordings never leave the device.
+The built page has a Content Security Policy that only lets it talk to its own server, to the [Umami](https://umami.is)
+server that counts visits to the site (`analytics.ghozy.web.id`), and, when you opt in to translate with your own API key,
+to Google's Gemini API (`generativelanguage.googleapis.com`). Recordings never leave the device. Umami works without
+cookies, and isn't told the names of recordings or the addresses of transcripts.
+
+For a copy on a server of your own, remove the Umami line from `index.html`, `changelog.html` and `licenses.html`, or put
+in your own and change its address in `vite.config.ts`.
 
 ## Work on it
 
@@ -151,8 +162,10 @@ with your own API key, Google's Gemini API (`generativelanguage.googleapis.com`)
 
 `npm test` runs the tests, `npm run typecheck` the type check.
 
-For a new version, change it in `package.json` (`npm version --no-git-tag-version 1.2.0`) and describe it at the top of
-[`src/app/releases.ts`](src/app/releases.ts), in both languages. The site shows both; a test checks that they match.
+For a new version, change it in `package.json` (`npm version --no-git-tag-version 1.3.0`) and describe it at the top of
+[`src/app/releases.ts`](src/app/releases.ts), in both languages. The site shows both; a test checks that they match. A
+major version, such as 1.3, also has a picture: write there what its tiles say, choose their icons in
+[`scripts/build-pictures.mjs`](scripts/build-pictures.mjs), and run that script. It draws `public/og.png` too.
 
 The built engine is part of the project (`public/engine`). To build it again, install [Rust](https://rustup.rs), run
 `rustup target add wasm32-unknown-unknown`, then `engine/build.sh`. The model for the times of verses

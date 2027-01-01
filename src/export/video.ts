@@ -8,8 +8,9 @@ import type { FrameShape } from "../state/library.ts";
 import { arabicFont, latinFont } from "../style/fonts.ts";
 import type { SubtitleStyle } from "../style/style.ts";
 import type { Frame, Placed } from "./ass.ts";
-import { bitmapsOf, type ReadyScene, readyScene, type Scene } from "./compose.ts";
+import { bitmapsOf, type ReadyScene, type Scene } from "./compose.ts";
 import { type ExportResolution, outputDimensions } from "./draw.ts";
+import { readyScene } from "./ready.ts";
 import { runVideoEncode, type VideoExportProgress, type VideoExportQuality } from "./video-core.ts";
 import type { SaveFileHandleLike, SerializedFontFace, VideoWorkerReply, VideoWorkerRequest } from "./video.worker.ts";
 

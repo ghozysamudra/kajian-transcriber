@@ -1,5 +1,4 @@
 import { Button, Select, Switch } from "@cloudflare/kumo";
-import { BookOpenTextIcon, CaretDownIcon, CaretUpIcon, PlayIcon, XIcon } from "@phosphor-icons/react";
 import { type Ref, useEffect, useRef, useState } from "react";
 import type { Verse } from "../quran/find.ts";
 import { citationLang } from "../quran/quote.ts";
@@ -9,6 +8,7 @@ import { loadSettings, saveSettings } from "../state/library.ts";
 import { seek } from "../state/playback.ts";
 import { leaveAsHeard, placeVerse, useSession } from "../state/session.ts";
 import { useLocale, useT } from "./i18n.ts";
+import { BookIcon, CaretDownIcon, CaretUpIcon, CloseIcon, PlayIcon } from "./icons.tsx";
 import { IconButton, toasts } from "./parts.tsx";
 import { follow } from "./Words.tsx";
 
@@ -16,8 +16,8 @@ import { follow } from "./Words.tsx";
 export function VerseStrip({ count, button, onReview }: { count: number; button: Ref<HTMLButtonElement>; onReview: () => void }) {
   const m = useT();
   return (
-    <div className="flex shrink-0 items-center gap-2 border-y border-kumo-hairline bg-kumo-tint/60 px-4 py-1.5">
-      <BookOpenTextIcon size={16} className="shrink-0 text-kumo-subtle" aria-hidden />
+    <div className="appear flex shrink-0 items-center gap-2 border-y border-kumo-hairline bg-kumo-tint/60 px-4 py-1.5 [--from:-0.25rem]">
+      <BookIcon size={16} className="shrink-0 text-kumo-subtle" aria-hidden />
       <span className="flex-1 text-xs">{m.versesFound(count)}</span>
       <Button ref={button} size="xs" onClick={onReview}>
         {m.reviewVerses}
@@ -68,13 +68,13 @@ export function VerseCard({ verses, at, picked, onStep, onClose }: Props) {
       ref={card}
       tabIndex={-1}
       aria-label={m.verseRegion}
-      className="flex shrink-0 flex-col gap-2 border-y border-kumo-hairline bg-kumo-tint/60 px-4 py-3 outline-none"
+      className="appear flex shrink-0 flex-col gap-2 border-y border-kumo-hairline bg-kumo-tint/60 px-4 py-3 outline-none [--from:-0.25rem]"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) onClose();
       }}
     >
       <div className="flex items-center gap-1">
-        <BookOpenTextIcon size={16} className="me-1 shrink-0 text-kumo-subtle" aria-hidden />
+        <BookIcon size={16} className="me-1 shrink-0 text-kumo-subtle" aria-hidden />
         {verse.places.length > 1 ? (
           <Select
             aria-label={m.versePlace}
@@ -97,7 +97,7 @@ export function VerseCard({ verses, at, picked, onStep, onClose }: Props) {
             <IconButton size="sm" label={m.nextVerse} icon={CaretDownIcon} onClick={() => onStep(1)} />
           </>
         )}
-        <IconButton size="sm" label={m.closeVerses} icon={XIcon} onClick={onClose} />
+        <IconButton size="sm" label={m.closeVerses} icon={CloseIcon} onClick={onClose} />
       </div>
       {verse.places.length > 1 && <p className="text-xs text-pretty text-kumo-subtle">{m.versePlaces(verse.places.length)}</p>}
       <p dir="rtl" className="scroll-area max-h-28 text-lg leading-loose sm:max-h-40">

@@ -151,7 +151,6 @@ interface DrawMetrics {
   useOutline: boolean;
   useShadow: boolean;
   spokenBoxText: string;
-  shadowColor: string;
 }
 
 function drawMetrics(style: SubtitleStyle, frame: Frame): DrawMetrics {
@@ -172,8 +171,16 @@ function drawMetrics(style: SubtitleStyle, frame: Frame): DrawMetrics {
     useOutline: !style.box && style.outline > 0,
     useShadow: !style.box && style.shadow > 0,
     spokenBoxText: readableOn(style.highlightColor),
-    shadowColor: `rgb(0 0 0 / ${style.shadow / 100})`,
   };
+}
+
+/** Gives what is drawn next the shadow of text in this style. */
+export function castShadow(ctx: Canvas2D, { size, shadow }: Pick<SubtitleStyle, "size" | "shadow">, frame: Frame): void {
+  const em = (size / 100) * Math.min(frame.width, frame.height);
+  ctx.shadowColor = `rgb(0 0 0 / ${shadow / 100})`;
+  ctx.shadowOffsetX = 0.03 * em;
+  ctx.shadowOffsetY = 0.05 * em;
+  ctx.shadowBlur = 0.09 * em;
 }
 
 /**
@@ -229,7 +236,7 @@ export function drawSubtitle(
   spokenIndex: number,
   metrics: DrawMetrics = drawMetrics(style, frame),
 ): void {
-  const { em, arabicEm, belowEm, latinCss, arabicCss, belowCss, useOutline, useShadow, spokenBoxText, shadowColor } = metrics;
+  const { em, arabicEm, belowEm, latinCss, arabicCss, belowCss, useOutline, useShadow, spokenBoxText } = metrics;
 
   ctx.save();
   ctx.textBaseline = "alphabetic";
@@ -237,6 +244,7 @@ export function drawSubtitle(
   ctx.textAlign = "left";
   ctx.lineJoin = "round";
   ctx.miterLimit = 2;
+  if (style.lineHeight !== undefined) ctx.textRendering = "geometricPrecision";
 
   if (style.box) {
     ctx.save();
@@ -271,10 +279,7 @@ export function drawSubtitle(
   let shadowActive = false;
   const setShadow = (on: boolean) => {
     if (on) {
-      ctx.shadowColor = shadowColor;
-      ctx.shadowOffsetX = 0.03 * em;
-      ctx.shadowOffsetY = 0.05 * em;
-      ctx.shadowBlur = 0.09 * em;
+      castShadow(ctx, style, frame);
       shadowActive = true;
     } else if (shadowActive) {
       ctx.shadowColor = "transparent";
@@ -293,23 +298,35 @@ export function drawSubtitle(
       // Otherwise that of the page, for which Scheherazade New puts the vowel signs of a lam-alif in the wrong place.
       ctx.lang = word.arabic ? "ar" : "inherit";
 
-      for (const piece of word.pieces ?? [{ text: word.text, x: word.rect.x, rtl: word.arabic || line.rtl, isWord: true }]) {
-        const isMarked = isSpoken && piece.isWord;
-        const shown = !word.arabic && style.uppercase ? piece.text.toLocaleUpperCase() : piece.text;
-        // Firefox turns a bracket around only next to something that reads from right to left.
-        const text = piece.rtl && !piece.isWord ? `${shown}\u200F` : shown;
-        ctx.direction = piece.rtl ? "rtl" : "ltr";
-        // In its box, a word needs nothing to set it off from the picture.
-        const isBoxed = isMarked && style.highlight === "box";
-        setShadow(useShadow && !isBoxed);
-        if (useOutline && !isBoxed) {
-          ctx.strokeStyle = style.outlineColor;
-          ctx.lineWidth = (style.outline / 100) * (word.below ? belowEm : em);
-          ctx.strokeText(text, piece.x, line.baseline);
-          setShadow(false);
+      const pieces = (word.pieces ?? [{ text: word.text, x: word.rect.x, rtl: word.arabic || line.rtl, isWord: true }]).map(({ text, x, rtl, isWord }) => {
+        const shown = !word.arabic && style.uppercase ? text.toLocaleUpperCase() : text;
+        const isMarked = isSpoken && isWord;
+        return {
+          // Firefox turns a bracket around only next to something that reads from right to left.
+          text: rtl && !isWord ? `${shown}\u200F` : shown,
+          x,
+          direction: rtl ? "rtl" : "ltr",
+          isMarked,
+          // In its box, a word needs nothing to set it off from the picture.
+          isBoxed: isMarked && style.highlight === "box",
+        } as const;
+      });
+      // The outlines first: that of a letter is behind the one before it, however close they are.
+      if (useOutline) {
+        ctx.strokeStyle = style.outlineColor;
+        ctx.lineWidth = (style.outline / 100) * (word.below ? belowEm : em);
+        setShadow(useShadow);
+        for (const { text, x, direction, isBoxed } of pieces) {
+          if (isBoxed) continue;
+          ctx.direction = direction;
+          ctx.strokeText(text, x, line.baseline);
         }
-        ctx.fillStyle = !isMarked ? color : style.highlight === "box" ? spokenBoxText : style.highlightColor;
-        ctx.fillText(text, piece.x, line.baseline);
+      }
+      for (const { text, x, direction, isMarked, isBoxed } of pieces) {
+        ctx.direction = direction;
+        setShadow(useShadow && !useOutline && !isBoxed);
+        ctx.fillStyle = !isMarked ? color : isBoxed ? spokenBoxText : style.highlightColor;
+        ctx.fillText(text, x, line.baseline);
       }
     }
   }

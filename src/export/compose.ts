@@ -1,17 +1,15 @@
 import { type CanvasSource, type InputVideoTrack, type VideoSample, VideoSampleSink } from "mediabunny";
-import { loadImage } from "../media/added.ts";
 import { secondsOf } from "../pipeline/clips.ts";
 import type { Stretch } from "../pipeline/types.ts";
 import { type Background, paintBackground } from "../scene/background.ts";
-import { cornerOf, isSeen, type Layer, positionIn, rectOf } from "../scene/scene.ts";
-import { paintShade, type Shade } from "../scene/shade.ts";
+import { isSeen, type Layer, positionIn } from "../scene/scene.ts";
 import type { Frame, Rect } from "./ass.ts";
 import { type Canvas2D, containRect, type ExportCanvas, type SubtitlePainter } from "./draw.ts";
 import { Footage } from "./footage.ts";
 import { BLINK, pacer, type Writer } from "./splice.ts";
 
 // Draws the pictures of a saved video that has more on it than the recording and its subtitles, as the preview does in
-// app/Layers.tsx. Images and shades are drawn once, images by the page itself: it reads all that it shows.
+// app/Layers.tsx. What doesn't move is drawn before that, by the page: see ready.ts.
 
 /** A layer that is seen, and when that is in what comes out. */
 export type SeenLayer = Layer & { shown: Stretch; blob?: Blob };
@@ -28,7 +26,7 @@ export interface ReadyLayer {
   /** On whole pixels: between them, its edges would be blurred. */
   rect: Rect;
   corner: number;
-  /** An image or a shade as it's seen in the frame, and where that is. */
+  /** An image, a shade or a text as it's seen in the frame, and where that is. */
   image?: { bitmap: ImageBitmap; x: number; y: number };
 }
 
@@ -39,66 +37,6 @@ export interface ReadyScene {
 
 /** Players and files round times (s). */
 const ROUNDING = 1e-4;
-
-function placeIn(layer: SeenLayer, frame: Frame): ReadyLayer {
-  const { x, y, width, height } = rectOf(layer, frame);
-  const [left, top] = [Math.round(x), Math.round(y)];
-  const rect = { x: left, y: top, width: Math.max(1, Math.round(x + width) - left), height: Math.max(1, Math.round(y + height) - top) };
-  return { layer, rect, corner: cornerOf(layer, rect) };
-}
-
-function canvasFor(width: number, height: number) {
-  const canvas = document.createElement("canvas");
-  Object.assign(canvas, { width, height });
-  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-  ctx.imageSmoothingQuality = "high";
-  return { canvas, ctx };
-}
-
-/** An image as large as it is in the frame, without what is outside of it. */
-async function drawn({ layer, rect, corner }: ReadyLayer, frame: Frame): Promise<ReadyLayer["image"]> {
-  const [x, y] = [Math.max(0, rect.x), Math.max(0, rect.y)];
-  const [width, height] = [Math.min(frame.width, rect.x + rect.width) - x, Math.min(frame.height, rect.y + rect.height) - y];
-  if (!layer.blob || width <= 0 || height <= 0) return;
-  const image = await loadImage(layer.blob);
-  let [from, w, h]: [CanvasImageSource, number, number] = [image, image.naturalWidth, image.naturalHeight];
-  // At once, some browsers would leave out most pixels of one that is much larger.
-  while (w > 2 * rect.width && h > 2 * rect.height) {
-    const half = canvasFor(Math.ceil(w / 2), Math.ceil(h / 2));
-    half.ctx.drawImage(from, 0, 0, half.canvas.width, half.canvas.height);
-    [from, w, h] = [half.canvas, half.canvas.width, half.canvas.height];
-  }
-  const { canvas, ctx } = canvasFor(width, height);
-  ctx.beginPath();
-  ctx.roundRect(rect.x - x, rect.y - y, rect.width, rect.height, corner);
-  ctx.clip();
-  ctx.drawImage(from, rect.x - x, rect.y - y, rect.width, rect.height);
-  return { bitmap: await createImageBitmap(canvas), x, y };
-}
-
-async function shaded(shade: Shade, frame: Frame): Promise<ReadyLayer["image"]> {
-  const { canvas, ctx } = canvasFor(frame.width, frame.height);
-  paintShade(ctx, shade, frame);
-  return { bitmap: await createImageBitmap(canvas), x: 0, y: 0 };
-}
-
-/** Places the layers in the frame, and draws what doesn't move. Images that can't be read any more are left out. */
-export async function readyScene({ background, layers }: Scene, frame: Frame): Promise<ReadyScene> {
-  const ready: ReadyLayer[] = [];
-  for (const layer of layers) {
-    const placed = placeIn(layer, frame);
-    if (layer.shade) {
-      ready.push({ ...placed, image: await shaded(layer.shade, frame) });
-    } else if (layer.kind === "image") {
-      const image = await drawn(placed, frame).catch(() => undefined);
-      // What was drawn already takes the place of the file.
-      if (image) ready.push({ ...placed, layer: { ...layer, blob: undefined }, image });
-    } else {
-      ready.push(placed);
-    }
-  }
-  return { background, layers: ready };
-}
 
 /** All that is given to a worker and not copied. */
 export const bitmapsOf = ({ layers }: ReadyScene) => layers.flatMap(({ image }) => image?.bitmap ?? []);
@@ -112,7 +50,7 @@ export class Composer implements Disposable {
   private readonly scene: ReadyScene;
   private readonly frame: Frame;
   private readonly footage: Map<ReadyLayer, Footage>;
-  /** What is at the back and stays as it is for a while: the background, and images and shades in front of it. */
+  /** What is at the back and stays as it is for a while: the background, and what doesn't move in front of it. */
   private readonly back: { canvas: ExportCanvas; ctx: Canvas2D; of: ReadyLayer[] | null };
 
   private constructor(scene: ReadyScene, frame: Frame, footage: Map<ReadyLayer, Footage>, canvas: ExportCanvas) {

@@ -36,15 +36,24 @@ function apply(mode: Mode) {
   syncThemeColor(mode);
 }
 
+/** All colors change at once: with their transitions, each would at its own pace. Only the icon on the button turns into the other. */
+function turn(mode: Mode) {
+  const still = document.createElement("style");
+  still.textContent = "*, ::before, ::after { transition-property: none !important } [data-swap] { transition-property: opacity, filter, scale !important }";
+  document.head.append(still);
+  apply(mode);
+  requestAnimationFrame(() => requestAnimationFrame(() => still.remove()));
+}
+
 apply(theme.get().mode);
 system.addEventListener("change", () => {
-  if (!saved()) apply(system.matches ? "dark" : "light");
+  if (!saved()) turn(system.matches ? "dark" : "light");
 });
 
 export const useMode = () => useStore(theme, (s) => s.mode);
 
 export function setMode(mode: Mode) {
-  apply(mode);
+  turn(mode);
   try {
     localStorage.setItem(KEY, mode);
   } catch {

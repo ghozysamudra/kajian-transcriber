@@ -1,6 +1,4 @@
 import { Button, DropdownMenu } from "@cloudflare/kumo";
-import { CaretDownIcon, ClockIcon, ClosedCaptioningIcon, CopyIcon, ExportIcon, FileDocIcon, FileTextIcon, FileVideoIcon, GlobeIcon, PaletteIcon } from "@phosphor-icons/react";
-import { useState } from "react";
 import { toAss } from "../export/ass.ts";
 import { toDocx } from "../export/docx.ts";
 import { SHAPE_SIZES } from "../export/draw.ts";
@@ -12,8 +10,11 @@ import { subtitlesReady } from "../state/quran.ts";
 import { session, useSession } from "../state/session.ts";
 import { versesTimed } from "../state/timing.ts";
 import { QURAN_FONT } from "../style/fonts.ts";
+import { openDialog, useDialog } from "./dialogs.ts";
 import { ExportVideoDialog } from "./ExportVideo.tsx";
+import type { Feature } from "./features.tsx";
 import { t, useT } from "./i18n.ts";
+import { CaptionsIcon, CaretDownIcon, ClockIcon, CopyIcon, ExportIcon, GlobeIcon, PaletteIcon, TextFileIcon, VideoIcon, WordIcon } from "./icons.tsx";
 import { layOut } from "./layout.tsx";
 import { copyText, showError, toasts } from "./parts.tsx";
 
@@ -70,14 +71,42 @@ async function save(kind: Kind) {
   });
 }
 
+const saving = (kind: Kind) => () => void save(kind).catch((error) => showError(t().saveFailedTitle, error));
+
+/** Everything a recording can be taken along as, by what it is then. What most want comes first. */
+export function useExports(): { title: string; items: Feature[] }[] {
+  const m = useT();
+  const copy = () => void copyText(toText(activeWordsOf(session.get().project)), t().transcriptCopied);
+  return [
+    {
+      title: m.exportGroups.video,
+      items: [{ id: "exportVideo", name: m.exportVideoItem, icon: VideoIcon, detail: ".mp4", run: () => openDialog("video") }],
+    },
+    {
+      title: m.exportGroups.subtitles,
+      items: [
+        { id: "exportSrt", name: m.exportSrt, icon: CaptionsIcon, detail: ".srt", run: saving("srt") },
+        { id: "exportAss", name: m.exportAss, icon: PaletteIcon, detail: ".ass", run: saving("ass") },
+        { id: "exportVtt", name: m.exportVtt, icon: GlobeIcon, detail: ".vtt", run: saving("vtt") },
+      ],
+    },
+    {
+      title: m.exportGroups.text,
+      items: [
+        { id: "copyTranscript", name: m.copyTranscript, icon: CopyIcon, run: copy },
+        { id: "exportDocx", name: m.exportDocx, icon: WordIcon, detail: ".docx", run: saving("docx") },
+        { id: "exportTxt", name: m.exportTxt, icon: TextFileIcon, detail: ".txt", run: saving("txt") },
+        { id: "exportTimes", name: m.exportTimes, icon: ClockIcon, detail: ".txt", run: saving("times") },
+      ],
+    },
+  ];
+}
+
 export function ExportMenu() {
   const empty = useSession((s) => !s.project?.words.length);
   const track = useActiveTrack();
-  const [videoOpen, setVideoOpen] = useState(false);
+  const groups = useExports();
   const m = useT();
-  const run = (kind: Kind) => () => {
-    save(kind).catch((error) => showError(t().saveFailedTitle, error));
-  };
   return (
     <>
       <DropdownMenu>
@@ -85,53 +114,32 @@ export function ExportMenu() {
           render={
             <Button variant="primary" icon={ExportIcon} disabled={empty}>
               {m.exportBtn}
-              <CaretDownIcon size={12} aria-hidden />
+              <CaretDownIcon size={12} className="max-sm:hidden" />
             </Button>
           }
         />
-        <DropdownMenu.Content align="end" className="min-w-64">
-          <DropdownMenu.Group>
-            {track !== "original" && (
-              <>
-                <DropdownMenu.Label className="text-xs font-medium text-kumo-subtle">
-                  {m.exportingTrackNote(m.translatedTrackBadge(m.langs[track]))}
-                </DropdownMenu.Label>
-                <DropdownMenu.Separator />
-              </>
-            )}
-            <DropdownMenu.Item icon={FileVideoIcon} onClick={() => setVideoOpen(true)}>
-              {m.exportVideoItem}
-            </DropdownMenu.Item>
-            <DropdownMenu.Separator />
-            <DropdownMenu.Item icon={ClosedCaptioningIcon} onClick={run("srt")}>
-              {m.exportSrt}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item icon={FileTextIcon} onClick={run("txt")}>
-              {m.exportTxt}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item icon={ClockIcon} onClick={run("times")}>
-              {m.exportTimes}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item icon={FileDocIcon} onClick={run("docx")}>
-              {m.exportDocx}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item
-              icon={CopyIcon}
-              onClick={() => void copyText(toText(activeWordsOf(session.get().project)), m.transcriptCopied)}
-            >
-              {m.copyTranscript}
-            </DropdownMenu.Item>
-            <DropdownMenu.Separator />
-            <DropdownMenu.Item icon={PaletteIcon} onClick={run("ass")}>
-              {m.exportAss}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item icon={GlobeIcon} onClick={run("vtt")}>
-              {m.exportVtt}
-            </DropdownMenu.Item>
-          </DropdownMenu.Group>
+        <DropdownMenu.Content align="end" className="min-w-72">
+          {track !== "original" && (
+            <DropdownMenu.Group>
+              <DropdownMenu.Label className="text-xs font-medium text-kumo-default">{m.exportingTrackNote(m.translatedTrackBadge(m.langs[track]))}</DropdownMenu.Label>
+              <DropdownMenu.Separator />
+            </DropdownMenu.Group>
+          )}
+          {groups.map(({ title, items }, i) => (
+            <DropdownMenu.Group key={title}>
+              {i > 0 && <DropdownMenu.Separator />}
+              <DropdownMenu.Label className="text-xs font-medium text-kumo-subtle">{title}</DropdownMenu.Label>
+              {items.map(({ id, name, icon, detail, run }) => (
+                <DropdownMenu.Item key={id} icon={icon} onClick={run}>
+                  {name}
+                  {detail && <DropdownMenu.Shortcut className="ps-6 tracking-normal">{detail}</DropdownMenu.Shortcut>}
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Group>
+          ))}
         </DropdownMenu.Content>
       </DropdownMenu>
-      <ExportVideoDialog open={videoOpen} onOpenChange={setVideoOpen} />
+      <ExportVideoDialog {...useDialog("video")} />
     </>
   );
 }

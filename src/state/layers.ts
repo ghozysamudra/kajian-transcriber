@@ -13,9 +13,12 @@ const all = () => {
   return project ? layersOf(project) : [];
 };
 
+/** What goes in front of what: shades make text easier to read, so they are between that and the pictures. */
+const RANKS: Record<Layer["kind"], number> = { recording: 0, image: 0, video: 0, shade: 1, text: 2 };
+
 /**
- * Puts a layer in front of the others. What is there to be seen goes behind the shades in front of all, since these are for
- * the subtitles. `kept` fails when the file can't be kept; the layer is there all the same.
+ * Puts a layer in front of the others, except for those that are to be in front of all of its kind. `kept` fails when the
+ * file can't be kept; the layer is there all the same.
  */
 export function addLayer(layer: Omit<Layer, "id" | "file">, blob?: Blob): { id: string; kept: Promise<void> } | undefined {
   const { project } = session.get();
@@ -24,7 +27,7 @@ export function addLayer(layer: Omit<Layer, "id" | "file">, blob?: Blob): { id: 
   // The file first: a layer without one would seem to have lost it.
   const kept = blob ? keepFile(project.id, added.file as string, blob) : Promise.resolve();
   const layers = all();
-  const at = layer.shade ? layers.length : layers.findLastIndex(({ shade }) => !shade) + 1;
+  const at = layers.findLastIndex(({ kind }) => RANKS[kind] <= RANKS[layer.kind]) + 1;
   revise({ layers: [...layers.slice(0, at), added, ...layers.slice(at)] });
   return { id: added.id, kept };
 }
@@ -32,6 +35,16 @@ export function addLayer(layer: Omit<Layer, "id" | "file">, blob?: Blob): { id: 
 /** Changes a layer. With a key, this goes on with the last change, see `revise`. */
 export function setLayer(id: string, part: Partial<Layer>, key?: string, pause?: number) {
   revise({ layers: all().map((layer) => (layer.id === id ? { ...layer, ...part } : layer)) }, key && `${id} ${key}`, pause);
+}
+
+/** Puts another one like it right in front of a layer. What both show is the same file. */
+export function copyLayer(id: string, part: Partial<Layer>): string | undefined {
+  const layers = all();
+  const at = layers.findIndex((layer) => layer.id === id);
+  if (at < 0 || id === RECORDING) return;
+  const copy: Layer = { ...layers[at], ...part, id: newId() };
+  revise({ layers: [...layers.slice(0, at + 1), copy, ...layers.slice(at + 1)] });
+  return copy.id;
 }
 
 /** Gives a layer another file, in the same place. */

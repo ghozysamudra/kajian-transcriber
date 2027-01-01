@@ -8,6 +8,11 @@ import { openSaved } from "./state/session.ts";
 
 initPwa();
 
+// The analytics script in index.html passes everything through this before it sends it. Later, the title has the name of the
+// recording that is open, and names stay on the device, as recordings do. The address of a transcript isn't sent either.
+const { title } = document;
+Object.assign(window, { withoutName: (_type: string, sent: object) => ({ ...sent, title }) });
+
 const id = location.hash.slice(1);
 if (id) await openSaved(id).catch(() => {});
 
