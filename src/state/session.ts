@@ -2,7 +2,7 @@ import type { Progress } from "../asr/transcribe.ts";
 import { listenAgain, transcribe } from "../asr/transcribe.ts";
 import { type Effect, NO_EFFECT } from "../media/effect.ts";
 import { FileError, indexMedia, readMedia, Recording } from "../media/read.ts";
-import { type Clip, partsBetween, partsToHear, splitAt, withPart } from "../pipeline/clips.ts";
+import { type Clip, partsBetween, partsToHear, splitAt, trimmed, withPart } from "../pipeline/clips.ts";
 import type { CueOptions } from "../pipeline/cues.ts";
 import { PEAKS_PER_SECOND } from "../pipeline/recitation.ts";
 import { folded, withoutRepeats } from "../pipeline/repeats.ts";
@@ -123,6 +123,9 @@ function save() {
   timer = setTimeout(saveNow, 800);
 }
 
+/** What something is called by the app, unlike anything else. Browsers only have a way for that on https and localhost. */
+export const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+
 const filesOf = ({ layers }: Project) => (layers ?? []).flatMap(({ file }) => file ?? []);
 
 function change(part: Partial<Project>) {
@@ -218,7 +221,7 @@ export async function startTranscription(chosen: File, { mode, langs: spoken, fa
   void navigator.storage?.persist?.().catch(() => {});
   file = chosen;
   const project: Project = {
-    id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+    id: newId(),
     name: chosen.name.replace(/\.[^.]+$/, ""),
     size: chosen.size,
     link: linkOf(chosen),
@@ -513,6 +516,15 @@ export function splitHere(time: number): boolean {
   const clips = project && splitAt(clipsOf(project), time);
   if (clips) cut(clips);
   return Boolean(clips);
+}
+
+/** Moves where a part of the recording starts (-1) or ends (1) by this much: what is beyond that is cut away, or comes back. */
+export function trimPart(part: number, side: -1 | 1, by: number) {
+  const { project } = session.get();
+  const clips = project ? clipsOf(project) : [];
+  if (!project || !clips[part]) return;
+  const next = trimmed(clips, part, side, by, project.duration);
+  if (next.start !== clips[part].start || next.end !== clips[part].end) cut(clips.map((clip, i) => (i === part ? next : clip)));
 }
 
 /** Cuts away the part with this number, unless there is no other. The file stays as it is. */

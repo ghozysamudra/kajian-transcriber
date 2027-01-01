@@ -218,7 +218,7 @@ export async function exportVideo(options: VideoExportOptions): Promise<Blob | n
   const room = roomInMemory();
 
   const frame = outputDimensions(picture, shape, resolution);
-  const seen = scene && { ...scene, layers: scene.layers.filter(({ shown }) => shown.end > from && shown.start < to) };
+  const seen = scene && { ...scene, layers: scene.layers.filter(({ shown }) => Math.min(to, shown.end) > Math.max(from, shown.start)) };
   const activeCues = cues.filter((c) => c.end > from && c.start < to);
 
   onProgress({ phase: "layout", done: 0 });

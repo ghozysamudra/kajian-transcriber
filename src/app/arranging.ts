@@ -1,12 +1,16 @@
 import { outputDimensions } from "../export/draw.ts";
 import { AddError, readImage, readVideo } from "../media/added.ts";
+import { SHORTEST } from "../scene/bars.ts";
 import { dragged, placedAt } from "../scene/drag.ts";
 import { LETTERING, titleOf } from "../scene/lettering.ts";
 import { type Layer, rectOf } from "../scene/scene.ts";
+import { inFile, type Target, trackOf } from "../scene/tracks.ts";
 import type { Project } from "../state/library.ts";
-import { addLayer, copyLayer, removeLayer, replaceFile, setLayer } from "../state/layers.ts";
-import { framePicture, layersOf, ratioOf, RECORDING } from "../state/scene.ts";
-import { session } from "../state/session.ts";
+import { addLayer, copyLayer, removeLayer, replaceFile, setLayer, splitLayerAt } from "../state/layers.ts";
+import { currentTime } from "../state/playback.ts";
+import { framePicture, layersOf, ratioOf, RECORDING, timingOf } from "../state/scene.ts";
+import { session, useSession } from "../state/session.ts";
+import { useStore } from "../state/store.ts";
 import { arranged, BACKDROP, choose, textSizes, write } from "./arranged.ts";
 import { t } from "./i18n.ts";
 import { showError, toasts, undoable } from "./parts.tsx";
@@ -57,8 +61,13 @@ function placeOf({ width, height, clear }: Read, project: Project): Pick<Layer, 
   return { x: at, y: at, scale: Math.min(USUAL, Math.max(width / frame.width, height / frame.height)) };
 }
 
-/** Puts images and videos on the picture, each in front of the last. */
-export async function addFiles(chosen: readonly File[]) {
+/** For this long a dropped image is seen on the timeline (s). */
+const DROPPED = 5;
+
+/** Puts images and videos on the picture, each in front of the last, or at `spot` on the timeline. */
+export async function addFiles(chosen: readonly File[], spot?: { time: number; target: Target }) {
+  let at = spot?.time;
+  let target = spot?.target;
   for (const file of chosen) {
     await withFile(file, plays(file) ? "video" : "image", async (found) => {
       const { project } = session.get();
@@ -67,8 +76,22 @@ export async function addFiles(chosen: readonly File[]) {
       const place = placeOf(found, project);
       // Videos are there to be seen; the recording is what is heard, unless somebody wants more.
       const playing = layer.kind === "video" && { loop: true, ...(sound && { volume: 0 }) };
-      const added = addLayer({ ...layer, ...place, opacity: 1, radius: 0, ...playing }, blob);
-      if (added) choose(added.id);
+      const timing = timingOf(project);
+      let times: Pick<Layer, "start" | "end"> | undefined;
+      if (at !== undefined && timing.length > SHORTEST) {
+        const start = Math.max(0, Math.min(timing.length - SHORTEST, at));
+        const end = Math.min(timing.length, start + Math.max(SHORTEST, layer.duration ?? DROPPED));
+        times = { start: inFile(timing, start), end: inFile(timing, end) };
+        at = end;
+      }
+      const added = addLayer({ ...layer, ...place, ...times, opacity: 1, radius: 0, ...playing }, blob, target);
+      if (added) {
+        choose(added.id);
+        if (target) {
+          const placed = session.get().project?.layers?.find(({ id }) => id === added.id);
+          if (placed) target = { track: trackOf(placed) };
+        }
+      }
       await added?.kept;
     });
   }
@@ -106,11 +129,29 @@ export function addText() {
 
 const frameOf = (project: Project) => ({ width: ratioOf(project), height: 1 });
 
+const chosenIn = (project: Project | null, chosen = arranged.get().chosen) => (project ? layersOf(project).find(({ id }) => id === chosen) : undefined);
+
+/** The layer that is chosen, if it's one that was added. Only while layers are arranged: otherwise, nothing is. */
+export function useChosenLayer(isArranging: boolean): Layer | undefined {
+  const chosen = useStore(arranged, (s) => s.chosen);
+  return useSession(({ project }) => (isArranging && chosen !== RECORDING ? chosenIn(project, chosen) : undefined));
+}
+
+/** Splits the chosen layer where the player is, and goes on with what comes after that; false: nothing is chosen that could be. */
+export function splitChosen(): boolean {
+  const layer = chosenIn(session.get().project);
+  if (!layer || layer.id === RECORDING) return false;
+  const second = splitLayerAt(layer.id, currentTime());
+  if (second) choose(second);
+  else toasts.add({ title: t().splitNowhere });
+  return true;
+}
+
 /** Puts another one like the chosen layer on the picture; false: nothing is chosen that could be. */
 export function copyChosen(): boolean {
   const { project } = session.get();
-  const layer = project && layersOf(project).find(({ id }) => id === arranged.get().chosen);
-  if (!layer || layer.id === RECORDING) return false;
+  const layer = chosenIn(project);
+  if (!project || !layer || layer.id === RECORDING) return false;
   const copy = copyLayer(layer.id, layer.shade || layer.fill ? {} : besides(layer, project));
   if (copy) choose(copy);
   return true;
@@ -137,8 +178,7 @@ export const nameOf = (layer: Layer) => (layer.id === RECORDING ? t().layerRecor
 
 /** Removes the chosen layer; false: nothing is chosen that could be. */
 export function removeChosen(): boolean {
-  const { project } = session.get();
-  const layer = project && layersOf(project).find(({ id }) => id === arranged.get().chosen);
+  const layer = chosenIn(session.get().project);
   if (!layer) return false;
   const m = t();
   if (layer.id === RECORDING) {

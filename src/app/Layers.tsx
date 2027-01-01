@@ -4,9 +4,11 @@ import type { Frame, Rect } from "../export/ass.ts";
 import type { Stretch } from "../pipeline/types.ts";
 import { dragged, resized, type Side, widened } from "../scene/drag.ts";
 import { type Lettering, linesOf, styleOf, titleOf } from "../scene/lettering.ts";
-import { cornerOf, isSeen, type Layer, positionIn, rectOf } from "../scene/scene.ts";
+import { loadedAt } from "../scene/loading.ts";
+import { cornerOf, isSeen, type Layer, positionIn, rectOf, shownOf } from "../scene/scene.ts";
 import { shadeCss } from "../scene/shade.ts";
 import { accompany } from "../state/accompany.ts";
+import { lengthOf } from "../state/cut.ts";
 import { files } from "../state/files.ts";
 import { setLayer } from "../state/layers.ts";
 import { togglePlay, useTime } from "../state/playback.ts";
@@ -77,26 +79,55 @@ export const lookOf = (layer: Layer, order: number, ratio: number, isSeen: boole
   visibility: isSeen ? undefined : "hidden",
 });
 
+/** The added videos that are near the playhead, and so have a player on the page. */
+export function useLoadedVideos(layers: readonly Layer[]): Set<string> {
+  const clips = useSession((s) => s.project?.clips);
+  const length = useSession((s) => (s.project ? lengthOf(s.project) : 0));
+  const coming = useMemo(
+    () =>
+      layers
+        .filter(({ kind, hidden }) => kind === "video" && !hidden)
+        .map((layer) => ({ id: layer.id, ...shownOf(layer, clips, length), isHeard: (layer.volume ?? 0) > 0 }))
+        .filter(({ start, end }) => end > start),
+    [layers, clips, length],
+  );
+  // Joined so `useTime` only renders when the set changes, not on every frame.
+  const ids = useTime((time) => (coming.length > 0 ? loadedAt(coming, time).join("\0") : ""));
+  return useMemo(() => new Set(ids ? ids.split("\0") : []), [ids]);
+}
+
 /** What was added: an image, a video, a shade or a text. */
-export function Added({ layer, order, ratio }: { layer: Layer; order: number; ratio: number }) {
+export function Added({ layer, order, ratio, isLoaded = true }: { layer: Layer; order: number; ratio: number; isLoaded?: boolean }) {
   const file = useStore(files, (s) => s.loaded[layer.file ?? ""]);
   const style = lookOf(layer, order, ratio, useSeen(layer));
   if (layer.shade) return <div style={{ ...style, background: shadeCss(layer.shade) }} />;
   if (layer.text) return <Written id={layer.id} x={layer.x} y={layer.y} text={layer.text} ratio={ratio} look={{ zIndex: style.zIndex, opacity: style.opacity, visibility: style.visibility }} />;
   if (!file) return null;
-  return layer.kind === "video" ? <Moving key={file.url} layer={layer} url={file.url} style={style} /> : <img src={file.url} alt="" draggable={false} style={style} />;
+  if (layer.kind === "video") return isLoaded ? <Moving layer={layer} url={file.url} style={style} /> : null;
+  return <img src={file.url} alt="" draggable={false} style={style} />;
 }
 
 function Moving({ layer, url, style }: { layer: Layer; url: string; style: CSSProperties }) {
   const video = useRef<HTMLVideoElement>(null);
   const shown = useShown(layer);
-  const { duration, loop, volume = 0, hidden } = layer;
+  const { duration, loop, from, volume = 0, hidden } = layer;
+  useEffect(() => {
+    const element = video.current;
+    if (!element) return;
+    element.src = url;
+    // What isn't on the page any more keeps its file open, until the browser gets around to it.
+    return () => {
+      element.pause();
+      element.removeAttribute("src");
+      element.load();
+    };
+  }, [url]);
   useEffect(() => {
     if (!video.current) return;
-    const positionAt = (time: number) => (!hidden && isSeen(shown, time) ? positionIn({ duration }, time - shown.start) : null);
-    return accompany(video.current, { positionAt, loop: loop ? duration : undefined, volume });
-  }, [shown, duration, loop, volume, hidden]);
-  return <video ref={video} src={url} loop={loop} playsInline preload="auto" style={style} />;
+    const positionAfter = (since: number) => positionIn({ duration, loop, from }, since);
+    return accompany(video.current, { shown: hidden ? null : shown, positionAfter, loop: loop ? duration : undefined, volume });
+  }, [shown, duration, loop, from, volume, hidden]);
+  return <video ref={video} loop={loop} playsInline preload="auto" style={style} />;
 }
 
 /** A text, laid out as the subtitles are. Only here can be found how large that makes it. */

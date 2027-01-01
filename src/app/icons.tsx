@@ -81,6 +81,7 @@ import VideoSquare from "reicon-react/icons/VideoSquare";
 import VolumeHigh from "reicon-react/icons/VolumeHigh";
 import VolumeSlash from "reicon-react/icons/VolumeSlash";
 import Xmark from "reicon-react/icons/Xmark";
+import type { Layer } from "../scene/scene.ts";
 
 interface AppIconProps extends Omit<SVGAttributes<SVGSVGElement>, "color"> {
   size?: number | string;
@@ -182,6 +183,9 @@ export const WarningIcon = icon(AlertTriangle);
 export const WordIcon = icon(DocText);
 export const ZoomInIcon = icon(SearchPlus);
 export const ZoomOutIcon = icon(SearchMinus);
+
+/** What a layer is. */
+export const KIND_ICONS: Record<Layer["kind"], AppIcon> = { recording: RecordingIcon, image: ImageIcon, video: FilmIcon, shade: ShadeIcon, text: TextIcon };
 
 const LAYER = "grid place-items-center [grid-area:1/1] transition-[opacity,filter,scale] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:scale-100 motion-reduce:blur-[0px]";
 const SHOWN = "scale-100 opacity-100 blur-[0px]";

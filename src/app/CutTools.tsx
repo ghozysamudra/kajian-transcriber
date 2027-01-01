@@ -2,30 +2,44 @@ import { Button, DropdownMenu, Tooltip } from "@cloudflare/kumo";
 import type { ReactNode } from "react";
 import { exact } from "../export/plain.ts";
 import { splitAt } from "../pipeline/clips.ts";
+import { isSplitAt } from "../scene/tracks.ts";
 import { clipsOf, cutPartsOf } from "../state/cut.ts";
 import { useTime } from "../state/playback.ts";
+import { timingOf } from "../state/scene.ts";
 import { canCut, session, useSession } from "../state/session.ts";
+import { nameOf, removeChosen, splitChosen, useChosenLayer } from "./arranging.ts";
 import { removeCurrent, restore, splitNow } from "./cutting.ts";
 import { openDialog } from "./dialogs.ts";
 import { useT } from "./i18n.ts";
 import { type AppIcon, CaretDownIcon, HistoryIcon, RefreshIcon, ScissorsIcon, TrashIcon } from "./icons.tsx";
 import { toasts } from "./parts.tsx";
 
-/** Cuts the recording at the playhead, and has what is left of it heard again. */
-export function CutTools() {
+/** Cuts at the playhead, and has what is left of the recording heard again. `arranging`: a layer can be chosen, which is cut instead. */
+export function CutTools({ arranging }: { arranging: boolean }) {
   const free = useSession(canCut);
   const parts = useSession((s) => s.project?.clips?.length ?? 1);
+  const layer = useChosenLayer(arranging);
   const canSplit = useTime((time) => {
     const { project } = session.get();
-    return project !== null && splitAt(clipsOf(project), time) !== null;
+    return project !== null && (layer ? isSplitAt(layer, time, timingOf(project)) : splitAt(clipsOf(project), time) !== null);
   });
   const m = useT();
   const wait = free ? undefined : m.cutWait;
+  const nowhere = canSplit ? undefined : m.splitNowhere;
 
   return (
     <div role="group" aria-label={m.cutTools} className="flex items-center gap-2">
-      <Tool icon={ScissorsIcon} label={m.splitHere} hint={m.splitHereHint} problem={wait ?? (canSplit ? undefined : m.splitNowhere)} onClick={splitNow} />
-      <Tool icon={TrashIcon} label={m.removePart} hint={m.removePartHint} problem={wait ?? (parts > 1 ? undefined : m.removeNothing)} onClick={removeCurrent} />
+      {layer ? (
+        <>
+          <Tool icon={ScissorsIcon} label={m.splitHere} hint={m.splitLayerHint(nameOf(layer))} problem={nowhere} onClick={splitChosen} />
+          <Tool icon={TrashIcon} label={m.removeLayer} hint={m.removeLayerHint(nameOf(layer))} onClick={removeChosen} />
+        </>
+      ) : (
+        <>
+          <Tool icon={ScissorsIcon} label={m.splitHere} hint={m.splitHereHint} problem={wait ?? nowhere} onClick={splitNow} />
+          <Tool icon={TrashIcon} label={m.removePart} hint={m.removePartHint} problem={wait ?? (parts > 1 ? undefined : m.removeNothing)} onClick={removeCurrent} />
+        </>
+      )}
       <Restore problem={wait} />
       <span className="flex-1" />
       <Tool main icon={RefreshIcon} label={m.regenerate} hint={m.regenerateHint} problem={wait} onClick={() => openDialog("again")} />

@@ -205,9 +205,32 @@
 .preview {
   container-type: size;
 }
+/* The tracks of the timeline besides the recording's: as many are in view as leave the picture large, and the others are scrolled to. */
+.stage,
+.rows {
+  --track: 1.5rem;
+  --in-view: min(var(--rows, 0) * var(--track), 18cqh);
+}
+@media (pointer: coarse) {
+  .stage,
+  .rows {
+    --track: 2rem;
+  }
+}
+.rows {
+  max-height: calc(2.25rem + var(--in-view));
+}
+.compact .rows {
+  --in-view: min(var(--rows, 0) * var(--track), 2.5 * var(--track));
+}
+/* Here the end of something would be dragged. */
+[data-closeup][data-edge],
+[data-closeup][data-edge] * {
+  cursor: ew-resize;
+}
 .stage {
   /* As large as the picture can be with the controls below it. */
-  height: min(100cqh - 18rem - var(--bars, 0px), 100cqw / var(--ratio));
+  height: min(100cqh - 18rem - var(--in-view), 100cqw / var(--ratio));
   container-type: size;
   display: grid;
   place-items: center;

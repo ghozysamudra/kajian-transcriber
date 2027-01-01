@@ -1,10 +1,14 @@
+import type { Stretch } from "../pipeline/types.ts";
+import { isSeen } from "../scene/scene.ts";
 import { currentTime, onStart, onTick, playback } from "./playback.ts";
 
 // Videos that were added to a recording play along with it.
 
 export interface Part {
-  /** Where the video is at a time of the player; null while it isn't seen. */
-  positionAt: (time: number) => number | null;
+  /** When the video is seen, in times of the player; null: never. */
+  shown: Stretch | null;
+  /** Where it is after it has been seen for so long (s). */
+  positionAfter: (since: number) => number;
   /** How long it is, if it starts again when it's over (s). */
   loop?: number;
   /** From 0 to 1. */
@@ -15,7 +19,7 @@ export interface Part {
 const SLACK = { once: 0.2, loop: 0.75 };
 
 /** Keeps a video in step with the player, until the function that it returns is called. */
-export function accompany(video: HTMLVideoElement, { positionAt, loop, volume }: Part): () => void {
+export function accompany(video: HTMLVideoElement, { shown, positionAfter, loop, volume }: Part): () => void {
   /** Without a click, the browser plays it only if it can't be heard. */
   let isMute = false;
   const play = () =>
@@ -25,23 +29,30 @@ export function accompany(video: HTMLVideoElement, { positionAt, loop, volume }:
       step();
     });
 
+  const goTo = (at: number) => {
+    if (Math.abs(video.currentTime - at) > 0.01 && !video.seeking) video.currentTime = at;
+  };
+
   const step = (isStart = false) => {
     const { playing, rate, muted } = playback.get();
-    const at = positionAt(currentTime());
+    const time = currentTime();
     if (isStart) isMute = false;
     video.muted = muted || isMute || volume === 0;
     video.volume = volume;
     if (video.playbackRate !== rate) video.playbackRate = rate;
-    if (at === null) {
+    if (!shown || !isSeen(shown, time)) {
       // Safari only lets it be heard later if it was started in a click before.
       if (isStart) void video.play().catch(() => {});
       if (!video.paused) video.pause();
+      // It waits where it starts, as it would take a while to go there.
+      if (shown && time < shown.start) goTo(positionAfter(0));
       return;
     }
+    const at = positionAfter(time - shown.start);
     const off = Math.abs(video.currentTime - at);
     if (!playing && !isStart) {
       if (!video.paused) video.pause();
-      if (off > 0.01 && !video.seeking) video.currentTime = at;
+      goTo(at);
       return;
     }
     const isApart = Math.min(off, loop ? Math.abs(loop - off) : off) > (loop ? SLACK.loop : SLACK.once);

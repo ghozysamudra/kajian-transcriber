@@ -3,9 +3,10 @@ import { CUE_DEFAULTS } from "../pipeline/cues.ts";
 import { PLAIN } from "../scene/background.ts";
 import { LETTERING } from "../scene/lettering.ts";
 import type { Layer } from "../scene/scene.ts";
+import { tracksOf, withLayer } from "../scene/tracks.ts";
 import { STYLE_DEFAULTS } from "../style/style.ts";
 import { files } from "./files.ts";
-import { addLayer, copyLayer, moveLayer, removeLayer, replaceFile, setLayer, showBetween } from "./layers.ts";
+import { addLayer, copyLayer, moveTrack, nudgeLayer, putLayers, removeLayer, replaceFile, setLayer, shiftLayer, showBetween, splitLayerAt } from "./layers.ts";
 import type { Project } from "./library.ts";
 import { isBackdropHidden, isComposed, layersOf, RECORDING, ratioOf, sceneOf, shownIn } from "./scene.ts";
 import { closeProject, redo, removePart, restorePart, session, setBackground, setShape, splitHere, undo } from "./session.ts";
@@ -49,9 +50,9 @@ describe("layers", () => {
     const a = await add("a");
     await add("b");
     expect(names()).toEqual([RECORDING, "a", "b"]);
-    moveLayer(a.id, 2);
+    moveTrack(a.id, 2);
     expect(names()).toEqual([RECORDING, "b", "a"]);
-    moveLayer(RECORDING, 1);
+    moveTrack(RECORDING, 1);
     expect(names()).toEqual(["b", RECORDING, "a"]);
     removeLayer(RECORDING);
     removeLayer(a.id);
@@ -70,7 +71,7 @@ describe("layers", () => {
     await add("b");
     expect(names()).toEqual([RECORDING, "a", "b", "shade", "another"]);
     // Somebody put it there.
-    moveLayer(bottom?.id as string, 1);
+    moveTrack(bottom?.id as string, 1);
     await add("c");
     expect(names()).toEqual([RECORDING, "shade", "a", "b", "c", "another"]);
   });
@@ -153,7 +154,128 @@ describe("layers", () => {
   });
 });
 
+describe("tracks", () => {
+  /** What is on each of them, from the back to the front. */
+  const tracks = () => tracksOf(layersOf(now())).map(({ layers }) => layers.map(({ id, name }) => (id === RECORDING ? id : name)).join(" "));
+
+  test("have what a layer is split into, which is one step", async () => {
+    const a = await add("a", { kind: "video", duration: 30, loop: true });
+    await add("b");
+    const second = splitLayerAt(a.id, 40);
+    expect(tracks()).toEqual([RECORDING, "a a", "b"]);
+    expect([byId(a.id), byId(second)].map(({ start, end, from }) => [start, end, from])).toEqual([[undefined, 40, undefined], [40, undefined, 10]]);
+    // What both show is the same file.
+    expect(byId(second).file).toBe(a.file);
+    const third = splitLayerAt(second as string, 70);
+    expect(tracks()).toEqual([RECORDING, "a a a", "b"]);
+    removeLayer(second as string);
+    expect(tracks()).toEqual([RECORDING, "a a", "b"]);
+    expect([byId(a.id).end, byId(third).start]).toEqual([40, 70]);
+    for (let i = 0; i < 3; i++) undo();
+    expect(byId(a.id)).toEqual(a);
+    expect([splitLayerAt(a.id, 0), splitLayerAt(a.id, 100), splitLayerAt(RECORDING, 50), splitLayerAt("x", 50)]).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  test("stay together when something is added, copied or moved", async () => {
+    const a = await add("a");
+    splitLayerAt(a.id, 50);
+    const b = await add("b");
+    expect(tracks()).toEqual([RECORDING, "a a", "b"]);
+    const text = addLayer({ ...photo, kind: "text", name: "title", text: { ...LETTERING, content: "Adab" }, start: 10, end: 20 })?.id as string;
+    const copy = copyLayer(a.id, {});
+    expect(tracks()).toEqual([RECORDING, "a a", "a", "b", "title"]);
+    expect(byId(copy)).toMatchObject({ end: 50 });
+    // A text is on a track of pictures: what is added behind texts isn't put between them.
+    session.set({ project: project({ picture, layers: withLayer(layersOf(now()), { ...byId(text), start: 60, end: 70 }, { track: copy as string }, { length: 100 }, "x") }) });
+    expect(tracks()).toEqual([RECORDING, "a a", "a title", "b"]);
+    moveTrack(b.id, 0);
+    await add("c");
+    expect(tracks()).toEqual(["b", RECORDING, "a a", "a title", "c"]);
+    moveTrack(a.id, 0);
+    expect(tracks()).toEqual(["a a", "b", RECORDING, "a title", "c"]);
+  });
+
+  test("can be said for what is added", async () => {
+    const a = await add("a", { start: 0, end: 10 });
+    await add("b", { start: 0, end: 10 });
+    const on = (start: number) => addLayer({ ...photo, name: `${start}`, start, end: start + 5 }, undefined, { track: a.id });
+    on(20);
+    on(10);
+    on(7);
+    expect(tracks()).toEqual([RECORDING, "a 10 20", "7", "b"]);
+  });
+
+  test("get another one if what is changed needs the time of something else", async () => {
+    const a = await add("a", { start: 0, end: 50 });
+    const b = byId(splitLayerAt(a.id, 30));
+    showBetween(b.id, { start: 20 });
+    expect(tracks()).toEqual([RECORDING, "a", "a"]);
+    expect([byId(a.id), byId(b.id)].map(({ start, end }) => [start, end])).toEqual([[0, 30], [20, 50]]);
+    undo();
+    showBetween(a.id, null);
+    expect(layersOf(now()).map(({ id }) => id)).toEqual([RECORDING, b.id, a.id]);
+    undo();
+    // Anything else needs none.
+    setLayer(b.id, { opacity: 0.5, hidden: true });
+    expect(tracks()).toEqual([RECORDING, "a a"]);
+  });
+});
+
+describe("on the timeline", () => {
+  const places = () => tracksOf(layersOf(now())).map(({ layers }) => layers.map(({ id, name, start }) => (id === RECORDING ? id : `${name} ${start}`)).join(", "));
+  const two = async () => [await add("a", { start: 10, end: 20 }), await add("b", { start: 20.5, end: 30 })] as const;
+
+  test("a layer is dragged in one step, which is none if it comes back", async () => {
+    const [a] = await two();
+    const { layers } = now();
+    const steps = session.get().past.length;
+    for (const start of [11, 12, 15]) putLayers(layers?.map((layer) => (layer.id === a.id ? { ...layer, start } : layer)), "drag");
+    expect([places()[1], session.get().past.length]).toEqual(["a 15", steps + 1]);
+    putLayers(layers, "drag");
+    expect([places()[1], session.get().past.length]).toEqual(["a 10", steps]);
+    expect(now().layers).toBe(layers);
+  });
+
+  test("keys move it in time, up to the next one on its track", async () => {
+    const [a, b] = await two();
+    expect(shiftLayer(b.id, -1)).toBe(true);
+    expect(places()).toEqual([RECORDING, "a 10, b 20.5"]);
+    const steps = session.get().past.length;
+    for (const by of [-0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]) nudgeLayer(a.id, by);
+    expect(byId(a.id)).toMatchObject({ start: 10.5, end: 20.5 });
+    expect(session.get().past.length).toBe(steps + 1);
+    nudgeLayer(a.id, -30);
+    expect(byId(a.id)).toMatchObject({ start: 0, end: 10 });
+  });
+
+  test("keys move it through all tracks", async () => {
+    const [a, b] = await two();
+    const seen = [1, 1, 1, -1, -1, -1, -1].map((direction) => [shiftLayer(a.id, direction as 1 | -1), places()]);
+    expect(seen).toEqual([
+      [true, [RECORDING, "a 10, b 20.5"]],
+      [true, [RECORDING, "b 20.5", "a 10"]],
+      [false, [RECORDING, "b 20.5", "a 10"]],
+      [true, [RECORDING, "a 10, b 20.5"]],
+      [true, [RECORDING, "a 10", "b 20.5"]],
+      [true, ["a 10", RECORDING, "b 20.5"]],
+      [false, ["a 10", RECORDING, "b 20.5"]],
+    ]);
+    expect(shiftLayer(RECORDING, 1)).toBe(false);
+    expect(shiftLayer("nothing", 1)).toBe(false);
+    expect(byId(b.id)).toMatchObject({ start: 20.5, end: 30 });
+  });
+});
+
 describe("when a layer is seen", () => {
+  test("its video starts where it's said to, unless a shorter one takes its place", async () => {
+    const a = await add("a", { kind: "video", duration: 30, from: 12 });
+    const other = (duration: number) => replaceFile(a.id, { name: "b", width: 10, height: 10, duration, volume: undefined }, new Blob(["bb"]));
+    await expect(other(20)).rejects.toThrow();
+    expect(byId(a.id)).toMatchObject({ duration: 20, from: 12 });
+    await expect(other(12)).rejects.toThrow();
+    expect(byId(a.id)).toMatchObject({ duration: 12, from: undefined });
+  });
+
   test("is said in times of what comes out, and stays with what is said there", async () => {
     splitHere(50);
     splitHere(20);

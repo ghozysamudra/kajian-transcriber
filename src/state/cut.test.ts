@@ -7,7 +7,7 @@ import { STYLE_DEFAULTS } from "../style/style.ts";
 import { subtitlesOf } from "./cues.ts";
 import { heardOf, lengthOf, peaksOf, withDuration } from "./cut.ts";
 import type { Project } from "./library.ts";
-import { attachFile, canCut, closeProject, continueTranscription, editText, redo, regenerate, removePart, restorePart, session, soundBetween, splitHere, stopTranscription, undo } from "./session.ts";
+import { attachFile, canCut, closeProject, continueTranscription, editText, redo, regenerate, removePart, restorePart, session, soundBetween, splitHere, stopTranscription, trimPart, undo } from "./session.ts";
 
 vi.mock("../asr/transcribe.ts", () => ({ transcribe: vi.fn(), listenAgain: vi.fn() }));
 vi.mock("../media/read.ts", async (original) => ({ ...(await original<object>()), readMedia: vi.fn(), indexMedia: async () => ({ mode: "keep" }) }));
@@ -52,6 +52,24 @@ describe("cutting", () => {
     expect(splitHere(30)).toBe(false);
     expect(session.get().project?.clips).toEqual([{ start: 0, end: 30 }, { start: 30, end: 100 }]);
     expect(session.get().project?.words).toBe(words);
+  });
+
+  test("moves where a part starts or ends, and its words with it", () => {
+    trimPart(0, 1, -7);
+    expect(session.get().project?.clips).toEqual([{ start: 0, end: 93 }]);
+    expect(texts()).toBe("w0 w1 w2 w3 w4 w5 w6 w7 w8");
+    trimPart(0, -1, 12);
+    expect([texts(), starts()?.[0]]).toEqual(["w1 w2 w3 w4 w5 w6 w7 w8", 3]);
+    trimPart(0, 1, 50);
+    trimPart(0, -1, -50);
+    // All of it again, as if it had never been cut.
+    expect([texts(), session.get().project?.clips]).toEqual(["w0 w1 w2 w3 w4 w5 w6 w7 w8 w9", undefined]);
+    const steps = session.get().past.length;
+    trimPart(0, -1, -5);
+    trimPart(3, 1, 5);
+    expect(session.get().past.length).toBe(steps);
+    undo();
+    expect(session.get().project?.clips).toEqual([{ start: 12, end: 100 }]);
   });
 
   test("takes the words of a part away, and moves those after it", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { clipAt, type Clip, cutFrom, fromFile, joined, partsBetween, peaksIn, recut, secondsOf, splitAt, toFile, withPart } from "./clips.ts";
+import { clipAt, type Clip, cutFrom, fromFile, joined, partsBetween, peaksIn, recut, secondsOf, splitAt, toFile, trimmed, withPart } from "./clips.ts";
 import type { Word } from "./types.ts";
 
 const word = (text: string, start: number, end = start + 0.5, more: Partial<Word> = {}): Word => ({ text, start, end, lang: "id", conf: 0, ...more });
@@ -36,6 +36,17 @@ describe("parts", () => {
   test("are split, but not where they start or end", () => {
     expect(splitAt(TWO, 4)).toEqual([{ start: 10, end: 14 }, { start: 14, end: 20 }, TWO[1]]);
     expect([splitAt(TWO, 0), splitAt(TWO, 0.05), splitAt(TWO, 10), splitAt(TWO, 20)]).toEqual([null, null, null, null]);
+  });
+
+  test("start and end where they are dragged to, up to those next to them", () => {
+    expect(trimmed(TWO, 0, -1, 3.0004, 100)).toEqual({ start: 13, end: 20 });
+    expect(trimmed(TWO, 0, 1, 12, 100)).toEqual({ start: 10, end: 32 });
+    expect(trimmed(TWO, 1, -1, -40, 100)).toEqual({ start: 20, end: 60 });
+    expect(trimmed(TWO, 0, 1, 40, 100)).toEqual({ start: 10, end: 50 });
+    // No further than the file goes, whose length isn't rounded, and something is always left.
+    expect([trimmed(TWO, 0, -1, -90, 100), trimmed(TWO, 1, 1, 90, 99.98765)]).toEqual([{ start: 0, end: 20 }, { start: 50, end: 99.98765 }]);
+    expect([trimmed(TWO, 0, -1, 90, 100), trimmed(TWO, 1, 1, -90, 100)]).toEqual([{ start: 19.9, end: 20 }, { start: 50, end: 50.1 }]);
+    expect(trimmed([{ start: 0, end: 100 }], 0, 1, -7, 100)).toEqual({ start: 0, end: 93 });
   });
 
   test("that are cut away can come back", () => {

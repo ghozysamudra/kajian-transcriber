@@ -61,6 +61,14 @@ export function splitAt(clips: readonly Clip[], time: number): Clip[] | null {
   return [...clips.slice(0, i), { start, end: at }, { start: at, end }, ...clips.slice(i + 1)];
 }
 
+/** A part whose start (-1) or end (1) is moved by this much in the file, which has this length: up to the parts next to it, and to what is left of it. */
+export function trimmed(clips: readonly Clip[], part: number, side: -1 | 1, by: number, duration: number): Clip {
+  const { start, end } = clips[part];
+  const limit = (time: number, min: number, max: number) => Math.round(Math.max(min, Math.min(max, time)) * 1000) / 1000;
+  const [first, last] = [clips[part - 1]?.end ?? 0, clips[part + 1]?.start ?? duration];
+  return side < 0 ? { start: start + by <= first ? first : limit(start + by, first, end - SHORTEST), end } : { start, end: end + by >= last ? last : limit(end + by, start + SHORTEST, last) };
+}
+
 /** Parts that touch, or are no further apart than `gap`, as one. */
 export function joined(clips: readonly Clip[], gap = 0): Stretch[] {
   const parts: Stretch[] = [];

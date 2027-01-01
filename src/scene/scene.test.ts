@@ -36,8 +36,18 @@ describe("a layer in the frame", () => {
     expect(shownOf({ start: 2, duration: 4 }, undefined, 30)).toEqual({ start: 2, end: 6 });
     expect(shownOf({ start: 2, end: 5, duration: 4 }, undefined, 30)).toEqual({ start: 2, end: 5 });
     expect(shownOf({ start: 2, duration: 4, loop: true }, undefined, 30)).toEqual({ start: 2, end: Infinity });
-    expect(positionIn({ duration: 4 }, 9.5)).toBe(1.5);
-    expect(positionIn({}, 9.5)).toBe(0);
+  });
+
+  test("shows its video from where that is said to start, and again from the beginning if it does so", () => {
+    expect(shownOf({ start: 2, duration: 4, from: 1 }, undefined, 30)).toEqual({ start: 2, end: 5 });
+    expect(shownOf({ start: 2, duration: 4, from: 1, loop: true }, undefined, 30)).toEqual({ start: 2, end: Infinity });
+    expect([positionIn({ duration: 4 }, 1.5), positionIn({ duration: 4, from: 1 }, 1.5)]).toEqual([1.5, 2.5]);
+    expect([0, 2.5, 3, 9.5].map((since) => positionIn({ duration: 4, loop: true, from: 1 }, since))).toEqual([1, 3.5, 0, 2.5]);
+  });
+
+  test("isn't seen where the player stops if what it was seen with is cut away at the end", () => {
+    const shown = shownOf({ start: 22, end: 28 }, [{ start: 0, end: 20 }], 20);
+    expect([19.9, 20, 20.1].some((time) => isSeen(shown, time))).toBe(false);
   });
 });
 

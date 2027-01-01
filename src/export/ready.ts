@@ -68,23 +68,31 @@ async function written(layer: Layer & { text: Lettering }, frame: Frame): Promis
   return { bitmap: await createImageBitmap(canvas), x, y };
 }
 
-/** Places the layers in the frame, and draws what doesn't move. Images that can't be read any more are left out. */
+/** Draws what doesn't move of a layer; none: it moves, or there is nothing to be seen of it. */
+async function still(placed: ReadyLayer, frame: Frame): Promise<ReadyLayer["image"]> {
+  const { layer } = placed;
+  if (layer.shade) return await shaded(layer.shade, frame);
+  if (layer.text) return await written({ ...layer, text: layer.text }, frame);
+  // Images that can't be read any more are left out.
+  return layer.kind === "image" ? await drawn(placed, frame).catch(() => undefined) : undefined;
+}
+
+/** Places the layers in the frame, and draws what doesn't move. What was split still looks the same, so that is drawn once. */
 export async function readyScene({ background, layers }: Scene, frame: Frame): Promise<ReadyScene> {
   const ready: ReadyLayer[] = [];
+  const images = new Map<string, ReadyLayer["image"]>();
   for (const layer of layers) {
     const placed = placeIn(layer, frame);
-    if (layer.shade) {
-      ready.push({ ...placed, image: await shaded(layer.shade, frame) });
-    } else if (layer.kind === "image") {
-      const image = await drawn(placed, frame).catch(() => undefined);
-      // What was drawn already takes the place of the file.
-      if (image) ready.push({ ...placed, layer: { ...layer, blob: undefined }, image });
-    } else if (layer.text) {
-      const image = await written({ ...layer, text: layer.text }, frame);
-      if (image) ready.push({ ...placed, image });
-    } else {
+    const { kind, file, shade, text, x, y } = layer;
+    if (kind === "recording" || kind === "video") {
       ready.push(placed);
+      continue;
     }
+    const look = JSON.stringify([kind, file, shade, text, x, y, placed.rect, placed.corner]);
+    if (!images.has(look)) images.set(look, await still(placed, frame));
+    const image = images.get(look);
+    // What was drawn already takes the place of the file.
+    if (image) ready.push({ ...placed, layer: { ...layer, blob: undefined }, image });
   }
   return { background, layers: ready };
 }

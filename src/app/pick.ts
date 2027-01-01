@@ -66,7 +66,7 @@ export async function droppedFile(data: DataTransfer): Promise<File | undefined>
 }
 
 /** Takes files that are dropped anywhere on the page, which they would otherwise replace. True while they are above it. */
-export function useDrop(onDrop: (dropped: DataTransfer) => void): boolean {
+export function useDrop(onDrop: (dropped: DataTransfer, at: { x: number; y: number }) => void): boolean {
   const [isOver, setOver] = useState(false);
   const latest = useRef(onDrop);
   latest.current = onDrop;
@@ -84,7 +84,7 @@ export function useDrop(onDrop: (dropped: DataTransfer) => void): boolean {
       if (!e.dataTransfer || !hasFiles(e)) return;
       e.preventDefault();
       setOver(false);
-      latest.current(e.dataTransfer);
+      latest.current(e.dataTransfer, { x: e.clientX, y: e.clientY });
     };
     addEventListener("dragover", over);
     addEventListener("dragleave", leave);
