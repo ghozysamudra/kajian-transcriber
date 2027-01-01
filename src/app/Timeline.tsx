@@ -12,6 +12,8 @@ import { currentTime, onTick, seek, useTime } from "../state/playback.ts";
 import { useSession } from "../state/session.ts";
 import { useStore } from "../state/store.ts";
 import { QURAN_FONT, writtenIn } from "../style/fonts.ts";
+import { arranged } from "./arranged.ts";
+import { type Bar, ROW, rowCount, useBarDrag, useBars } from "./bars.ts";
 import { useT } from "./i18n.ts";
 import { IconButton } from "./parts.tsx";
 import { useMode } from "./theme.ts";
@@ -19,6 +21,7 @@ import { fitZoom, rulerSteps, setZoom, setZoomLevel, zoom, ZOOM_STEP, zoomBy, zo
 
 // Two strips: the whole recording, coloured by language, and what is around the playhead, as close as one likes, with the
 // parts the recording is cut into and the subtitles as blocks, which show at once what a change to their length does.
+// Below these are the layers that are seen only in a part of the time.
 
 const OVERVIEW = 40;
 /** The close-up, from top to bottom: times, sound, subtitles. */
@@ -53,6 +56,9 @@ interface Scene {
   heard: number;
   /** When each part starts; there are several when the recording was cut. */
   starts: number[];
+  bars: Bar[];
+  /** The layer that is chosen. */
+  chosen: string;
 }
 
 /** The first word that ends after `time`. */
@@ -175,8 +181,40 @@ function drawParts(g: CanvasRenderingContext2D, { starts, duration }: Scene, ton
 /** In a narrower block, there is no room for text (px). */
 const LEGIBLE = 30;
 
+/** Draws the layers, each as long as it's seen. */
+function drawLayers(g: CanvasRenderingContext2D, { bars, chosen }: Scene, tone: Record<Tone, string>, x: (time: number) => number, width: number, font: string) {
+  g.font = font;
+  for (const { id, name, start, end, row } of bars) {
+    // Rounding makes a browser draw what starts far away in the wrong place.
+    const [a, b] = [Math.max(-20, x(start) + 0.5), Math.min(width + 20, x(end) - 0.5)];
+    if (b < a) continue;
+    const top = CLOSEUP + row * ROW + 4;
+    g.beginPath();
+    g.roundRect(a, top, Math.max(2, b - a), ROW - 5, 5);
+    g.fillStyle = tone.on;
+    g.globalAlpha = id === chosen ? 0.35 : 0.18;
+    g.fill();
+    g.globalAlpha = 1;
+    if (id === chosen) {
+      g.strokeStyle = tone.on;
+      g.lineWidth = 1.5;
+      g.stroke();
+    }
+    if (b - a < LEGIBLE) continue;
+    g.save();
+    g.beginPath();
+    g.rect(a + 7, top, b - a - 13, ROW - 5);
+    g.clip();
+    g.fillStyle = tone.text;
+    [g.direction, g.textAlign] = ["ltr", "left"];
+    g.fillText(name, Math.max(a, 0) + 8, top + ROW / 2 - 2);
+    g.restore();
+  }
+}
+
 function drawCloseup(canvas: HTMLCanvasElement, scene: Scene, tone: Record<Tone, string>, now: number) {
-  const { g, width } = prepare(canvas, CLOSEUP);
+  const height = CLOSEUP + rowCount(scene.bars) * ROW;
+  const { g, width } = prepare(canvas, height);
   const { words, cues, duration, starts } = scene;
   const perSecond = 100 / zoom.get().seconds;
   const seconds = width / perSecond;
@@ -191,7 +229,7 @@ function drawCloseup(canvas: HTMLCanvasElement, scene: Scene, tone: Record<Tone,
   const step = Math.max(1, Math.ceil((BAR / perSecond) * PEAKS_PER_SECOND - 0.01)) / PEAKS_PER_SECOND;
   drawBars(g, scene, tone, { from, to: from + seconds, step, perSecond, middle: RULER + WAVE / 2, height: WAVE - 8 });
 
-  const [top, height] = [CLOSEUP - BLOCKS + 1, BLOCKS - 2];
+  const [top, tall] = [CLOSEUP - BLOCKS + 1, BLOCKS - 2];
   const font = `12px ${family}`;
   let last = -Infinity;
   for (let i = Math.max(0, cueAt(cues, from, true)); i < cues.length && cues[i].start < from + seconds; i++) {
@@ -203,7 +241,7 @@ function drawCloseup(canvas: HTMLCanvasElement, scene: Scene, tone: Record<Tone,
     last = b;
     g.fillStyle = tone.block;
     g.beginPath();
-    g.roundRect(a + 0.5, top, Math.max(2, b - a - 1), height, 5);
+    g.roundRect(a + 0.5, top, Math.max(2, b - a - 1), tall, 5);
     g.fill();
     if (on) {
       g.strokeStyle = tone.on;
@@ -213,22 +251,24 @@ function drawCloseup(canvas: HTMLCanvasElement, scene: Scene, tone: Record<Tone,
     if (b - a < LEGIBLE) continue;
     g.save();
     g.beginPath();
-    g.rect(a + 7, top, b - a - 13, height);
+    g.rect(a + 7, top, b - a - 13, tall);
     g.clip();
     g.fillStyle = tone.text;
     const [line] = cueLines(words, { ...cue, line2: undefined });
     const rtl = readsRightToLeft(line);
     [g.direction, g.textAlign] = rtl ? ["rtl", "right"] : ["ltr", "left"];
     g.font = cue.verse ? `15px "${QURAN_FONT.css}", serif` : font;
-    g.fillText(cue.verse ? writtenIn(QURAN_FONT, lineText(line)) : lineText(line), rtl ? b - 8 : a + 8, top + height / 2 + 0.5);
+    g.fillText(cue.verse ? writtenIn(QURAN_FONT, lineText(line)) : lineText(line), rtl ? b - 8 : a + 8, top + tall / 2 + 0.5);
     g.restore();
   }
 
+  drawLayers(g, scene, tone, x, width, font);
+
   g.fillStyle = tone.text;
-  g.fillRect(Math.round(width / 2) - 0.75, 0, 1.5, CLOSEUP);
+  g.fillRect(Math.round(width / 2) - 0.75, 0, 1.5, height);
 }
 
-export function Timeline({ closeup: isNear = true }: { closeup?: boolean }) {
+export function Timeline({ closeup: isNear = true, onArrange }: { closeup?: boolean; onArrange: () => void }) {
   const spokenWords = useOriginalWords();
   const { words, cues } = useSubtitles();
   const peaks = useSession((s) => s.project && peaksOf(s.project));
@@ -237,6 +277,9 @@ export function Timeline({ closeup: isNear = true }: { closeup?: boolean }) {
   const clips = useSession((s) => s.project?.clips);
   const starts = useMemo(() => (clips ? startsOf(clips) : [0]), [clips]);
   const recited = useSession((s) => s.project?.murottal !== undefined);
+  const level = useMemo(() => levels(peaks ?? new Uint8Array(0)), [peaks]);
+  const bars = useBars();
+  const chosen = useStore(arranged, (s) => s.chosen);
   const mode = useMode();
   const box = useRef<HTMLDivElement>(null);
   const overview = useRef<HTMLCanvasElement>(null);
@@ -249,7 +292,7 @@ export function Timeline({ closeup: isNear = true }: { closeup?: boolean }) {
   useEffect(() => {
     const [root, all, near] = [box.current, overview.current, closeup.current];
     if (!root || !all) return;
-    const scene: Scene = { spokenWords, words, cues, level: levels(peaks ?? new Uint8Array(0)), duration, heard, starts };
+    const scene: Scene = { spokenWords, words, cues, level, duration, heard, starts, bars, chosen };
     const tone = Object.fromEntries(
       [...root.querySelectorAll<HTMLElement>("[data-tone]")].map((e) => [e.dataset.tone, getComputedStyle(e).color]),
     ) as Record<Tone, string>;
@@ -277,9 +320,11 @@ export function Timeline({ closeup: isNear = true }: { closeup?: boolean }) {
       size.disconnect();
       for (const stop of stops) stop();
     };
-  }, [spokenWords, words, cues, peaks, duration, heard, starts, mode, isNear]);
+  }, [spokenWords, words, cues, level, duration, heard, starts, bars, chosen, mode, isNear]);
 
-  const gestures = useGestures(closeup, isNear, duration, (time, isOnBlocks) => {
+  const edges = useMemo(() => cues.flatMap(({ start, end }) => [start, end]), [cues]);
+  const dragged = useBarDrag({ closeup, bars, top: CLOSEUP, edges, length: duration, onArrange });
+  const gestures = useGestures(closeup, isNear, duration, dragged, (time, isOnBlocks) => {
     const cue = isOnBlocks ? cues[cueAt(cues, time)] : undefined;
     seek(Math.min(duration, cue ? cue.start : time));
   });
@@ -326,7 +371,7 @@ export function Timeline({ closeup: isNear = true }: { closeup?: boolean }) {
       {isNear && (
         <>
           {/* The same as the strip above, closer; its subtitles are listed with buttons in the text panel. */}
-          <canvas ref={closeup} aria-hidden className="block w-full cursor-grab touch-pan-y active:cursor-grabbing" style={{ height: CLOSEUP }} {...gestures} />
+          <canvas ref={closeup} aria-hidden className="block w-full cursor-grab touch-pan-y active:cursor-grabbing" style={{ height: CLOSEUP + rowCount(bars) * ROW }} {...gestures} />
           <div className="flex h-6 items-center justify-between gap-3">
             {recited ? (
               <span />
@@ -378,8 +423,14 @@ function Zoom() {
 /** How far a wheel zooms: a turn of a mouse's is one event, a pinch on a trackpad many small ones. */
 const WHEEL = { most: 30, factor: 0.01 };
 
-/** Dragging the close-up moves it below the playhead; two fingers, or the wheel with Ctrl, zoom. */
-function useGestures(closeup: RefObject<HTMLCanvasElement | null>, isNear: boolean, duration: number, onClick: (time: number, isOnBlocks: boolean) => void) {
+/** Dragging the close-up moves it below the playhead, unless it's a bar that is dragged; two fingers, or the wheel with Ctrl, zoom. */
+function useGestures(
+  closeup: RefObject<HTMLCanvasElement | null>,
+  isNear: boolean,
+  duration: number,
+  bars: ReturnType<typeof useBarDrag>,
+  onClick: (time: number, isOnBlocks: boolean) => void,
+) {
   const fingers = useRef(new Map<number, number>());
   const drag = useRef<{ x: number; time: number; moved: boolean } | null>(null);
   const pinch = useRef<{ gap: number; seconds: number } | null>(null);
@@ -433,13 +484,14 @@ function useGestures(closeup: RefObject<HTMLCanvasElement | null>, isNear: boole
     onPointerDown: (e: PointerEvent<HTMLCanvasElement>) => {
       if (e.button !== 0) return;
       e.currentTarget.setPointerCapture(e.pointerId);
+      if (fingers.current.size === 0 && bars.take(e)) return;
       fingers.current.set(e.pointerId, e.clientX);
       const isPinch = fingers.current.size === 2;
       pinch.current = isPinch ? { gap: gap(), seconds: zoom.get().seconds } : null;
       drag.current = isPinch ? null : { x: e.clientX, time: currentTime(), moved: false };
     },
     onPointerMove: (e: PointerEvent<HTMLCanvasElement>) => {
-      if (!fingers.current.has(e.pointerId)) return;
+      if (bars.drag(e) || !fingers.current.has(e.pointerId)) return;
       fingers.current.set(e.pointerId, e.clientX);
       if (pinch.current) return setZoom((pinch.current.seconds * pinch.current.gap) / gap());
       const from = drag.current;
@@ -448,12 +500,17 @@ function useGestures(closeup: RefObject<HTMLCanvasElement | null>, isNear: boole
       seek(Math.min(duration, from.time - (e.clientX - from.x) * perPixel()));
     },
     onPointerUp: (e: PointerEvent<HTMLCanvasElement>) => {
+      if (bars.drop()) return;
       const from = drag.current;
       release(e);
       if (!from || from.moved) return;
       const { left, top, width } = e.currentTarget.getBoundingClientRect();
-      onClick(from.time + (e.clientX - left - width / 2) * perPixel(), e.clientY - top > CLOSEUP - BLOCKS);
+      const y = e.clientY - top;
+      onClick(from.time + (e.clientX - left - width / 2) * perPixel(), y > CLOSEUP - BLOCKS && y < CLOSEUP);
     },
-    onPointerCancel: release,
+    onPointerCancel: (e: PointerEvent<HTMLCanvasElement>) => {
+      bars.drop();
+      release(e);
+    },
   };
 }

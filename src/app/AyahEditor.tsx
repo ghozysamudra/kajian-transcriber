@@ -135,11 +135,20 @@ export function AyahEditor({ row, name, onDone, onDelete }: Props) {
   );
 }
 
-function TimeField({ label, value, onChange, problemId }: { label: string; value: string; onChange: (value: string) => void; problemId?: string }) {
+interface TimeFieldProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** A time that isn't written, but comes from one of the buttons. */
+  onPick?: (time: number) => void;
+  problemId?: string;
+}
+
+export function TimeField({ label, value, onChange, onPick = (time) => onChange(exact(time)), problemId }: TimeFieldProps) {
   const m = useT();
   const step = (by: number) => {
     const time = parseClock(value);
-    if (time !== null) onChange(exact(Math.max(0, time + by)));
+    if (time !== null) onPick(Math.max(0, time + by));
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
@@ -152,7 +161,7 @@ function TimeField({ label, value, onChange, problemId }: { label: string; value
       <IconButton size="sm" label={m.earlier(label)} icon={MinusIcon} onClick={() => step(-STEP)} />
       <Input size="sm" aria-label={label} aria-invalid={problemId !== undefined} aria-describedby={problemId} className="w-20 text-center tabular-nums" value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} />
       <IconButton size="sm" label={m.later(label)} icon={PlusIcon} onClick={() => step(STEP)} />
-      <IconButton size="sm" label={m.atPlayhead(label)} icon={CrosshairSimpleIcon} onClick={() => onChange(exact(currentTime()))} />
+      <IconButton size="sm" label={m.atPlayhead(label)} icon={CrosshairSimpleIcon} onClick={() => onPick(currentTime())} />
     </div>
   );
 }

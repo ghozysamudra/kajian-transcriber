@@ -21,9 +21,9 @@ import type { Stretch } from "../pipeline/types.ts";
 export type Writer = AsyncGenerator<number, void>;
 
 /** So that a cut can't be heard as a click, the sound comes and goes in this time (s). */
-const FADE = 0.005;
+export const FADE = 0.005;
 /** A picture that would be seen for less than this is left out (s). */
-const BLINK = 1e-3;
+export const BLINK = 1e-3;
 
 /** Whether a picture is the first of its slot, when there are to be no more than `rate` a second. */
 export function pacer(rate: number | undefined): (time: number) => boolean {
@@ -98,9 +98,8 @@ export async function* writeSound(track: InputAudioTrack, parts: readonly Stretc
   }
 }
 
-/** How the sound is written: as AAC wherever this browser can, since it plays everywhere. */
-export async function soundConfig(track: InputAudioTrack, codecs: readonly AudioCodec[]): Promise<AudioEncodingConfig> {
-  const own = { numberOfChannels: await track.getNumberOfChannels(), sampleRate: await track.getSampleRate() };
+/** How sound is written: as AAC wherever this browser can, since it plays everywhere. */
+export async function soundConfig(own: { numberOfChannels: number; sampleRate: number }, codecs: readonly AudioCodec[]): Promise<AudioEncodingConfig> {
   const usual = { numberOfChannels: Math.min(2, own.numberOfChannels), sampleRate: 48_000 };
   for (const wanted of [["aac"], codecs] as AudioCodec[][]) {
     for (const transform of [own, usual]) {

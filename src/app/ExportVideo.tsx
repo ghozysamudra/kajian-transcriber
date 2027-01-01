@@ -7,8 +7,11 @@ import type { SaveFileHandleLike, VideoExportProgress, VideoExportQuality } from
 import { activeTrackOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
 import { clipsOf, heardOf, lengthOf } from "../state/cut.ts";
 import { subtitlesReady } from "../state/quran.ts";
+import { files } from "../state/files.ts";
 import { currentTime } from "../state/playback.ts";
+import { framePicture, layersOf, sceneOf } from "../state/scene.ts";
 import { currentFile, session, useSession } from "../state/session.ts";
+import { useStore } from "../state/store.ts";
 import { versesTimed } from "../state/timing.ts";
 import { Relink } from "./Relink.tsx";
 import { t, useT } from "./i18n.ts";
@@ -30,6 +33,7 @@ const cancelled = (signal: AbortSignal) =>
 export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const project = useSession((s) => s.project);
   const track = useActiveTrack();
+  const loaded = useStore(files, (s) => s.loaded);
   const hasSource = useSession((s) => s.source !== null);
   const transcribing = useSession((s) => s.progress !== null && !s.progress.again);
   const m = useT();
@@ -45,8 +49,11 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   const controller = useRef<AbortController | null>(null);
 
   const duration = project ? lengthOf(project) : 0;
-  const picture = project?.picture;
+  const picture = project ? framePicture(project) : undefined;
   const shape = project?.shape ?? "16:9";
+  const layers = project ? layersOf(project).filter(({ hidden }) => !hidden) : [];
+  const moves = layers.some(({ kind }) => kind !== "image");
+  const missing = layers.filter(({ file }) => file && loaded[file] === null).map(({ name }) => `“${name}”`);
   const busy = progress !== null;
   const supported = typeof VideoEncoder !== "undefined";
   const canStream = typeof (window as unknown as SavePickerWindow).showSaveFilePicker === "function";
@@ -138,13 +145,14 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
         words,
         cues,
         style: latest.style,
-        picture: latest.picture,
+        picture: framePicture(latest),
         shape: latest.shape,
+        scene: sceneOf(latest),
         clips: clipsOf(latest),
         duration: lengthOf(latest),
         resolution: effectiveRes,
         quality,
-        maxFrameRate: picture && fpsCap === "30" ? 30 : undefined,
+        maxFrameRate: moves && fpsCap === "30" ? 30 : undefined,
         range: mode === "clip" && parsedFrom !== null && parsedTo !== null ? { from: parsedFrom, to: parsedTo } : undefined,
         fileHandle,
         signal: abort.signal,
@@ -226,6 +234,8 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
               <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-subtle">{m.videoTranscribingNote(clock(heardOf(project)))}</p>
             )}
 
+            {missing.length > 0 && <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-strong">{m.videoWithoutLayers(missing.join(", "))}</p>}
+
             <Row label={m.rangeLabel}>
               <Tabs
                 size="sm"
@@ -267,7 +277,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
               </Row>
             )}
 
-            {picture && (
+            {moves && (
               <Row label={m.fpsLabel}>
                 <Tabs
                   size="sm"

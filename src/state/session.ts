@@ -9,18 +9,21 @@ import { tokensOf, withPunctuationOf } from "../pipeline/text.ts";
 import type { Lang, Stretch, Word } from "../pipeline/types.ts";
 import type { Place, Verse } from "../quran/find.ts";
 import { quote } from "../quran/quote.ts";
+import { type Background, PLAIN } from "../scene/background.ts";
 import type { SubtitleStyle } from "../style/style.ts";
 import { GeminiError, type GeminiErrorCode } from "../translate/gemini.ts";
 import { type TranslationProgress, type TranslationResult, translateWords } from "../translate/translate.ts";
 import { activeTrackOf, activeWordsOf } from "./cues.ts";
 import { clipsOf, cutAnew, type CutState, cutStateOf, inFile, partAt, placed, withDuration } from "./cut.ts";
+import { closeFiles, openFiles } from "./files.ts";
 import { type Appearance, type FrameShape, loadSettings, type Mode, openProject, type Project, saveProject, saveSettings, type TrackId, type TranslationTrack } from "./library.ts";
 import { linkOf, openLink } from "./link.ts";
 import { clearFailed, mediaDuration, playOnly, preservePlayback, resetPlayback } from "./playback.ts";
+import { type Arrangement, arrangementOf } from "./scene.ts";
 import { createStore, useStore } from "./store.ts";
 
-/** What a step took the place of: the words of a track, or all that depends on where the recording is cut. */
-export type UndoEntry = { track: TrackId; words: Word[] } | { track: TrackId; cut: CutState };
+/** What a step took the place of: the words of a track, all that depends on where the recording is cut, or what is on the picture. */
+export type UndoEntry = { track: TrackId; words: Word[] } | { track: TrackId; cut: CutState } | { scene: Arrangement };
 
 export interface TranslationErrorState {
   code: GeminiErrorCode;
@@ -83,10 +86,13 @@ const UNDO_STEPS = 100;
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+/** Nothing is kept of a recording before there are words. */
+const isWorthKeeping = (project: Project | null): project is Project => Boolean(project?.words.length || project?.cutAway?.words.length);
+
 function saveNow() {
   clearTimeout(timer);
   const { project } = session.get();
-  if (!project?.words.length && !project?.cutAway?.words.length) return;
+  if (!isWorthKeeping(project)) return;
   const toSave =
     project.peaks.byteOffset === 0 && project.peaks.byteLength === project.peaks.buffer.byteLength
       ? project
@@ -104,6 +110,8 @@ function save() {
   clearTimeout(timer);
   timer = setTimeout(saveNow, 800);
 }
+
+const filesOf = ({ layers }: Project) => (layers ?? []).flatMap(({ file }) => file ?? []);
 
 function change(part: Partial<Project>) {
   const { project } = session.get();
@@ -172,7 +180,10 @@ export function closeProject() {
   setSource(null);
   resetPlayback();
   file = recording = null;
+  const { project } = session.get();
   session.set(EMPTY);
+  // What can't be undone any more isn't needed any more.
+  if (project) void closeFiles(project.id, isWorthKeeping(project) ? filesOf(project) : []).catch(() => {});
 }
 
 export interface TranscriptionOptions {
@@ -190,7 +201,7 @@ export async function startTranscription(chosen: File, { mode, langs: spoken, fa
   const recited = mode === "murottal";
   const langs: Lang[] = recited ? ["ar"] : spoken;
   saveSettings({ mode, fast, ...(!recited && { langs }) });
-  const { cues, style } = recited ? settings.murottal : settings;
+  const { cues, style, background } = recited ? settings.murottal : settings;
   // Asks the browser not to clear the transcripts and the models when the disk fills up.
   void navigator.storage?.persist?.().catch(() => {});
   file = chosen;
@@ -209,6 +220,7 @@ export async function startTranscription(chosen: File, { mode, langs: spoken, fa
     peaks: new Uint8Array(0),
     cues,
     style,
+    background,
   };
   session.set({ project, progress: { phase: "start" } });
   setSource(chosen);
@@ -517,6 +529,7 @@ export async function openSaved(id: string) {
   const linked = project.link && (await openLink(project.link, false).catch(() => null));
   closeProject();
   session.set({ project });
+  void openFiles(id, filesOf(project), () => session.get().project?.id === id);
   if (linked && linked.size === project.size) attachFile(linked);
 }
 
@@ -591,14 +604,21 @@ function setTrackWords(track: TrackId, words: Word[]) {
 
 /** What is there now that going to this step takes the place of. */
 function stateFor(project: Project, step: UndoEntry): UndoEntry {
+  if ("scene" in step) return { scene: arrangementOf(project) };
   const { track } = step;
   if ("cut" in step) return { track: activeTrackOf(project), cut: cutStateOf(project) };
   return { track, words: track === "original" ? project.words : (project.translations?.[track]?.words ?? project.words) };
 }
 
+/** What changes when this step is taken. */
+function changesIn(project: Project, step: UndoEntry): Partial<Project> {
+  if ("scene" in step) return step.scene;
+  return { ...("cut" in step ? step.cut : writeTrackWords(project, step.track, step.words)), activeTrack: step.track };
+}
+
 /** Whether this step can be taken now. */
 export const canGoTo = (step: UndoEntry | undefined, state = session.get()): boolean =>
-  step !== undefined && !isLocked(state.project) && (!("cut" in step) || canCut(state));
+  step !== undefined && ("scene" in step || (!isLocked(state.project) && (!("cut" in step) || canCut(state))));
 
 function setActiveWords(words: Word[]) {
   const { project } = session.get();
@@ -611,7 +631,7 @@ export function undo() {
   const step = past.at(-1);
   if (!project || !step || !canGoTo(step)) return;
   session.set({ past: past.slice(0, -1), future: [stateFor(project, step), ...future] });
-  change({ ...("cut" in step ? step.cut : writeTrackWords(project, step.track, step.words)), activeTrack: step.track });
+  change(changesIn(project, step));
 }
 
 export function redo() {
@@ -619,7 +639,7 @@ export function redo() {
   const [step, ...rest] = future;
   if (!project || !step || !canGoTo(step)) return;
   session.set({ past: [...past, stateFor(project, step)], future: rest });
-  change({ ...("cut" in step ? step.cut : writeTrackWords(project, step.track, step.words)), activeTrack: step.track });
+  change(changesIn(project, step));
 }
 
 /** Replaces activeWords[from..to), keeping the paragraph start where it was. */
@@ -923,7 +943,38 @@ export function setStyle(part: Partial<SubtitleStyle>) {
   change({ style });
 }
 
-export function setShape(shape: FrameShape) {
-  saveSettings({ shape });
-  change({ shape });
+/** Moving a slider makes many changes. They are one step to undo, unless this much time passes between two (ms). */
+const PAUSE = 1000;
+let going: { step: UndoEntry; key: string; at: number } | null = null;
+
+/** Changes what is on the picture. Changes with the same key that come one after the other are one step to undo. */
+export function arrange(part: Partial<Arrangement>, key?: string, pause = PAUSE) {
+  const { project, past } = session.get();
+  if (!project) return;
+  const goesOn = key !== undefined && going?.key === key && going.step === past.at(-1) && Date.now() - going.at < pause;
+  if (!goesOn) {
+    const step = { scene: arrangementOf(project) };
+    session.set({ past: [...past.slice(1 - UNDO_STEPS), step], future: [] });
+    going = key === undefined ? null : { step, key, at: 0 };
+  }
+  if (going) going.at = Date.now();
+  change(part);
+}
+
+/** What is behind the layers. Where there is no picture, the next recording starts with it too. */
+export function setBackground(part: Partial<Background>) {
+  const { project } = session.get();
+  if (!project) return;
+  const background = { ...PLAIN, ...project.background, ...part };
+  if (!project.picture) saveAppearance(project, { background });
+  arrange({ background }, `background ${Object.keys(part).join()}`);
+}
+
+/** The shape of the frame; null: that of the recording's own picture. */
+export function setShape(shape: FrameShape | null) {
+  const { project } = session.get();
+  if (!project) return;
+  if (!shape) return arrange({ framed: undefined });
+  if (!project.picture) saveSettings({ shape });
+  arrange({ shape, framed: project.picture && true });
 }

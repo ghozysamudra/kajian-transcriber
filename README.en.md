@@ -53,6 +53,9 @@ already in this repository, in `public/quran`.
 - **Previews and styles them** on the video itself: fonts for Latin and Arabic letters (Arabic starts out in LPMQ Isep
   Misbah, the font of the Indonesian Ministry of Religious Affairs for the Quran), size, colors, outline, shadow,
   box, and a mark on the word being spoken. Drag the subtitle to place it.
+- **Adds a background, images and videos.** Choose a solid color or a gradient, then put logos, photos and videos in
+  front of it as layers: drag them to move them, drag a corner to resize them, change their order, and set when each is
+  seen. A video recording can also be placed in a 16:9, 9:16 or 1:1 frame. All of it is in the exported MP4.
 - **Translates with your own Gemini API key (BYOK).** Translate Arabic, Indonesian or English transcripts into any of
   the three languages using a free Google AI Studio key, with an in-app step-by-step guide to create one. Translations
   live as separate editable tracks alongside the original transcript and work with preview and every export format.
@@ -61,6 +64,7 @@ already in this repository, in `public/quran`.
 
 Transcripts are kept in the browser. The recording is not copied. Chrome and Edge keep a link to the file,
 so it opens again after a reload, sometimes after asking for permission. In Safari and Firefox, choose the file again.
+Images and videos you add are kept in the browser with the transcript.
 
 ## How the languages are combined
 
@@ -136,6 +140,7 @@ with your own API key, Google's Gemini API (`generativelanguage.googleapis.com`)
 | `src/timing`                                                 | Finding the time of every word of a verse in its recitation           |
 | `src/translate`                                              | Sentence segmentation, Gemini BYOK REST client, translation config    |
 | `src/style`, `src/export`                                    | Subtitle styles and fonts, file formats                               |
+| `src/scene`                                                  | The background and the layers: their place, size and times            |
 | `engine`                                                     | The WebAssembly engine: TinyASR's Rust code with a patch and a wrapper |
 
 `npm test` runs the tests, `npm run typecheck` the type check.

@@ -34,7 +34,8 @@ type OpenPicker = (options: { types: { description?: string; accept: Record<stri
 /** Asks for a recording with the file dialog; one that gives a link to the file, where the browser has it. */
 export function chooseFile(onFile: (file: File) => void) {
   const picker = (window as unknown as { showOpenFilePicker?: OpenPicker }).showOpenFilePicker;
-  if (!picker) return chooseWithInput(onFile);
+  const withInput = () => chooseWithInput(ACCEPT, false, ([file]) => onFile(file));
+  if (!picker) return withInput();
   const extensions = ACCEPT.split(",").filter((type) => type.startsWith("."));
   picker({ types: [{ accept: { "audio/*": extensions, "video/*": extensions } }] })
     .then(async ([link]) => {
@@ -44,9 +45,15 @@ export function chooseFile(onFile: (file: File) => void) {
     })
     .then(onFile, (error: unknown) => {
       // AbortError: the user closed the dialog.
-      if (!(error instanceof DOMException && error.name === "AbortError")) chooseWithInput(onFile);
+      if (!(error instanceof DOMException && error.name === "AbortError")) withInput();
     });
 }
+
+/** What can be put on the picture. */
+const ADDED = { image: "image/*,.svg", video: "video/*,.mp4,.m4v,.mov,.mkv,.webm" } as const;
+
+/** Asks for images or videos to put on the picture, or for only one. */
+export const chooseAdded = (kind: keyof typeof ADDED, onFiles: (files: File[]) => void, isMany = true) => chooseWithInput(ADDED[kind], isMany, onFiles);
 
 /** The dropped file. Has to be called while the drop event is handled. */
 export async function droppedFile(data: DataTransfer): Promise<File | undefined> {
@@ -57,15 +64,13 @@ export async function droppedFile(data: DataTransfer): Promise<File | undefined>
   return file;
 }
 
-function chooseWithInput(onFile: (file: File) => void) {
+function chooseWithInput(accept: string, isMany: boolean, onFiles: (files: File[]) => void) {
   const input = document.createElement("input");
-  input.type = "file";
-  input.accept = ACCEPT;
-  input.hidden = true;
+  Object.assign(input, { type: "file", accept, multiple: isMany, hidden: true });
   input.onchange = () => {
-    const file = input.files?.[0];
+    const files = [...(input.files ?? [])];
     input.remove();
-    if (file) onFile(file);
+    if (files.length > 0) onFiles(files);
   };
   input.oncancel = () => input.remove();
   document.body.append(input);

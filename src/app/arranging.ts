@@ -1,0 +1,99 @@
+import { outputDimensions } from "../export/draw.ts";
+import { AddError, readImage, readVideo } from "../media/added.ts";
+import type { Layer } from "../scene/scene.ts";
+import type { Project } from "../state/library.ts";
+import { addLayer, removeLayer, replaceFile, setLayer } from "../state/layers.ts";
+import { framePicture, layersOf, RECORDING } from "../state/scene.ts";
+import { session } from "../state/session.ts";
+import { arranged, BACKDROP, choose } from "./arranged.ts";
+import { t } from "./i18n.ts";
+import { showError, toasts, undoable } from "./parts.tsx";
+
+// Adding, replacing and removing what is on the picture, and saying how it went.
+
+type Read = Pick<Layer, "kind" | "name" | "width" | "height" | "duration"> & { blob: Blob; sound?: boolean; clear?: boolean };
+
+/** Something that plays. If it's only sound, that is what reading it as a video tells. */
+const plays = (file: File) => /^(video|audio)\//.test(file.type) || /\.(mp4|m4v|mov|mkv|webm|mp3|m4a|aac|wav|ogg|opus|flac)$/i.test(file.name);
+
+async function read(file: File, kind: "image" | "video"): Promise<Read> {
+  const name = file.name.replace(/\.[^.]+$/, "") || file.name;
+  if (kind === "video") return { kind, name, ...(await readVideo(file)) };
+  const { moved, ...image } = await readImage(file);
+  if (moved) toasts.add({ title: t().addStillTitle, description: t().addStillDesc });
+  return { kind, name, ...image };
+}
+
+/** Reads a file and uses it, unless the project is closed in the meantime. */
+async function withFile(file: File, kind: "image" | "video", use: (read: Read) => Promise<unknown>) {
+  const id = session.get().project?.id;
+  const count = (by: number) => arranged.set({ reading: arranged.get().reading + by });
+  count(1);
+  try {
+    const found = await read(file, kind);
+    if (!id || session.get().project?.id !== id) return;
+    await use(found).catch(() => showError(t().addNotKeptTitle(file.name), t().addNotKeptDesc));
+  } catch (error) {
+    showError(t().addFailed(file.name), error instanceof AddError ? t().addProblems[error.reason] : error);
+  } finally {
+    count(-1);
+  }
+}
+
+/** So large is something new at most, next to the frame. */
+const USUAL = 0.4;
+/** What is added next isn't right in front of it (%). */
+const APART = 4;
+
+/** Where something new goes: behind sound alone it covers the frame, otherwise it's in the middle and no larger than it is. */
+function placeOf({ width, height, clear }: Read, project: Project): Pick<Layer, "x" | "y" | "scale" | "fill"> {
+  const layers = layersOf(project);
+  if (layers.length === 0 && !clear) return { x: 50, y: 50, scale: 1, fill: true };
+  const frame = outputDimensions(framePicture(project), project.shape, "1080p");
+  let at = 50;
+  while (at < 90 && layers.some(({ x, y, scale }) => x === at && y === at && scale <= USUAL)) at += APART;
+  return { x: at, y: at, scale: Math.min(USUAL, Math.max(width / frame.width, height / frame.height)) };
+}
+
+/** Puts images and videos on the picture, each in front of the last. */
+export async function addFiles(chosen: readonly File[]) {
+  for (const file of chosen) {
+    await withFile(file, plays(file) ? "video" : "image", async (found) => {
+      const { project } = session.get();
+      if (!project) return;
+      const { blob, sound, clear: _, ...layer } = found;
+      const place = placeOf(found, project);
+      // Videos are there to be seen; the recording is what is heard, unless somebody wants more.
+      const playing = layer.kind === "video" && { loop: true, ...(sound && { volume: 0 }) };
+      const added = addLayer({ ...layer, ...place, opacity: 1, radius: 0, ...playing }, blob);
+      const last = layersOf(session.get().project ?? project).at(-1);
+      if (last) choose(last.id);
+      await added;
+    });
+  }
+}
+
+/** Gives a layer another file, in the same place. */
+export const replaceWith = (layer: Layer, file: File) =>
+  withFile(file, layer.kind === "video" ? "video" : "image", ({ blob, name, width, height, duration, sound }) =>
+    replaceFile(layer.id, { name, width, height, duration, volume: sound ? (layer.volume ?? 0) : undefined }, blob),
+  );
+
+export const nameOf = (layer: Layer) => (layer.id === RECORDING ? t().layerRecording : layer.name);
+
+/** Removes the chosen layer; false: nothing is chosen that could be. */
+export function removeChosen(): boolean {
+  const { project } = session.get();
+  const layer = project && layersOf(project).find(({ id }) => id === arranged.get().chosen);
+  if (!layer) return false;
+  const m = t();
+  if (layer.id === RECORDING) {
+    const hide = { children: m.layerHideInstead, size: "sm", variant: "secondary", onClick: () => setLayer(RECORDING, { hidden: true }) } as const;
+    toasts.add({ title: m.layerStays, actions: layer.hidden ? undefined : [hide] });
+    return true;
+  }
+  removeLayer(layer.id);
+  choose(BACKDROP);
+  undoable(m.layerRemoved(layer.name));
+  return true;
+}

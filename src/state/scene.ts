@@ -1,0 +1,80 @@
+import type { Frame } from "../export/ass.ts";
+import type { Scene } from "../export/compose.ts";
+import { PLAIN } from "../scene/background.ts";
+import { type Layer, rectOf, scaleOf, shownOf } from "../scene/scene.ts";
+import { lengthOf } from "./cut.ts";
+import { files } from "./files.ts";
+import type { FrameShape, Project } from "./library.ts";
+
+// What a project has on its picture, see scene/scene.ts.
+
+/** All that says what it is. */
+export type Arrangement = Pick<Project, "background" | "layers" | "framed" | "shape">;
+export const arrangementOf = ({ background, layers, framed, shape }: Project): Arrangement => ({ background, layers, framed, shape });
+
+export const SHAPES: Record<FrameShape, [width: number, height: number]> = { "16:9": [16, 9], "9:16": [9, 16], "1:1": [1, 1] };
+
+/** The picture of the recording, if the frame is as large; otherwise the frame has a shape that was chosen. */
+export const framePicture = ({ picture, framed }: Pick<Project, "picture" | "framed">): Frame | undefined => (framed ? undefined : picture);
+
+/** How wide the frame is next to its height. */
+export function ratioOf(project: Pick<Project, "picture" | "framed" | "shape">): number {
+  const picture = framePicture(project);
+  const [width, height] = picture ? [picture.width, picture.height] : SHAPES[project.shape];
+  return width / height;
+}
+
+/** What the picture of the recording is called among the layers. */
+export const RECORDING = "recording";
+const WHOLE = { id: RECORDING, kind: "recording", name: "", x: 50, y: 50, scale: 1, opacity: 1, radius: 0 } as const;
+
+const NONE: Layer[] = [];
+let last: { layers?: Layer[]; picture?: Frame; all: Layer[] } = { all: NONE };
+
+/** The layers from the back to the front. That of the recording is always among them, if it has a picture. */
+export function layersOf({ layers, picture }: Pick<Project, "layers" | "picture">): Layer[] {
+  if (!picture) return layers ?? NONE;
+  if (last.layers !== layers || last.picture !== picture) {
+    const own = layers?.find(({ id }) => id === RECORDING);
+    const recording: Layer = { ...WHOLE, ...own, ...picture };
+    last = { layers, picture, all: own && layers ? layers.map((layer) => (layer === own ? recording : layer)) : [recording, ...(layers ?? NONE)] };
+  }
+  return last.all;
+}
+
+/** When a layer of a project is seen, in times of what comes out. */
+export const shownIn = (project: Pick<Project, "clips" | "duration">, layer: Layer) => shownOf(layer, project.clips, lengthOf(project));
+
+/** Whether nothing behind a layer can be seen, as far as its place and its settings tell. */
+function isCover(layer: Layer, frame: Frame): boolean {
+  const { x, y, width, height } = rectOf(layer, frame);
+  // A frame has even sides, and a picture may not.
+  const slack = Math.min(frame.width, frame.height) / 200;
+  const isWhole = x < slack && y < slack && x + width > frame.width - slack && y + height > frame.height - slack;
+  return isWhole && !layer.hidden && layer.opacity === 1 && layer.radius === 0 && layer.start === undefined && layer.end === undefined;
+}
+
+/** Whether the picture of the recording leaves nothing of the background to be seen. */
+export function isBackdropHidden(project: Project): boolean {
+  const recording = layersOf(project).find(({ id }) => id === RECORDING);
+  return recording !== undefined && isCover(recording, { width: ratioOf(project), height: 1 });
+}
+
+/** Whether there is more to see than the picture of the recording as it is, or for sound alone, than a dark frame. */
+export function isComposed(project: Project): boolean {
+  const layers = layersOf(project).filter(({ hidden }) => !hidden);
+  const { picture, framed, background = PLAIN } = project;
+  if (!picture) return layers.length > 0 || background.kind !== "solid" || background.color !== PLAIN.color;
+  const [layer] = layers;
+  return framed || layers.length !== 1 || layer.id !== RECORDING || !isCover(layer, picture) || scaleOf(layer, picture) > 1.001;
+}
+
+/** What is saved of a layer's file; none: it has one that isn't there any more. */
+const blobOf = ({ file }: Layer) => (file ? files.get().loaded[file]?.blob : undefined);
+
+/** What is on the picture of the video that is saved; none: no more than the recording has by itself. */
+export function sceneOf(project: Project): Scene | undefined {
+  if (!isComposed(project)) return;
+  const layers = layersOf(project).filter((layer) => !layer.hidden && (!layer.file || blobOf(layer)));
+  return { background: project.background ?? PLAIN, layers: layers.map((layer) => ({ ...layer, shown: shownIn(project, layer), blob: blobOf(layer) })) };
+}

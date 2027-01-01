@@ -1,0 +1,66 @@
+import { toFile } from "../pipeline/clips.ts";
+import type { Layer } from "../scene/scene.ts";
+import { keepFile } from "./files.ts";
+import { layersOf, RECORDING } from "./scene.ts";
+import { arrange, session } from "./session.ts";
+
+// Changes to the layers on the picture. Each is a step to undo.
+
+const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+
+const all = () => {
+  const { project } = session.get();
+  return project ? layersOf(project) : [];
+};
+
+/** Puts an image or a video in front of the others. Fails when its file can't be kept; the layer is there all the same. */
+export async function addLayer(layer: Omit<Layer, "id" | "file">, blob: Blob): Promise<Layer | undefined> {
+  const { project } = session.get();
+  if (!project) return;
+  const added: Layer = { ...layer, id: newId(), file: newId() };
+  // The file first: a layer without one would seem to have lost it.
+  const kept = keepFile(project.id, added.file as string, blob);
+  arrange({ layers: [...all(), added] });
+  await kept;
+  return added;
+}
+
+/** Changes a layer. With a key, this goes on with the last change, see `arrange`. */
+export function setLayer(id: string, part: Partial<Layer>, key?: string, pause?: number) {
+  arrange({ layers: all().map((layer) => (layer.id === id ? { ...layer, ...part } : layer)) }, key && `${id} ${key}`, pause);
+}
+
+/** Gives a layer another file, in the same place. */
+export async function replaceFile(id: string, part: Pick<Layer, "name" | "width" | "height" | "duration" | "volume">, blob: Blob) {
+  const { project } = session.get();
+  if (!project) return;
+  const file = newId();
+  const kept = keepFile(project.id, file, blob);
+  setLayer(id, { ...part, file });
+  await kept;
+}
+
+/** Puts a layer in another place among the others; 0 is at the back. */
+export function moveLayer(id: string, to: number) {
+  const layers = all();
+  const layer = layers.find((l) => l.id === id);
+  const others = layers.filter((l) => l.id !== id);
+  if (layer && layers.indexOf(layer) !== to) arrange({ layers: [...others.slice(0, to), layer, ...others.slice(to)] });
+}
+
+/** The picture of the recording can only be hidden. */
+export function removeLayer(id: string) {
+  if (id !== RECORDING) arrange({ layers: all().filter((layer) => layer.id !== id) });
+}
+
+/** Says when a layer is seen, in times of what comes out; null: all the time. */
+export function showBetween(id: string, times: { start?: number; end?: number } | null, key?: string, pause?: number) {
+  const { project } = session.get();
+  if (!project) return;
+  const { clips } = project;
+  const inFile = (time: number) => Math.round((clips ? toFile(clips, time) : time) * 1000) / 1000;
+  const part = times
+    ? { ...(times.start !== undefined && { start: inFile(times.start) }), ...(times.end !== undefined && { end: inFile(times.end) }) }
+    : { start: undefined, end: undefined };
+  setLayer(id, part, key, pause);
+}

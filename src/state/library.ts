@@ -1,6 +1,8 @@
 import type { Clip } from "../pipeline/clips.ts";
 import { CUE_DEFAULTS, type CueOptions } from "../pipeline/cues.ts";
 import type { Lang, Word } from "../pipeline/types.ts";
+import type { Background } from "../scene/background.ts";
+import type { Layer } from "../scene/scene.ts";
 import { PRESETS, STYLE_DEFAULTS, type SubtitleStyle, upToDate } from "../style/style.ts";
 import { heardOf, lengthOf } from "./cut.ts";
 import type { FileLink } from "./link.ts";
@@ -57,6 +59,12 @@ export interface Project {
   /** Size of the picture; none: only sound, shown in a frame of this shape. */
   picture?: { width: number; height: number };
   shape: FrameShape;
+  /** The picture too is shown in a frame of this shape, not in one of its own. */
+  framed?: boolean;
+  /** What is behind the picture and around it. */
+  background?: Background;
+  /** Images and videos on it, from the back to the front; also the picture itself, once it isn't just at the back. */
+  layers?: Layer[];
   created: number;
   langs: Lang[];
   /** Seconds of the file that are transcribed. */
@@ -119,6 +127,9 @@ export async function saveProject(project: Project): Promise<void> {
   });
 }
 
+/** Which transcripts there are; unlike the list, this fails when they can't be read. */
+export const projectIds = async () => new Set(await transact("readonly", (_, summaries) => summaries.getAllKeys()));
+
 export async function listProjects(): Promise<Summary[]> {
   const list = await transact<Summary[]>("readonly", (_, summaries) => summaries.getAll()).catch(() => []);
   return (list ?? []).sort((a, b) => b.created - a.created);
@@ -146,6 +157,8 @@ const KEY = "kajian-settings";
 export interface Appearance {
   cues: CueOptions;
   style: SubtitleStyle;
+  /** What is behind them where there is no picture. */
+  background?: Background;
 }
 
 export interface Settings extends Appearance {
@@ -179,7 +192,12 @@ export function loadSettings(): Settings {
     shape: saved.shape ?? "16:9",
     cues: { ...CUE_DEFAULTS, ...saved.cues },
     style: { ...STYLE_DEFAULTS, ...saved.style },
-    murottal: { cues: { ...CUE_DEFAULTS, ...saved.murottal?.cues }, style: { ...RECITATION, ...saved.murottal?.style } },
+    background: saved.background,
+    murottal: {
+      cues: { ...CUE_DEFAULTS, ...saved.murottal?.cues },
+      style: { ...RECITATION, ...saved.murottal?.style },
+      background: saved.murottal?.background,
+    },
     cite: saved.cite !== false,
   };
 }

@@ -27,6 +27,7 @@ let frame = 0;
 /** Keeps playing across a swap of the underlying audio source (e.g. raw MP3 -> indexed MP4/WAV). */
 let resume = false;
 const ticks = new Set<() => void>();
+const starts = new Set<() => void>();
 
 const inFile = (time: number) => (clips ? toFile(clips, time) : time);
 
@@ -217,8 +218,9 @@ export function seek(time: number, play = false) {
 function start(element: HTMLMediaElement) {
   // At the end of the file it starts again by itself, but the last part may end before.
   if (clips && now >= secondsOf(clips) - 0.02) element.currentTime = clips[0].start;
-  void element.play().catch(() => {});
+  void element.play().catch(tick);
   void playSound();
+  for (const listener of starts) listener();
 }
 
 export function togglePlay() {
@@ -241,6 +243,14 @@ export function onTick(listener: () => void) {
   ticks.add(listener);
   return () => {
     ticks.delete(listener);
+  };
+}
+
+/** Calls this in the very click that starts the player: some browsers let other sound start only then. */
+export function onStart(listener: () => void) {
+  starts.add(listener);
+  return () => {
+    starts.delete(listener);
   };
 }
 

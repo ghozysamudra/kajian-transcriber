@@ -1,4 +1,3 @@
-import { cn } from "@cloudflare/kumo";
 import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { cueAt, cueLines } from "../pipeline/cues.ts";
 import { useSubtitles } from "../state/cues.ts";
@@ -6,6 +5,7 @@ import { usePlayback, useTime } from "../state/playback.ts";
 import { setStyle } from "../state/session.ts";
 import { placeOf, type SubtitleStyle } from "../style/style.ts";
 import { useT } from "./i18n.ts";
+import { Guides } from "./Layers.tsx";
 import { tighten } from "./layout.tsx";
 import { Subtitle } from "./Subtitle.tsx";
 
@@ -92,12 +92,7 @@ export function Overlay({ style }: { style: SubtitleStyle }) {
 
   return (
     <>
-      {guides && (
-        <span aria-hidden>
-          <span className={cn("absolute inset-y-0 left-1/2 w-px bg-kumo-brand", !guides.x && "opacity-0")} />
-          <span className={cn("absolute inset-x-0 top-1/2 h-px bg-kumo-brand", !guides.y && "opacity-0")} />
-        </span>
-      )}
+      {guides && <Guides {...guides} />}
       <button
         ref={box}
         type="button"

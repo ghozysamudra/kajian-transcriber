@@ -53,6 +53,10 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
   subtitle muncul begitu suara qari terdengar, tidak terpotong jeda napas, dan tampil sampai suaranya berhenti.
 - **Melihat pratinjau dan mengatur gayanya** langsung di atas video: font untuk huruf Latin dan Arab (bawaan untuk Arab: LPMQ Isep
   Misbah, font Al-Qur'an dari Kementerian Agama RI), ukuran, warna, garis tepi, bayangan, kotak, dan penanda pada kata yang sedang diucapkan. Seret subtitle untuk memindahkannya.
+- **Menambahkan latar, gambar, dan video.** Beri latar polos atau gradasi, lalu taruh logo, foto, dan video di depannya
+  sebagai lapisan: seret untuk memindahkannya, tarik sudutnya untuk mengubah ukurannya, atur urutannya, dan tentukan kapan
+  masing-masing tampil. Rekaman video juga bisa ditaruh dalam bingkai 16:9, 9:16, atau 1:1. Semuanya ikut dalam video MP4
+  yang diekspor.
 - **Menerjemahkan dengan kunci API Gemini sendiri (BYOK).** Terjemahkan transkrip Arab, Indonesia, atau Inggris ke bahasa
   lain memakai kunci Google AI Studio gratis, lengkap dengan panduan langkah demi langkah di dalam aplikasi. Hasil
   terjemahan disimpan sebagai jalur terpisah yang dapat diedit, dipratinjau, dan diekspor ke semua format.
@@ -61,6 +65,7 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
 
 Transkrip disimpan di browser. Rekamannya tidak disalin. Chrome dan Edge menyimpan tautan ke filenya, sehingga rekaman
 terbuka lagi setelah halaman dimuat ulang, kadang setelah meminta izin. Di Safari dan Firefox, pilih kembali filenya.
+Gambar dan video yang Anda tambahkan disimpan di browser bersama transkripnya.
 
 ## Cara ketiga bahasa digabungkan
 
@@ -140,6 +145,7 @@ tidak pernah dikirim ke mana pun.
 | `src/timing`                         | Pencarian waktu setiap kata ayat dalam suara bacaannya                    |
 | `src/translate`                      | Segmentasi kalimat, klien REST Gemini (BYOK), dan konfigurasi terjemahan  |
 | `src/style`, `src/export`            | Gaya dan font subtitle, format file                                       |
+| `src/scene`                          | Latar belakang dan lapisan: tempat, ukuran, dan waktu tampilnya           |
 | `engine`                             | Mesin WebAssembly: kode Rust TinyASR dengan sebuah patch dan pembungkus   |
 
 `npm test` menjalankan pengujian, `npm run typecheck` memeriksa tipe.

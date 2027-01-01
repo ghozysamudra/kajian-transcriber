@@ -14,45 +14,74 @@ import { type CSSProperties, useEffect, useState } from "react";
 import { clock } from "../export/plain.ts";
 import { cueAt } from "../pipeline/cues.ts";
 import { useSubtitles } from "../state/cues.ts";
+import { cssOf, PLAIN } from "../scene/background.ts";
 import { lengthOf } from "../state/cut.ts";
-import type { FrameShape } from "../state/library.ts";
 import { attach, attachSound, currentTime, seek, setMuted, setRate, togglePlay, usePlayback, useTime } from "../state/playback.ts";
+import { ratioOf, RECORDING } from "../state/scene.ts";
 import { decodeSound, useSession } from "../state/session.ts";
 import { useTiming, versesTimed } from "../state/timing.ts";
 import { STYLE_DEFAULTS } from "../style/style.ts";
+import { BACKDROP, choose } from "./arranged.ts";
+import { ROW, rowCount, useBars } from "./bars.ts";
+import { DropArea } from "./DropArea.tsx";
+import { Added, Grips, lookOf, useLayers, useSeen } from "./Layers.tsx";
 import { Overlay } from "./Overlay.tsx";
 import { Relink } from "./Relink.tsx";
 import { t, useT } from "./i18n.ts";
 import { IconButton, toasts } from "./parts.tsx";
 
-export const SHAPES: Record<FrameShape, [number, number]> = { "16:9": [16, 9], "9:16": [9, 16], "1:1": [1, 1] };
+interface StageProps {
+  /** Whether the layers can be changed on the picture, as their settings are open. */
+  arranging: boolean;
+  onArrange: () => void;
+}
 
-/** The picture, or a frame of the chosen shape for sound alone, with the subtitles on it. */
-export function Stage() {
+/** The frame: a background, on it the picture of the recording and what was added to it, and the subtitles in front. */
+export function Stage({ arranging, onArrange }: StageProps) {
   const source = useSession((s) => s.source);
-  const picture = useSession((s) => s.project?.picture);
-  const shape = useSession((s) => s.project?.shape ?? "16:9");
+  const picture = useSession((s) => Boolean(s.project?.picture));
+  const ratio = useSession((s) => (s.project ? ratioOf(s.project) : 16 / 9));
+  const background = useSession((s) => s.project?.background ?? PLAIN);
   const style = useSession((s) => s.project?.style ?? STYLE_DEFAULTS);
   const sound = useSession((s) => s.sound);
   const { failed, silent } = usePlayback((s) => s);
   const unusable = useSession((s) => s.error?.final ?? false);
-  const [width, height] = picture ? [picture.width, picture.height] : SHAPES[shape];
+  const layers = useLayers();
+  const rows = rowCount(useBars());
+  /** What is in front is said by `z-index`, not here: a video that is moved in the page would start anew. */
+  const added = layers.filter(({ id }) => id !== RECORDING).sort((a, b) => (a.id < b.id ? -1 : 1));
 
   return (
-    <div className="stage shrink-0" style={{ "--ratio": width / height } as CSSProperties}>
-      <div className="frame rounded-lg">
-        {source && !failed && picture ? <video key={source} ref={attach} src={source} playsInline preload="auto" onClick={togglePlay} /> : null}
+    <div className="stage shrink-0" style={{ "--ratio": ratio, "--bars": `${rows * ROW}px` } as CSSProperties}>
+      <div className="frame rounded-lg" style={{ background: cssOf(background) }}>
+        <div className="layers" onClick={() => (arranging ? choose(BACKDROP) : togglePlay())}>
+          {source && !failed && picture ? <Recording key={source} source={source} ratio={ratio} /> : null}
+          {added.map((layer) => (
+            <Added key={layer.id} layer={layer} order={layers.indexOf(layer)} ratio={ratio} />
+          ))}
+        </div>
         {source && !failed && !picture ? <audio key={source} ref={attach} src={source} preload="auto" /> : null}
         {sound && (failed || silent) ? <audio key={sound} ref={failed ? attach : attachSound} src={sound} preload="auto" /> : null}
-        <div className="absolute inset-x-0 top-0">
+        <Grips ratio={ratio} arranging={arranging} onArrange={onArrange}>
+          <Overlay style={style} />
+        </Grips>
+        <div className="pointer-events-none absolute inset-x-0 top-0">
           {(failed || silent) && !unusable ? <OwnSound /> : null}
           <Timing />
         </div>
-        <Overlay style={style} />
         {!source && <ChooseAgain below={style.y < 50} />}
+        <DropArea onArrange={onArrange} />
       </div>
     </div>
   );
+}
+
+/** The picture of the recording. Also where it isn't seen it plays, since it has the sound. */
+function Recording({ source, ratio }: { source: string; ratio: number }) {
+  const layers = useLayers();
+  const order = layers.findIndex(({ id }) => id === RECORDING);
+  const seen = useSeen(layers[order]);
+  return <video ref={attach} src={source} playsInline preload="auto" style={lookOf(layers[order], order, ratio, seen)} />;
 }
 
 /** The browser cannot play this file, or not its sound, but the app could read it. */
@@ -109,11 +138,13 @@ function ChooseAgain({ below }: { /** The subtitle is above it. */ below: boolea
   return (
     <div
       className={cn(
-        "pointer-events-none absolute inset-0 grid justify-center justify-items-center gap-3 p-6 text-center text-sm text-white/80 *:pointer-events-auto",
-        below ? "content-end" : "content-start",
+        "pointer-events-none absolute inset-0 flex justify-center p-4 text-center text-sm text-white/80",
+        below ? "items-end" : "items-start",
       )}
     >
-      <Relink note={m.chooseAgainNote} className="max-w-72 text-pretty" />
+      <div className="pointer-events-auto grid justify-items-center gap-3 rounded-lg bg-black/70 p-3">
+        <Relink note={m.chooseAgainNote} className="max-w-72 text-pretty" />
+      </div>
     </div>
   );
 }

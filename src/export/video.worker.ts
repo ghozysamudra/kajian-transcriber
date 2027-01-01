@@ -4,6 +4,7 @@ import type { Stretch, Word } from "../pipeline/types.ts";
 import { arabicFont, latinFont, nearestWeight } from "../style/fonts.ts";
 import type { SubtitleStyle } from "../style/style.ts";
 import type { Frame, Placed } from "./ass.ts";
+import type { ReadyScene } from "./compose.ts";
 import { runVideoEncode, type VideoExportProgress, type VideoExportQuality } from "./video-core.ts";
 
 export interface SerializedFontFace {
@@ -30,6 +31,7 @@ export type VideoWorkerRequest =
       parts: Stretch[];
       quality: VideoExportQuality;
       maxFrameRate?: number;
+      scene?: ReadyScene;
       fonts: SerializedFontFace[];
       latinSample: string;
       arabicSample: string;
@@ -120,6 +122,7 @@ addEventListener("message", async ({ data }: MessageEvent<VideoWorkerRequest>) =
       parts: data.parts,
       quality: data.quality,
       maxFrameRate: data.maxFrameRate,
+      scene: data.scene,
       writable,
       signal,
       onProgress: (progress) => post({ type: "progress", progress }),

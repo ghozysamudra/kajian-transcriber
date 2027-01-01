@@ -3,7 +3,8 @@ import { FileAudioIcon, FileVideoIcon, TrashIcon, UploadSimpleIcon } from "@phos
 import { type DragEvent, useEffect, useState } from "react";
 import { clock } from "../export/plain.ts";
 import type { Lang } from "../pipeline/types.ts";
-import { deleteProject, listProjects, loadSettings, type Mode, openProject, saveProject, saveSettings, type Summary } from "../state/library.ts";
+import { clearFiles } from "../state/files.ts";
+import { deleteProject, listProjects, loadSettings, type Mode, openProject, type Project, saveProject, saveSettings, type Summary } from "../state/library.ts";
 import { isUnfinished, openSaved, startTranscription } from "../state/session.ts";
 import { ARABIC, LanguagePicker, SpeedPicker, useModelNote } from "./hearing.tsx";
 import { useT } from "./i18n.ts";
@@ -156,9 +157,16 @@ function Saved() {
     const project = await openProject(id);
     await deleteProject(id);
     refresh();
+    let isBack = false;
+    const restore = () => {
+      isBack = true;
+      void saveProject(project as Project).then(refresh);
+    };
     toasts.add({
       title: m.deletedToast(name),
-      actions: project && [{ children: m.undo, size: "sm", variant: "secondary", onClick: () => void saveProject(project).then(refresh) }],
+      actions: project && [{ children: m.undo, size: "sm", variant: "secondary", onClick: restore }],
+      // As long as it can come back, the images and videos on it stay.
+      onRemove: () => void (isBack || clearFiles(id).catch(() => {})),
     });
   };
   const open = (id: string) => {

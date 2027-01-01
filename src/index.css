@@ -103,7 +103,7 @@
 }
 .stage {
   /* As large as the picture can be with the controls below it. */
-  height: min(100cqh - 18rem, 100cqw / var(--ratio));
+  height: min(100cqh - 18rem - var(--bars, 0px), 100cqw / var(--ratio));
   container-type: size;
   display: grid;
   place-items: center;
@@ -139,11 +139,15 @@
   aspect-ratio: var(--ratio);
   width: min(100cqw, 100cqh * var(--ratio));
 }
-.frame video {
+/* The pictures in it, one in front of the other. */
+.layers {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  isolation: isolate;
+}
+.layers > * {
+  position: absolute;
+  max-width: none;
   object-fit: contain;
 }
 

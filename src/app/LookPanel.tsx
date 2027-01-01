@@ -1,16 +1,15 @@
-import { cn, Select, Slider, Tabs } from "@cloudflare/kumo";
+import { cn, Select, Tabs } from "@cloudflare/kumo";
 import { type ReactNode, useMemo } from "react";
 import { useActiveTrack, useSubtitles } from "../state/cues.ts";
 import type { FrameShape } from "../state/library.ts";
+import { SHAPES } from "../state/scene.ts";
 import { setShape, setStyle, useSession } from "../state/session.ts";
 import { ARABIC_FONTS, arabicFont, type Font, LATIN_FONTS, latinFont, nearestWeight } from "../style/fonts.ts";
 import { matchesPreset, PRESETS, STYLE_DEFAULTS, type SubtitleStyle } from "../style/style.ts";
 import { useT } from "./i18n.ts";
-import { Row, Section, Toggle } from "./parts.tsx";
-import { SHAPES } from "./Player.tsx";
+import { ColorRow, percent, PlaceGrid, Range, Row, Section, Toggle } from "./parts.tsx";
 import { Subtitle } from "./Subtitle.tsx";
 
-const percent = { style: "percent", maximumFractionDigits: 0 } as const;
 const SAMPLE = [["الحمد لله", "segala", "puji"].map((text, index) => ({ text, index }))];
 
 /** How the subtitles look and where they are. */
@@ -140,7 +139,10 @@ export function LookPanel() {
           </Row>
         )}
         <div className="flex items-start gap-4">
-          <PositionGrid style={style} />
+          <PlaceGrid
+            isOn={(column, row) => Math.abs(style.x - COLUMNS[column].x) < 1 && Math.abs(style.y - ROWS[row]) < 1}
+            onPick={(column, row) => setStyle({ ...COLUMNS[column], y: ROWS[row] })}
+          />
           <p className="text-sm text-pretty text-kumo-subtle">{m.positionHint}</p>
         </div>
         <Range label={m.widestLineLabel} min={0.3} max={1} step={0.01} value={style.width / 100} onChange={(width) => setStyle({ width: Math.round(width * 100) })} format={percent} />
@@ -149,46 +151,9 @@ export function LookPanel() {
   );
 }
 
-const COLUMNS = [
-  { name: "left", x: 5, align: "left" },
-  { name: "center", x: 50, align: "center" },
-  { name: "right", x: 95, align: "right" },
-] as const;
-const ROWS = [
-  { name: "Top", y: 8 },
-  { name: "Middle", y: 50 },
-  { name: "Bottom", y: 92 },
-] as const;
-
-function PositionGrid({ style }: { style: SubtitleStyle }) {
-  const m = useT();
-  return (
-    <div className="grid shrink-0 grid-cols-3 gap-px overflow-hidden rounded-md bg-kumo-line ring ring-kumo-line">
-      {ROWS.flatMap(({ name: row, y }) =>
-        COLUMNS.map(({ name: column, x, align }) => {
-          const on = Math.abs(style.x - x) < 1 && Math.abs(style.y - y) < 1;
-          return (
-            <button
-              key={row + column}
-              type="button"
-              aria-label={`${m.posRows[row]} ${m.posCols[column]}`}
-              aria-pressed={on}
-              className="grid h-7 w-10 cursor-pointer place-items-center bg-kumo-base outline-kumo-focus hover:bg-kumo-tint focus-visible:z-1 focus-visible:outline-2"
-              onClick={() => setStyle({ x, y, align })}
-            >
-              <span className={cn("h-1 w-4 rounded-full bg-kumo-line", on && "bg-kumo-brand")} />
-            </button>
-          );
-        }),
-      )}
-    </div>
-  );
-}
-
-function Range({ label, onChange, ...props }: { label: string; value: number; min: number; max: number; step: number; onChange: (value: number) => void; format?: Intl.NumberFormatOptions }) {
-  const m = useT();
-  return <Slider size="sm" label={label} locale={m.langTag} getAriaLabel={() => label} onValueChange={onChange} {...props} />;
-}
+/** Where the subtitles go at each side of the frame. */
+const COLUMNS = { [-1]: { x: 5, align: "left" }, 0: { x: 50, align: "center" }, 1: { x: 95, align: "right" } } as const;
+const ROWS = { [-1]: 8, 0: 50, 1: 92 } as const;
 
 function FontRow({ fonts, label, value, onChange, arabic }: { fonts: readonly Font[]; label: string; value: string; onChange: (name: string) => void; arabic?: boolean }) {
   const own = arabic ? arabicFont(value) : latinFont(value);
@@ -209,17 +174,6 @@ function FontRow({ fonts, label, value, onChange, arabic }: { fonts: readonly Fo
         )}
         onValueChange={(name) => name && onChange(name)}
       />
-    </Row>
-  );
-}
-
-function ColorRow({ label, value, onChange }: { label: string; value: string; onChange: (color: string) => void }) {
-  return (
-    <Row label={label}>
-      <label className="flex h-6.5 w-40 cursor-pointer items-center gap-2 rounded-md bg-kumo-control px-1 text-xs ring ring-kumo-line outline-kumo-focus has-focus-visible:outline-2">
-        <input type="color" aria-label={label} value={value} className="size-4.5 cursor-pointer appearance-none rounded-sm border-0 bg-transparent p-0 outline-none swatch" onChange={(e) => onChange(e.target.value)} />
-        <span className="uppercase tabular-nums">{value}</span>
-      </label>
     </Row>
   );
 }

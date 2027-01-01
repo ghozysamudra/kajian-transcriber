@@ -2,11 +2,14 @@ import { Button, Dialog, Tabs } from "@cloudflare/kumo";
 import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { currentTime, seek, togglePlay } from "../state/playback.ts";
 import { closeProject, redo, stopTranscription, undo, useSession } from "../state/session.ts";
+import { BACKDROP, choose } from "./arranged.ts";
+import { removeChosen } from "./arranging.ts";
 import { usePlacementToast } from "./AyahList.tsx";
 import { removeCurrent, splitNow } from "./cutting.ts";
 import { CutTools } from "./CutTools.tsx";
 import { Header } from "./Header.tsx";
 import { useT } from "./i18n.ts";
+import { LayersPanel } from "./LayersPanel.tsx";
 import { LinesPanel } from "./LinesPanel.tsx";
 import { LookPanel } from "./LookPanel.tsx";
 import { useMedia } from "./parts.tsx";
@@ -19,13 +22,14 @@ import { Timeline } from "./Timeline.tsx";
 import { TranslateDialog } from "./TranslateDialog.tsx";
 import { ZOOM_STEP, zoomBy } from "./zoom.ts";
 
-type Panel = "lines" | "look";
+const PANELS = { lines: LinesPanel, look: LookPanel, layers: LayersPanel };
+type Panel = keyof typeof PANELS;
 
 export function Workspace() {
   const wide = useMedia("(min-width: 70rem)");
   const [view, setView] = useState<TextView>("transcript");
   const [panel, setPanel] = useState<Panel>("lines");
-  /** On small screens, one of the four is open below the player. */
+  /** On small screens, one of the five is open below the player. */
   const [open, setOpen] = useState<TextView | Panel>("transcript");
   /** On small screens, the tools for cutting are out of the way until they're needed. */
   const [cutting, setCutting] = useState(false);
@@ -45,7 +49,10 @@ export function Workspace() {
   const previewPaneId = useId();
   const [leave, dialog] = useLeave();
   const m = useT();
-  useKeys();
+  const arranging = (wide ? panel : open) === "layers";
+  const onArrange = () => (wide ? setPanel("layers") : setOpen("layers"));
+  useKeys(arranging);
+  useEffect(() => () => choose(BACKDROP), []);
 
   useLayoutEffect(() => {
     const el = mainRef.current;
@@ -102,7 +109,10 @@ export function Workspace() {
   const panels = [
     { value: "lines", label: m.tabLength },
     { value: "look", label: m.tabLook },
+    { value: "layers", label: m.tabLayers },
   ];
+  const Settings = PANELS[panel];
+  const Opened = open === "transcript" || open === "subtitles" ? null : PANELS[open];
 
   return (
     <div className="flex h-dvh flex-col">
@@ -129,10 +139,10 @@ export function Workspace() {
             onReset={() => commitPanes({ left: null })}
           />
           <section aria-label={m.previewRegion} className="preview flex min-h-0 min-w-0 flex-col justify-center gap-4 p-5">
-            <Stage />
+            <Stage arranging={arranging} onArrange={onArrange} />
             <Transport />
             <CutTools />
-            <Timeline />
+            <Timeline onArrange={onArrange} />
           </section>
           <SplitHandle
             orientation="vertical"
@@ -149,10 +159,11 @@ export function Workspace() {
           />
           <section id={settingsPaneId} aria-label={m.subtitlesRegion} className="flex min-h-0 min-w-0 flex-col bg-kumo-base">
             <div className="flex h-13 shrink-0 items-center px-4">
-              <Tabs size="sm" aria-label={m.subtitleSettingsLabel} tabs={panels} value={panel} onValueChange={(value) => setPanel(value as Panel)} />
+              {/* In another language the tabs are as wide as their new names only if they start anew. */}
+              <Tabs key={m.langTag} size="sm" aria-label={m.subtitleSettingsLabel} tabs={panels} value={panel} onValueChange={(value) => setPanel(value as Panel)} />
             </div>
             <div key={panel} className="scroll-area min-h-0 flex-1 border-t border-kumo-hairline">
-              {panel === "lines" ? <LinesPanel /> : <LookPanel />}
+              <Settings />
             </div>
           </section>
         </main>
@@ -165,10 +176,10 @@ export function Workspace() {
             className="compact flex shrink-0 flex-col gap-2 p-3"
             style={compact.height !== null ? ({ "--compact-stage-h": `${compact.height}px` } as CSSProperties) : undefined}
           >
-            <Stage />
+            <Stage arranging={arranging} onArrange={onArrange} />
             <Transport tools={{ open: cutting, toggle: () => setCutting(!cutting) }} />
             {cutting && <CutTools />}
-            <Timeline closeup={cutting} />
+            <Timeline closeup={cutting} onArrange={onArrange} />
           </section>
           <SplitHandle
             orientation="horizontal"
@@ -185,6 +196,7 @@ export function Workspace() {
           />
           <div className="border-b border-kumo-hairline bg-kumo-base px-3 py-2">
             <Tabs
+              key={m.langTag}
               size="sm"
               aria-label={m.textAndSettingsLabel}
               tabs={[{ value: "transcript", label: recited ? m.tabAyahs : m.tabTranscript }, { value: "subtitles", label: m.tabSubtitles }, ...panels]}
@@ -192,12 +204,12 @@ export function Workspace() {
               onValueChange={(value) => setOpen(value as TextView | Panel)}
             />
           </div>
-          {open === "transcript" || open === "subtitles" ? (
-            <TextPanel view={open} onOpenTranslate={() => setTranslateOpen(true)} className="flex-1" />
-          ) : (
+          {Opened ? (
             <div key={open} className="scroll-area min-h-0 flex-1 bg-kumo-base">
-              {open === "lines" ? <LinesPanel /> : <LookPanel />}
+              <Opened />
             </div>
+          ) : (
+            <TextPanel view={open as TextView} onOpenTranslate={() => setTranslateOpen(true)} className="flex-1" />
           )}
         </main>
       )}
@@ -254,7 +266,8 @@ function useLeave() {
   return [() => (busy ? setAsking(true) : closeProject()), dialog] as const;
 }
 
-function useKeys() {
+/** `arranging`: what is chosen on the picture goes before what is played. */
+function useKeys(arranging: boolean) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as Element;
@@ -273,7 +286,9 @@ function useKeys() {
       if (e.shiftKey) return;
       if (e.key === "s" && !e.repeat) return splitNow();
       // With words selected, it would seem to delete these.
-      if ((e.key === "Delete" || e.key === "Backspace") && !e.repeat && document.getSelection()?.isCollapsed !== false) return removeCurrent();
+      if ((e.key === "Delete" || e.key === "Backspace") && !e.repeat && document.getSelection()?.isCollapsed !== false) {
+        return void ((arranging && removeChosen()) || removeCurrent());
+      }
       if (e.key === " " && !target.closest("button, a, [role=tab], [role=switch], [role=combobox]")) {
         e.preventDefault();
         togglePlay();
@@ -285,5 +300,5 @@ function useKeys() {
     };
     addEventListener("keydown", onKeyDown);
     return () => removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [arranging]);
 }

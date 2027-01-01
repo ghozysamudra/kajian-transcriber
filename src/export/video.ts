@@ -8,6 +8,7 @@ import type { FrameShape } from "../state/library.ts";
 import { arabicFont, latinFont } from "../style/fonts.ts";
 import type { SubtitleStyle } from "../style/style.ts";
 import type { Frame, Placed } from "./ass.ts";
+import { bitmapsOf, type ReadyScene, readyScene, type Scene } from "./compose.ts";
 import { type ExportResolution, outputDimensions } from "./draw.ts";
 import { runVideoEncode, type VideoExportProgress, type VideoExportQuality } from "./video-core.ts";
 import type { SaveFileHandleLike, SerializedFontFace, VideoWorkerReply, VideoWorkerRequest } from "./video.worker.ts";
@@ -20,8 +21,11 @@ export interface VideoExportOptions {
   words: Word[];
   cues: Cue[];
   style: SubtitleStyle;
+  /** The size of the recording's picture, unless it's put in a frame of another shape. */
   picture?: Frame;
   shape: FrameShape;
+  /** What is on the picture, unless that is only the recording's or a dark frame. */
+  scene?: Scene;
   /** The parts of the file that are kept. */
   clips: readonly Clip[];
   /** How long they are together (s). */
@@ -111,12 +115,13 @@ function encodeInWorker(params: {
   parts: Stretch[];
   quality: VideoExportQuality;
   maxFrameRate?: number;
+  scene?: ReadyScene;
   fonts: SerializedFontFace[];
   fileHandle?: SaveFileHandleLike;
   signal: AbortSignal;
   onProgress: (progress: VideoExportProgress) => void;
 }): Promise<{ fallback: true } | { fallback: false; buffer: ArrayBuffer | null }> {
-  const { file, words, cues, placed, style, frame, from, to, parts, quality, maxFrameRate, fonts, fileHandle, signal, onProgress } = params;
+  const { file, words, cues, placed, style, frame, from, to, parts, quality, maxFrameRate, scene, fonts, fileHandle, signal, onProgress } = params;
   const worker = new Worker(new URL("./video.worker.ts", import.meta.url), { type: "module", name: "video-export" });
 
   const letters = (wanted: boolean) => {
@@ -177,12 +182,13 @@ function encodeInWorker(params: {
       parts,
       quality,
       maxFrameRate,
+      scene,
       fonts,
       latinSample: letters(false),
       arabicSample: letters(true),
       fileHandle,
     };
-    worker.postMessage(request);
+    worker.postMessage(request, scene ? bitmapsOf(scene) : []);
   });
 }
 
@@ -194,13 +200,14 @@ export async function exportVideo(options: VideoExportOptions): Promise<Blob | n
   if (!canExportVideo()) {
     throw new Error("Video export needs a modern browser over HTTPS (Chrome, Edge, Safari 16.4+ or Firefox 130+).");
   }
-  const { file, words, cues, style, picture, shape, clips, duration, resolution, quality, maxFrameRate, fileHandle, writable, signal, onProgress } = options;
+  const { file, words, cues, style, picture, shape, scene, clips, duration, resolution, quality, maxFrameRate, fileHandle, writable, signal, onProgress } = options;
   const from = Math.max(0, options.range?.from ?? 0);
   const to = Math.min(duration, options.range?.to ?? duration);
   if (to - from < 0.1) throw new Error("Choose a range of at least a tenth of a second.");
   const parts = partsBetween(clips, from, to);
 
   const frame = outputDimensions(picture, shape, resolution);
+  const seen = scene && { ...scene, layers: scene.layers.filter(({ shown }) => shown.end > from && shown.start < to) };
   const activeCues = cues.filter((c) => c.end > from && c.start < to);
 
   onProgress({ phase: "layout", done: 0 });
@@ -230,6 +237,7 @@ export async function exportVideo(options: VideoExportOptions): Promise<Blob | n
         parts,
         quality,
         maxFrameRate,
+        scene: seen && (await readyScene(seen, frame)),
         fonts,
         fileHandle,
         signal,
@@ -262,6 +270,8 @@ export async function exportVideo(options: VideoExportOptions): Promise<Blob | n
       parts,
       quality,
       maxFrameRate,
+      // The worker, if there was one, has taken the images with it.
+      scene: seen && (await readyScene(seen, frame)),
       writable: mainWritable,
       signal,
       onProgress,
