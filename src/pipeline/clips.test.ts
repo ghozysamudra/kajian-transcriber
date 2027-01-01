@@ -86,4 +86,20 @@ describe("words", () => {
     expect(cut.words.map((w) => w.text)).toEqual(["الحمد", "(QS Al-Fatihah: 2)"]);
     expect(recut(cut, [{ start: 0, end: 20 }]).words.map((w) => w.text)).toEqual(["الحمد", "(QS Al-Fatihah: 2)", "lalu"]);
   });
+
+  test("that are said again take the place of those that are cut away, and give it back", () => {
+    const say = (text: string, start: number, at: number, more: Partial<Word> = {}) => word(text, start, start + 0.5, { lang: "ar", quran: "1:2", timed: true, at, ...more });
+    const verse = [say("ا", 1, 0, { para: true }), say("ب", 2, 1, { repeats: [{ start: 12, end: 12.5 }] }), say("ت", 3, 2, { repeats: [{ start: 13, end: 13.5 }] }), say("ث", 14, 3)];
+    const times = (words: Word[]) => words.map(({ text, start, repeats }) => [text, start, ...(repeats ?? []).map((time) => time.start)]);
+    // The first time of the second word is gone, and everything after that is a second earlier. The third has to come after it.
+    const without = [{ start: 0, end: 1.8 }, { start: 2.8, end: 100 }];
+    const cut = recut({ words: verse, away: [] }, undefined, without);
+    expect(times(cut.words)).toEqual([["ا", 1], ["ب", 11], ["ت", 12, 2], ["ث", 13]]);
+    expect(times(recut(cut, without, undefined).words)).toEqual(times(verse));
+    // Also if nothing is left that is said twice.
+    const shorter = [{ start: 0, end: 1.8 }, { start: 3.8, end: 100 }];
+    const once = recut({ words: verse, away: [] }, undefined, shorter);
+    expect(times(once.words)).toEqual([["ا", 1], ["ب", 10], ["ت", 11], ["ث", 12]]);
+    expect(times(recut(once, shorter, undefined).words)).toEqual(times(verse));
+  });
 });

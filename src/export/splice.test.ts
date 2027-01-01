@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { fade, pacer, together, type Writer } from "./splice.ts";
+import { fade, pacer, together, writeCopy, type Writer } from "./splice.ts";
 
 describe("joining parts", () => {
   test("keeps every second picture of 60 a second for 30, although their times are rounded", () => {
@@ -40,6 +40,16 @@ describe("joining parts", () => {
     const log: string[] = [];
     await together([writer("a", [1, 2, 9], log), writer("b", [3, 4], log)], new AbortController().signal, () => {});
     expect(log.join(" ")).toBe("a1 b3 a2 a9 b4 b ends b closed a ends a closed");
+  });
+
+  test("copies sound beside the pictures, and not all of it before them", async () => {
+    const log: string[] = [];
+    const copy = { execute: async ({ until = Infinity }: { until?: number } = {}) => void log.push(`sound to ${until}`) };
+    await together([writer("picture ", [0, 4, 8, 12], log), { run: writeCopy(copy, 12), close: () => {} }], new AbortController().signal, () => {});
+    expect(log.slice(0, 7)).toEqual(["picture 0", "picture 4", "sound to 5", "picture 8", "sound to 10", "picture 12", "sound to Infinity"]);
+    log.length = 0;
+    await together([{ run: writeCopy(copy, 3), close: () => {} }], new AbortController().signal, () => {});
+    expect(log).toEqual(["sound to Infinity"]);
   });
 
   test("lets go of everything when it's stopped", async () => {

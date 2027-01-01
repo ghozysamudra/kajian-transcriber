@@ -15,7 +15,7 @@ const ayah = (n: number): Word[] => starts(say(IKHLAS[n - 1], { quran: `112:${n}
 const commentary: Commentary = {
   lang: "id",
   translated: true,
-  facts: new Map(IKHLAS.map((text, i) => [`112:${i + 1}`, { letters: lengthOf(text.replaceAll(" ", "")), ending: text.split(" ").at(-1) as string, meaning: { id: MEANINGS[i] } }])),
+  facts: new Map(IKHLAS.map((text, i) => [`112:${i + 1}`, { words: text.split(" "), letters: lengthOf(text.replaceAll(" ", "")), meaning: { id: MEANINGS[i] } }])),
 };
 const content = (words: Word[], more: Partial<Parameters<typeof manuscript>[0]> = {}) => ({ title: "Kajian", words, options: CUE_DEFAULTS, commentary, recited: false, credit: "Kemenag", ...more });
 const textOf = ({ runs }: Paragraph) => runs.map(({ text }) => text).join("");
@@ -53,21 +53,23 @@ describe("the document of a talk", () => {
     const words = [...say("Allah berfirman"), ...ayah(1).map((w) => ({ ...w, para: undefined })), ...say("(QS\u00A0Al-Ikhlas:\u00A01).", { quran: "112:1" }), ...say("yang artinya")];
     const quoted = list(words);
     expect(quoted.map(({ style, rtl }) => [style, rtl])).toEqual([[undefined, false], ["Ayah", true], ["Meaning", false], [undefined, false], ["Note", false]]);
-    expect(quoted.map(textOf)).toEqual(["Allah berfirman", `${IKHLAS[0]}\u00A0١`, "Katakanlah (QS\u00A0Al-Ikhlas:\u00A01)", "yang artinya", "Kemenag"]);
+    expect(quoted.map(textOf)).toEqual(["Allah berfirman", `${IKHLAS[0]}\u00A0﴿١﴾`, "Katakanlah (QS\u00A0Al-Ikhlas:\u00A01)", "yang artinya", "Kemenag"]);
     expect(quoted[1]).toMatchObject({ goesOn: true, runs: [{ quran: true }] });
     // What is switched off for the subtitles isn't here either; a reference in the transcript stays.
     const plain = { ...CUE_DEFAULTS, numbers: false, references: false };
     expect(list(words, { options: plain, commentary: { ...commentary, translated: false } }).map(textOf)).toEqual(["Allah berfirman", IKHLAS[0], "(QS\u00A0Al-Ikhlas:\u00A01).", "yang artinya"]);
-    const [paragraph, ...none] = list(words, { options: { ...CUE_DEFAULTS, ayahs: false } });
-    expect(none).toEqual([]);
-    expect(paragraph.runs.map(({ quran }) => quran)).toEqual([false, true, false]);
+    // How many subtitles there are for a verse is nothing to a document.
+    expect(list(words, { options: { ...CUE_DEFAULTS, ayahs: false } })).toEqual(quoted);
+  });
+
+  test("says what a part of a verse means, without its number if it goes on", () => {
+    expect(list(ayah(4).slice(0, 2)).map(textOf)).toEqual(["وَلَمْ يَكُن", "Tidak ada yang setara (QS\u00A0Al-Ikhlas:\u00A04)", "Kemenag"]);
   });
 
   test("names nobody for a translation that isn't shown", () => {
-    // Only a part of the verse is quoted.
-    const part = ayah(4).slice(0, 2);
-    const [verse, reference, ...more] = list(part);
-    expect([textOf(verse), textOf(reference), more]).toEqual(["وَلَمْ يَكُن", "(QS\u00A0Al-Ikhlas:\u00A04)", []]);
+    // What this verse means hasn't been looked up.
+    const [verse, reference, ...more] = list(ayah(4), { commentary: { ...commentary, facts: new Map() } });
+    expect([textOf(verse), textOf(reference), more]).toEqual([`${IKHLAS[3]}\u00A0﴿٤﴾`, "(QS\u00A0Al-Ikhlas:\u00A04)", []]);
     expect(list(say("Tidak ada ayat"), { commentary: NO_COMMENTARY })).toHaveLength(1);
   });
 });
@@ -80,7 +82,7 @@ describe("the document of a recitation", () => {
     const recited = list(words, { recited: true });
     expect(recited.map(({ style }) => style)).toEqual(["Heading1", undefined, "Ayah", ...Array(4).fill(["Ayah", "Meaning"]).flat(), "Heading1", "Ayah", "Note"]);
     const texts = recited.map(textOf);
-    expect(texts.slice(0, 5)).toEqual(["Al-Ikhlas", "أعوذ بالله", "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", `${IKHLAS[0]}\u00A0١`, MEANINGS[0]]);
+    expect(texts.slice(0, 5)).toEqual(["Al-Ikhlas", "أعوذ بالله", "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", `${IKHLAS[0]}\u00A0﴿١﴾`, MEANINGS[0]]);
     expect(texts.at(-3)).toBe("Al-Fatihah 2");
     // Nothing follows a verse whose meaning isn't known.
     expect(recited.at(-2)?.goesOn).toBeUndefined();
@@ -91,7 +93,7 @@ describe("the document of a recitation", () => {
   test("leaves out what was said again within a verse", () => {
     const [first, second, ...rest] = ayah(1);
     const [, verse] = list([first, second, { ...first, again: true }, { ...second, again: true }, ...rest], { recited: true });
-    expect(textOf(verse)).toBe(`${IKHLAS[0]}\u00A0١`);
+    expect(textOf(verse)).toBe(`${IKHLAS[0]}\u00A0﴿١﴾`);
   });
 });
 

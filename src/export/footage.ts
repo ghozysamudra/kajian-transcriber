@@ -80,8 +80,15 @@ export class Footage implements Disposable {
   }
 }
 
+/** How many pictures a second there are in a file. */
+export async function rateIn(file: Blob): Promise<number> {
+  using input = openFile(file);
+  const track = (await input.canRead()) ? await input.getPrimaryVideoTrack().catch(() => null) : null;
+  return track ? await rateOf(track) : 30;
+}
+
 /** How many pictures a second a video has; recordings of a screen can say anything. */
-async function rateOf(track: InputVideoTrack): Promise<number> {
+export async function rateOf(track: InputVideoTrack): Promise<number> {
   const stats = await track.computePacketStats(100).catch(() => null);
   const rate = stats?.averagePacketRate ?? 0;
   return rate > 0 && Number.isFinite(rate) ? Math.min(60, rate) : 30;

@@ -29,6 +29,9 @@ let resume = false;
 const ticks = new Set<() => void>();
 const starts = new Set<() => void>();
 
+/** What is heard: the player itself, and the sound that is added to it. */
+export const players = () => [media, sound].filter((element) => element !== null);
+
 const inFile = (time: number) => (clips ? toFile(clips, time) : time);
 
 /** How long it plays; undefined while that isn't known. */

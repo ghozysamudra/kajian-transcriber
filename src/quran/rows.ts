@@ -1,6 +1,7 @@
 import { ayahsIn } from "../pipeline/ayahs.ts";
+import { withoutRepeats } from "../pipeline/repeats.ts";
 import { isReference, isUnsure, lengthOf } from "../pipeline/text.ts";
-import type { Word } from "../pipeline/types.ts";
+import type { Stretch, Word } from "../pipeline/types.ts";
 import { type Reference, SURAH_LENGTHS, SURAH_NAMES } from "./surahs.ts";
 
 // A recitation as a list of verses, and what somebody can change about them.
@@ -137,7 +138,10 @@ export function retimed(words: Word[], start: number, end: number): Word[] {
   const [first, last] = [words[0], words[words.length - 1]];
   const fits = words.length > 1 ? start < first.end - LEAST && end > last.start + LEAST : end > start;
   const scale = (end - start) / Math.max(LEAST, last.end - first.start);
-  const next = words.map((w) => (fits ? w : { ...w, start: start + (w.start - first.start) * scale, end: start + (w.end - first.start) * scale, timed: w.timed ?? false }));
+  const moved = (time: Stretch): Stretch => ({ start: start + (time.start - first.start) * scale, end: start + (time.end - first.start) * scale });
+  const next = fits
+    ? withoutRepeats(words, (time) => time.start < start || time.start >= end)
+    : words.map((w) => ({ ...w, ...moved(w), ...(w.repeats && { repeats: w.repeats.map(moved) }), timed: w.timed ?? false }));
   next[0] = { ...next[0], start, timed: "hand" };
   next[next.length - 1] = { ...next[next.length - 1], end, timed: "hand" };
   return next;

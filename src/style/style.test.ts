@@ -1,44 +1,71 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { ARABIC_FONTS, arabicFont, QURAN_FONT, writtenIn } from "./fonts.ts";
+import { ARABIC_FONTS, arabicFont, QURAN_FONT, SPARE_FONT, writtenIn } from "./fonts.ts";
 import { fadesOf, leastGap, makeRoom, matchesPreset, type Part, partsOf, PRESETS, presenceAt, STYLE_DEFAULTS, takenApart, upToDate, verseGap } from "./style.ts";
 
+const css = readFileSync(new URL("../fonts.css", import.meta.url), "utf8");
+/** The rules that load a font of our own, each with what is in it. */
+const facesOf = (name: string) => (css.match(/@font-face \{[^}]*\}/g) ?? []).filter((face) => face.includes(`font-family: "${name}"`));
+const MISBAH = arabicFont("LPMQ Isep Misbah");
+
 test("the Qur'an is written in the font of its own, unless somebody chooses another", () => {
-  expect(QURAN_FONT.name).toBe("LPMQ Isep Misbah");
+  expect(QURAN_FONT.name).toBe("KFGQPC Uthman Taha Naskh");
   expect(STYLE_DEFAULTS.arabicFont).toBe(QURAN_FONT.name);
   expect(arabicFont("no such font")).toBe(QURAN_FONT);
+  expect(SPARE_FONT.name).toBe("Noto Naskh Arabic");
 });
 
 test("every font that a preset uses can be chosen and loaded", () => {
-  const css = readFileSync(new URL("../fonts.css", import.meta.url), "utf8");
   for (const { look } of PRESETS) expect(ARABIC_FONTS.map((f) => f.name)).toContain(look.arabicFont);
-  const [, file] = css.match(/font-family: "LPMQ Isep Misbah";[^}]*url\("?([^")]+)"?\)/) ?? [];
-  expect(readFileSync(new URL(`../${file.replace(/^\.\//, "")}`, import.meta.url)).subarray(0, 4).toString()).toBe("wOF2");
+  const bytes = (face: string) => readFileSync(new URL(`../${face.match(/url\("\.\/([^"]+)"\)/)?.[1]}`, import.meta.url));
+  const own = (name: string) => facesOf(name).filter((face) => !face.includes("unicode-range"));
+  expect(own(MISBAH.name).map((face) => bytes(face).subarray(0, 4).toString())).toEqual(["wOF2"]);
+  expect(own(QURAN_FONT.name).map((face) => Number(face.match(/font-weight: (\d+)/)?.[1]))).toEqual(QURAN_FONT.weights);
+});
+
+test("the font of the King Fahd Complex is as it came, as its license asks for", () => {
+  const sum = (file: string) => createHash("sha256").update(readFileSync(new URL(`../fonts/${file}`, import.meta.url))).digest("hex");
+  expect(sum("naskh-regular-2.0.ttf")).toBe("f4a2b776261e390089ee108029d9a5f1ee862435ea52f571af2c5e0817c361ba");
+  expect(sum("naskh-bold-2.0.ttf")).toBe("c881678c4f9628e20ee7411652fb8c0db457e22ea4b279bcfdd0763312a5ee38");
 });
 
 test("a font that draws its own ornament around the number of a verse gets no brackets", () => {
   const verse = "أَحَدٌ \uFD3F١٢\uFD3E";
-  expect(writtenIn(QURAN_FONT, verse)).toBe("أَحَدٌ ١٢");
-  expect(writtenIn(arabicFont("Amiri"), verse)).toBe(verse);
+  expect(writtenIn(MISBAH, verse)).toBe("أَحَدٌ ١٢");
+  expect(writtenIn(QURAN_FONT, verse)).toBe(verse);
 });
 
-test("the characters that are blank in it come from another font", () => {
-  const css = readFileSync(new URL("../fonts.css", import.meta.url), "utf8");
-  const ranges = (css.match(/unicode-range: ([^;]+)/)?.[1] ?? "").split(", ").map((range) => range.slice(2).split("-").map((code) => Number.parseInt(code, 16)));
-  for (const sign of "،؛؟٪٫٬٭") {
-    const code = sign.charCodeAt(0);
-    expect(ranges.some(([first, last = first]) => code >= first && code <= last)).toBe(true);
-    expect(QURAN_FONT.blank?.test(sign)).toBe(true);
+test("the characters that are blank in a font come from another one", () => {
+  for (const [font, blank] of [[MISBAH, "،؛؟٪٫٬٭"], [QURAN_FONT, "\u061E"]] as const) {
+    const spare = facesOf(font.name).filter((face) => face.includes("unicode-range"));
+    expect(spare).toHaveLength(font.weights.length);
+    for (const face of spare) {
+      const ranges = (face.match(/unicode-range: ([^;]+)/)?.[1] ?? "").split(", ").map((range) => range.slice(2).split("-").map((code) => Number.parseInt(code, 16)));
+      for (const sign of blank) expect(ranges.some(([first, last = first]) => sign.charCodeAt(0) >= first && sign.charCodeAt(0) <= last)).toBe(true);
+    }
+    for (const sign of blank) expect(font.blank?.test(sign)).toBe(true);
+    expect(font.blank?.test("قُلْ هُوَ اللَّهُ أَحَدٌ ١")).toBe(false);
   }
-  expect(QURAN_FONT.blank?.test("قُلْ هُوَ اللَّهُ أَحَدٌ ١")).toBe(false);
 });
 
 test("a preset that was chosen in an earlier version gets the new font, but no other choice is changed", () => {
-  const mushaf = PRESETS.find((p) => p.name === "Mushaf")?.look;
-  const before = { ...STYLE_DEFAULTS, ...mushaf, arabicFont: "Amiri", arabicScale: 1.5 };
-  expect(mushaf && matchesPreset({ ...before, ...upToDate(before) }, mushaf)).toBe(true);
+  const [classic, mushaf, recitation] = ["Classic", "Mushaf", "Recitation"].map((name) => PRESETS.find((p) => p.name === name)?.look);
+  const misbah = (arabicScale: number) => ({ arabicFont: MISBAH.name, arabicScale });
+  for (const [look, before, format] of [
+    [mushaf, { arabicFont: "Amiri", arabicScale: 1.5 }, undefined],
+    [classic, misbah(1.35), 2],
+    [mushaf, misbah(1.55), 2],
+    [recitation, misbah(1.75), 2],
+  ] as const) {
+    const style = { ...STYLE_DEFAULTS, ...look, ...before };
+    expect(look && matchesPreset({ ...style, ...upToDate(style, format) }, look)).toBe(true);
+  }
   const own = { arabicFont: "Amiri", arabicScale: 1.6 };
   expect(upToDate(own)).toEqual(own);
+  // Chosen since then.
+  expect(upToDate({ arabicFont: "Amiri", arabicScale: 1.5 }, 2)).toEqual({ arabicFont: "Amiri", arabicScale: 1.5 });
+  expect(upToDate(misbah(1.35), 3)).toEqual(misbah(1.35));
 });
 
 describe("a verse apart from its translation", () => {

@@ -4,7 +4,7 @@ import { isArabic } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { presenceAt, STYLE_DEFAULTS } from "../style/style.ts";
 import { type Placed, toAss } from "./ass.ts";
-import { audioFrameTimes, type Canvas2D, containRect, cueBounds, drawSubtitle, outputDimensions, parseClock, resolutionsFor, spokenWordAt } from "./draw.ts";
+import { audioFrameTimes, type Canvas2D, containRect, cueBounds, drawSubtitle, outputDimensions, parseClock, resolutionsFor, spokenWordAt, SubtitlePainter, usualResolution } from "./draw.ts";
 import { toSrt, toText, toVtt } from "./plain.ts";
 
 /** One word a second. */
@@ -50,13 +50,13 @@ describe("styled subtitles", () => {
     expect(ass).toContain("\\t(1000,1001,\\1c&H3FD2FF&)\\t(2000,2001,\\1c&HFFFFFF&)}\u202bقل\u202c");
   });
 
-  test("signs that the font of the Qur'an leaves blank are written in another font, and stay in their place", () => {
+  test("signs that a font leaves blank are written in another font, and stay in their place", () => {
     const words = say("نعم، رحمكم الله؟");
-    const ass = toAss(words, whole(words), place(words, [2, 1, 0], true), STYLE_DEFAULTS, frame, "t");
+    const ass = toAss(words, whole(words), place(words, [2, 1, 0], true), { ...STYLE_DEFAULTS, arabicFont: "LPMQ Isep Misbah" }, frame, "t");
     // From left to right.
     expect(texts(ass, /^Arabic$/)).toEqual(["\\h؟ رحمكم الله،نعم"]);
     expect(ass).toContain("\\fnNoto Naskh Arabic}\u202b؟\u202c");
-    expect(toAss(words, whole(words), place(words, [2, 1, 0], true), { ...STYLE_DEFAULTS, arabicFont: "Amiri" }, frame, "t")).not.toContain("\\fn");
+    expect(toAss(words, whole(words), place(words, [2, 1, 0], true), STYLE_DEFAULTS, frame, "t")).not.toContain("\\fn");
   });
 
   test("a comma after a Latin phrase stands on its left in a line that reads from right to left", () => {
@@ -145,6 +145,45 @@ describe("styled subtitles", () => {
     expect(toAss(words, whole(words), place(words, [0, 1, 2], false), { ...fading, fadeIn: 0, fadeOut: 0 }, frame, "t")).not.toContain("\\fade");
   });
 
+  /** The second and third word are said again before the last one. */
+  const back = (): Word[] => say("قل هو الله احد").map((w, i) => (i === 3 ? { ...w, start: 5, end: 5.8 } : i > 0 ? { ...w, repeats: [{ start: i + 2, end: i + 2.8 }] } : w));
+  const long: Cue[] = [{ from: 0, to: 4, start: 0, end: 6 }];
+
+  test("a word that a reciter goes back to is marked again", () => {
+    const words = back();
+    const placed = place(words, [3, 2, 1, 0], true);
+    const colored = toAss(words, long, placed, { ...STYLE_DEFAULTS, highlight: "color" }, frame, "t");
+    const [on, off] = ["\\1c&H3FD2FF&", "\\1c&HFFFFFF&"];
+    expect(colored).toContain(`\\t(1000,1001,${on})\\t(2000,2001,${off})\\t(3000,3001,${on})\\t(4000,4001,${off})}\u202bهو\u202c`);
+    expect(colored).toContain(`\\t(2000,2001,${on})\\t(3000,3001,${off})\\t(4000,4001,${on})\\t(5000,5001,${off})}\u202bالله\u202c`);
+    const boxed = toAss(words, long, placed, { ...STYLE_DEFAULTS, highlight: "box" }, frame, "t");
+    const boxes = [...boxed.matchAll(/^Dialogue: 1,([\d:.]+),([\d:.]+),Spoken,.*?\\pos\(([\d.-]+)/gm)].map(([, start, end, x]) => [Number(start.slice(-5)), Number(end.slice(-5)), Number(x)]);
+    // One after the other, and the same two places twice.
+    expect(boxes.map(([start, end]) => [start, end]).sort(([a], [b]) => a - b)).toEqual([[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6]]);
+    const at = new Map(boxes.map(([start, , x]) => [start, x]));
+    expect([at.get(3), at.get(4)]).toEqual([at.get(1), at.get(2)]);
+    expect(new Set(at.values()).size).toBe(4);
+  });
+
+  test("what stands below several subtitles comes with the first, and goes with the last of them", () => {
+    const words = say("قل هو الله احد");
+    const stays = { start: 0, end: 4 };
+    const verse = { numbers: [], below: "Katakanlah", lang: "id" as const };
+    const cues: Cue[] = [{ from: 0, to: 2, start: 0, end: 2, verse, stays }, { from: 2, to: 4, start: 2, end: 4, verse, stays }];
+    const placed = cues.map(({ from }): Placed => {
+      const [own] = place(words, [from + 1, from], true);
+      const word = { index: -1, at: 2, text: "Katakanlah", arabic: false, below: true, rect: { x: 0, y: 720, width: 90, height: 30 } };
+      return { ...own, lines: [...own.lines, { left: 0, right: 90, baseline: 740, rtl: false, align: "center", words: [word] }] };
+    });
+    const ass = toAss(words, cues, placed, { ...STYLE_DEFAULTS, fadeIn: 0.5, fadeOut: 0.5, box: true }, frame, "t");
+    const fades = (name: string) => ass.match(new RegExp(`^Dialogue: .*,${name},,.*`, "gm"))?.map((l) => /\\fade\(255,0,255,([^)]*)\)/.exec(l)?.[1]);
+    expect(fades("Arabic")).toEqual(["0,500,1500,2000", "0,500,1500,2000"]);
+    // In the time of each event.
+    expect(fades("Below")).toEqual(["0,500,3500,4000", "-2000,-1500,1500,2000"]);
+    // The box is around both.
+    expect(fades("Box")).toEqual(fades("Below"));
+  });
+
   test("text cannot turn into tags", () => {
     const words = say("{\\b1}tebal");
     expect(toAss(words, whole(words), place(words, [0], false), STYLE_DEFAULTS, frame, "t")).toContain("}(/b1)tebal");
@@ -209,6 +248,15 @@ describe("video export helpers", () => {
     expect(resolutionsFor(undefined, "9:16")).toEqual(["2160p", "1080p", "720p"]);
   });
 
+  test("a recording with less than 1080p is enlarged at first, so that its letters are sharp", () => {
+    const usual = (width: number, height: number) => usualResolution({ width, height }, "16:9");
+    expect([usual(640, 360), usual(1280, 720), usual(720, 1280), usual(480, 854), usual(640, 480)]).toEqual(Array(5).fill("1080p"));
+    expect([usual(1920, 1080), usual(1920, 1088), usual(1080, 1920), usual(1440, 1080), usual(1920, 804), usual(3840, 2160)]).toEqual(Array(6).fill("original"));
+    // Too close to it to be another choice.
+    expect(usual(1856, 1044)).toBe("original");
+    expect(usualResolution(undefined, "9:16")).toBe("1080p");
+  });
+
   test("parseClock reads mm:ss, h:mm:ss and seconds, rejecting invalid inputs", () => {
     expect(parseClock("0:00")).toBe(0);
     expect(parseClock("24:11")).toBe(1451);
@@ -255,6 +303,59 @@ describe("video export helpers", () => {
     const seen = (time: number) => presenceAt(cues[0], times.findLast((t) => t <= time + 1e-9) as number, style);
     expect([1, 1.36, 3, 4.6, 5].map(seen)).toEqual([0, 1, 1, 1, 0]);
     expect(seen(1.175)).toBeCloseTo(0.5, 0);
+  });
+
+  test("there is a picture wherever the spoken word changes, also back to one before, and for what stays", () => {
+    const words = say("قل هو الله احد").map((w, i): Word => (i === 3 ? { ...w, start: 5.25, end: 5.8 } : i > 0 ? { ...w, repeats: [{ start: i + 2.25, end: i + 2.8 }] } : w));
+    const cue: Cue = { from: 0, to: 4, start: 0, end: 6 };
+    const times = audioFrameTimes(words, [cue], { ...STYLE_DEFAULTS, highlight: "color" }, 0, 7);
+    for (const time of [1, 2, 3.25, 4.25, 5.25]) expect(times).toContain(time);
+    expect([0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map((time) => spokenWordAt(words, cue, time, "color"))).toEqual([0, 1, 2, 1, 2, 3]);
+
+    const stays = { start: 1, end: 7 };
+    const cues: Cue[] = [{ from: 0, to: 2, start: 1, end: 4, stays }, { from: 2, to: 4, start: 4, end: 7, stays }];
+    const faded = audioFrameTimes(words, cues, { ...STYLE_DEFAULTS, fadeIn: 1, fadeOut: 1 }, 0, 8);
+    const between = (from: number, to: number) => faded.filter((t) => t > from && t < to).length;
+    // Each comes within 0.75 s, a quarter of its time. What is below them takes the whole second.
+    expect(between(1.76, 2)).toBeGreaterThan(5);
+    expect(between(6, 6.24)).toBeGreaterThan(5);
+    expect(between(2.01, 3.24)).toBeLessThan(2);
+  });
+
+  test("what stands below a verse is still there while the verse changes", () => {
+    const shown: { alpha: number; texts: string[] }[] = [];
+    let drawn: string[] = [];
+    const nothing = () => {};
+    const overlay = { save: nothing, restore: nothing, beginPath: nothing, roundRect: nothing, fill: nothing, strokeText: nothing, fillText: (text: string) => drawn.push(text), clearRect: () => (drawn = []) };
+    const target = {
+      globalAlpha: 1,
+      drawImage(this: { globalAlpha: number }) {
+        shown.push({ alpha: +this.globalAlpha.toFixed(2), texts: drawn });
+      },
+    };
+    const words = say("قل هو الله احد");
+    const stays = { start: 0, end: 4 };
+    const cues: Cue[] = [{ from: 0, to: 2, start: 0, end: 2, stays }, { from: 2, to: 4, start: 2, end: 4, stays }];
+    const below = { left: 0, right: 90, baseline: 740, rtl: false, align: "center" as const, words: [{ index: -1, at: 2, text: "arti", arabic: false, below: true, rect: { x: 0, y: 720, width: 90, height: 30 } }] };
+    const placed = cues.map(({ from }): Placed => {
+      const [own] = place(words, [from + 1, from], true);
+      return { ...own, lines: [...own.lines, below] };
+    });
+    const canvas = { getContext: () => overlay } as unknown as OffscreenCanvas;
+    const painter = new SubtitlePainter(words, cues, placed, { ...STYLE_DEFAULTS, fadeIn: 0.4, fadeOut: 0.4 }, frame, { overlay: canvas });
+    const at = (time: number) => {
+      shown.length = 0;
+      painter.paint(target as unknown as Canvas2D, time);
+      return shown.map(({ alpha, texts }) => `${alpha} ${texts.join(" ")}`);
+    };
+    // They come together, are there together, and then only the verse goes and comes.
+    expect(at(0.1)).toEqual(["0.25 هو قل arti"]);
+    expect(at(1)).toEqual(["1 هو قل arti"]);
+    expect(at(1.9)).toEqual(["1 arti", "0.25 هو قل"]);
+    expect(at(2.1)).toEqual(["1 arti", "0.25 احد الله"]);
+    expect(at(3)).toEqual(["1 احد الله arti"]);
+    expect(at(3.9)).toEqual(["0.25 احد الله arti"]);
+    expect(target.globalAlpha).toBe(1);
   });
 
   test("of two moments next to each other, the later one counts", () => {

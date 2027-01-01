@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { cueAt, cueLines } from "../pipeline/cues.ts";
+import { cueAt, cueLines, spokenAt } from "../pipeline/cues.ts";
 import { useSubtitles } from "../state/cues.ts";
 import { currentTime, onTick, usePlayback, useTime } from "../state/playback.ts";
 import { setPlace } from "../state/session.ts";
@@ -22,6 +22,7 @@ const clamp = (n: number) => Math.min(100, Math.max(0, n));
 /** The picture. */
 const frameOf = (part: HTMLElement) => part.offsetParent as HTMLElement;
 const subtitlesIn = (box: HTMLElement | null) => [...(box?.querySelectorAll<HTMLElement>(".subtitle") ?? [])];
+const isBelow = (line: HTMLElement) => line.classList.contains("below");
 
 /** How long a number stays the same before it's shown what it does (ms). */
 const REST = 300;
@@ -33,12 +34,7 @@ export function Overlay({ style, ratio }: { style: SubtitleStyle; ratio: number 
   // While paused, the nearest subtitle stays so there is something to look at.
   const at = useTime((time) => cueAt(cues, time, !playing));
   const cue = cues[at] ?? (playing ? undefined : cues[0]);
-  const spoken = useTime((time) => {
-    if (!cue || style.highlight === "none") return -1;
-    let i = cue.from;
-    while (i + 1 < cue.to && words[i + 1].start <= time) i++;
-    return i;
-  });
+  const spoken = useTime((time) => (cue && style.highlight !== "none" ? spokenAt(words, cue, time) : -1));
   const parts = useMemo(() => partsOf<Shown>(cue ? cueLines(words, cue) : SAMPLE, style), [words, cue, style]);
 
   // Text that wraps leaves its box too wide; fonts that arrive later change where it wraps.
@@ -52,8 +48,16 @@ export function Overlay({ style, ratio }: { style: SubtitleStyle; ratio: number 
   useLayoutEffect(() => {
     const subtitles = subtitlesIn(box.current);
     const show = () => {
-      const presence = cue && playing ? presenceAt(cue, currentTime(), style) : 1;
-      for (const subtitle of subtitles) subtitle.style.opacity = String(presence);
+      const time = currentTime();
+      const own = cue && playing ? presenceAt(cue, time, style) : 1;
+      // What stands below a verse can stay while that changes.
+      const below = cue?.stays && playing ? presenceAt(cue.stays, time, style) : own;
+      for (const subtitle of subtitles) {
+        const lines = [...subtitle.children] as HTMLElement[];
+        const all = lines.some(isBelow) ? below : own;
+        subtitle.style.opacity = String(all);
+        for (const line of lines) line.style.opacity = isBelow(line) || own >= all ? "" : String(own / all);
+      }
     };
     show();
     return onTick(show);

@@ -164,6 +164,17 @@ describe("regenerating", () => {
     expect(texts()).toBe("w0 w1 w5 w6 w7 w8 w9");
   });
 
+  test("forgets what was said again in a part that is heard anew", async () => {
+    const words = project().words.map((w, i) => (i === 1 ? { ...w, quran: "1:2", at: 0, repeats: [{ start: 26, end: 26.5 }, { start: 56, end: 56.5 }] } : w));
+    open({ words });
+    splitHere(50);
+    splitHere(60);
+    hears(again);
+    expect(await regenerate({ langs: ["id"], fast: false, part: 1 })).toBe("done");
+    expect(texts()).toBe("w0 w1 w2 w3 w4 n5 w6 w7 w8 w9");
+    expect(session.get().project?.words[1].repeats).toEqual([{ start: 26, end: 26.5 }]);
+  });
+
   test("keeps the old words when it's stopped, fails, or hears nobody", async () => {
     open();
     const { words } = session.get().project as Project;

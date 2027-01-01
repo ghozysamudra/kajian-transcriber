@@ -1,5 +1,6 @@
 import ffmpeg from "../licenses/ffmpeg.txt?raw";
 import fonts from "../licenses/fonts.txt?raw";
+import naskh from "../licenses/kfgqpc-naskh.txt?raw";
 import kumo from "../licenses/kumo.txt?raw";
 import misbah from "../licenses/lpmq-isep-misbah.txt?raw";
 import aligner from "../licenses/mfa-quran-hafs.txt?raw";
@@ -72,6 +73,16 @@ export const WORKS: Work[] = [
     },
     links: ["https://quranenc.com/en/browse/indonesian_affairs", "https://quranenc.com/en/browse/english_saheeh"],
     text: quranenc,
+  },
+  {
+    name: "KFGQPC Uthman Taha Naskh",
+    license: "KFGQPC EULA",
+    about: {
+      id: "Font bawaan untuk ayat Al-Qur’an, dari Kompleks Percetakan Al-Qur’an Raja Fahd di Madinah, dari tulisan tangan kaligrafer Uthman Taha. Boleh digunakan, disalin, dan dibagikan secara gratis, tetapi tidak boleh dijual atau diubah. Filenya dipakai tanpa perubahan.",
+      en: "The default font for verses of the Qur’an, by the King Fahd Glorious Quran Printing Complex in Madinah, after the handwriting of the calligrapher Uthman Taha. It may be used, copied and distributed free of charge, but not sold or changed. The files are used unchanged.",
+    },
+    links: ["https://qurancomplex.gov.sa/fonts"],
+    text: naskh,
   },
   {
     name: "LPMQ Isep Misbah",

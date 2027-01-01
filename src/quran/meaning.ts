@@ -38,9 +38,12 @@ export function readTranslation(csv: string): Map<string, string> {
 /** Every verse by its number, "2:183", still without its meaning. */
 export function factsOf(corpus: Corpus): Map<string, Facts> {
   const facts = new Map<string, Facts>();
-  corpus.words.forEach((ending, i) => {
+  corpus.words.forEach((word, i) => {
     const ref = `${corpus.surah[i]}:${corpus.ayah[i]}`;
-    facts.set(ref, { letters: (facts.get(ref)?.letters ?? 0) + lengthOf(ending), ending, meaning: {} });
+    const verse = facts.get(ref) ?? { words: [], letters: 0, meaning: {} };
+    verse.words.push(word);
+    verse.letters += lengthOf(word);
+    facts.set(ref, verse);
   });
   return facts;
 }

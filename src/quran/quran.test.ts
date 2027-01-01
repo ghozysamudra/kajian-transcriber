@@ -174,13 +174,17 @@ describe("verses in what is made from the transcript", () => {
   const [found] = findVerses(corpus, words);
   const placed = [...words.slice(0, 2), ...quote(words, found, undefined, "id"), ...words.slice(7)];
 
-  test("a verse is a subtitle of its own, that reads from right to left and holds the reference", () => {
-    const linesOf = (maxWords: number) => buildCues(placed, { ...CUE_DEFAULTS, ayahs: false, maxWords }).map((c) => cueLines(placed, c)[0]);
-    const lines = linesOf(7);
-    expect(lines.map((line) => bare(texts(line)))).toEqual(["Allah berfirman", "ولكن أكثر الناس لا يشكرون (QS\u00a0Al-Baqarah:\u00a0243).", "Dan akan tetapi"]);
-    expect(lines.map(readsRightToLeft)).toEqual([false, true, false]);
-    // However short they are, no subtitle starts with it.
-    for (const most of [1, 2, 3, 5]) expect(linesOf(most).some(([first]) => isReference(first))).toBe(false);
+  test("a verse is a subtitle of its own, that reads from right to left, with the reference below it", () => {
+    const linesOf = (maxWords: number) => buildCues(placed, { ...CUE_DEFAULTS, ayahs: false, maxWords }).map((c) => cueLines(placed, c));
+    const shown = linesOf(7);
+    expect(shown.map((lines) => lines.map((line) => bare(texts(line))))).toEqual([
+      ["Allah berfirman"],
+      ["ولكن أكثر الناس لا يشكرون\u00a0﴿٢٤٣﴾", "(QS\u00a0Al-Baqarah:\u00a0243)"],
+      ["Dan akan tetapi"],
+    ]);
+    expect(shown.map(([line]) => readsRightToLeft(line))).toEqual([false, true, false]);
+    // However short they are, that of the transcript is in none of them.
+    for (const most of [1, 2, 3, 5]) expect(linesOf(most).some(([line]) => line.some(isReference))).toBe(false);
   });
 
   test("vowel signs don't make it longer to read", () => {
@@ -300,6 +304,26 @@ describe("subtitles of a recitation", () => {
     expect(cues[0].end).toBeGreaterThan(end + 0.9);
   });
 
+  test("go back with the reciter, and the verse goes on until it is over", () => {
+    const { words: heard, peaks: sound } = recite(bare(`${first.split(" ").slice(0, 6).join(" ")} ${first.split(" ").slice(3).join(" ")}`), { every: 6, hold: 0.6 });
+    const own = first.split(" ").map((text, i): Word => {
+      const [once, again] = i < 3 ? [heard[i]] : i < 6 ? [heard[i], heard[i + 3]] : [heard[i + 3]];
+      return { ...once, text, quran: "20:125", ...(again && { repeats: [{ start: again.start, end: again.end }] }) };
+    });
+    const found = findRecitation(own, sound);
+    expect(found.verses).toHaveLength(1);
+    expect(found.verses[0].start).toBeCloseTo(own[0].start, 1);
+    expect(found.verses[0].end).toBeGreaterThan(own[7].end + 0.5);
+    // Every note is held, also of the words that are said again.
+    expect(found.held).toHaveLength(heard.length);
+    const cuesOf = (maxWords: number) => buildCues(own, { ...CUE_DEFAULTS, ayahs: false, maxWords }, found);
+    const shown = (maxWords: number) => cuesOf(maxWords).map(({ from, to, again }) => `${from}–${to}${again ? " again" : ""}`);
+    expect(shown(2)).toEqual(["0–2", "2–4", "4–6", "2–4 again", "4–6 again", "6–8"]);
+    // One that has just what is said again stays.
+    expect(shown(3)).toEqual(["0–3", "3–6", "6–8"]);
+    for (const cues of [cuesOf(2), cuesOf(3)]) cues.slice(1).forEach((cue, i) => expect(cue.start - cues[i].end).toBeLessThan(0.05));
+  });
+
   test("breaks set by hand still win", () => {
     const marked = placed.map((w, i) => (i === 3 ? { ...w, cue: "new" as const } : w));
     for (const ayahs of [true, false]) expect(buildCues(marked, { ...CUE_DEFAULTS, ayahs, maxWords: 16 }, recitation)[1].from).toBe(3);
@@ -339,19 +363,34 @@ describe("the translations", () => {
     expect(divideMeaning("Satu dua tiga", [0.9, 0.95])).toEqual(["Satu", "dua", "tiga"]);
     expect(divideMeaning("Satu dua", [])).toEqual(["Satu dua"]);
   });
+
+  test("say of a part of a verse about that part, and where they leave something out", () => {
+    const text = "Satu dua tiga. Empat lima enam, tujuh delapan sembilan.";
+    expect(divideMeaning(text, [], 0.3)).toEqual(["…\u00A0Empat lima enam, tujuh delapan sembilan."]);
+    expect(divideMeaning(text, [], 0, 0.3)).toEqual(["Satu dua tiga.\u00A0…"]);
+    expect(divideMeaning(text, [], 0.28, 0.55)).toEqual(["…\u00A0Empat lima enam,\u00A0…"]);
+    expect(divideMeaning(text, [0.6], 0.3)).toEqual(["…\u00A0Empat lima enam,", "tujuh delapan sembilan."]);
+    // Rather too much than too little.
+    expect(divideMeaning(text, [], 0.45)).toEqual(["…\u00A0Empat lima enam, tujuh delapan sembilan."]);
+    expect(divideMeaning(text, [], 0, 0.4)).toEqual(["Satu dua tiga. Empat lima enam,\u00A0…"]);
+    // Without clauses, there is no place to start or end at.
+    expect(divideMeaning("Satu dua tiga empat lima enam", [], 0.5)).toEqual(["Satu dua tiga empat lima enam"]);
+  });
 });
 
+const meanings = readTranslation(readFileSync(new URL("./indonesian_affairs_v1.0.1.csv", import.meta.url), "utf8"));
+const facts = factsOf(corpus);
+for (const [ref, known] of facts) known.meaning = { id: meanings.get(ref) };
+const known: Commentary = { lang: "id", translated: true, facts };
+/** Verses as they are quoted in a talk, with a reference after the last one. */
+const recited = (...refs: [number, number][]) => {
+  const words = say(refs.map(([s, a]) => bare(verse(s, a))).join(" "));
+  return quote(words, findVerses(corpus, words)[0], undefined, "id");
+};
+const cuesOf = (words: Word[], o: Partial<typeof CUE_DEFAULTS> = {}, commentary = known) => buildCues(words, { ...CUE_DEFAULTS, ...o }, undefined, commentary);
+const linesOf = (words: Word[], ...given: [o?: Partial<typeof CUE_DEFAULTS>, commentary?: Commentary]) => cuesOf(words, ...given).map((cue) => cueLines(words, cue).map(texts));
+
 describe("one subtitle for every verse", () => {
-  const meanings = readTranslation(readFileSync(new URL("./indonesian_affairs_v1.0.1.csv", import.meta.url), "utf8"));
-  const facts = factsOf(corpus);
-  for (const [ref, known] of facts) known.meaning = { id: meanings.get(ref) };
-  const known: Commentary = { lang: "id", translated: true, facts };
-  const recited = (...refs: [number, number][]) => {
-    const words = say(refs.map(([s, a]) => bare(verse(s, a))).join(" "));
-    return quote(words, findVerses(corpus, words)[0], undefined, "id");
-  };
-  const linesOf = (words: Word[], o: Partial<typeof CUE_DEFAULTS> = {}, commentary = known) =>
-    buildCues(words, { ...CUE_DEFAULTS, ...o }, undefined, commentary).map((cue) => cueLines(words, cue).map(texts));
   const [first, second] = [verse(20, 125), verse(20, 126)];
   const words = recited([20, 125], [20, 126]);
 
@@ -372,10 +411,25 @@ describe("one subtitle for every verse", () => {
     expect(linesOf(words, {}, { ...known, facts: new Map() })[0]).toEqual([`${first}\u00A0﴿١٢٥﴾`, "(QS\u00A0Taha:\u00A0125)"]);
   });
 
-  test("a part of a verse has no translation, and its number only where the verse ends", () => {
-    const [start, end] = [words.slice(0, 4), words.slice(4, 8)];
-    expect(linesOf(start)).toEqual([[texts(start), "(QS\u00A0Taha:\u00A0125)"]]);
-    expect(linesOf(end)).toEqual([[`${texts(end)}\u00A0﴿١٢٥﴾`, "(QS\u00A0Taha:\u00A0125)"]]);
+  test("a part of a verse has about that part of its translation, and its number only where the verse ends", () => {
+    const [start, end] = [words.slice(0, 4), words.slice(5, 8)];
+    expect(linesOf(start)).toEqual([[texts(start), 'Dia berkata, "Ya Tuhanku, mengapa Engkau kumpulkan aku dalam keadaan buta,\u00A0… (QS\u00A0Taha:\u00A0125)']]);
+    expect(linesOf(end)).toEqual([[`${texts(end)}\u00A0﴿١٢٥﴾`, '…\u00A0padahal dahulu aku dapat melihat?" (QS\u00A0Taha:\u00A0125)']]);
+    // With the word "blind", it also says the clause that this is in.
+    expect(linesOf(words.slice(4, 8))[0][1]).toMatch(/^…\u00A0mengapa Engkau kumpulkan aku dalam keadaan buta, padahal/);
+    // It is found in the verse also where a word was corrected.
+    const corrected = end.map((w, i) => (i === 1 ? { ...w, text: "كان" } : w));
+    expect(linesOf(corrected)[0][1]).toBe(linesOf(end)[0][1]);
+  });
+
+  test("so has a recording that starts in the middle of one", () => {
+    const fasting = recited([2, 183], [2, 184]);
+    const from = fasting.findIndex((w) => bare(w.text) === "الصيام");
+    const [first, next] = linesOf(fasting.slice(from));
+    expect(first[1]).toBe("…\u00A0Diwajibkan atas kamu berpuasa sebagaimana diwajibkan atas orang sebelum kamu agar kamu bertakwa, (QS\u00A0Al-Baqarah:\u00A0183)");
+    // All of the next verse is there, and all that it means.
+    expect(next[1].startsWith("(Yaitu) beberapa hari tertentu.")).toBe(true);
+    expect(linesOf(fasting.slice(from)).slice(1).map(([, below]) => below).join(" ")).toBe(`${meanings.get("2:184")} (QS\u00A0Al-Baqarah:\u00A0184)`);
   });
 
   test("a very long verse is divided, together with its translation", () => {
@@ -457,5 +511,62 @@ describe("one subtitle for every verse", () => {
     expect(styles).toHaveLength(8);
     styles.forEach((style, i) => i > 0 && expect(style).not.toBe(styles[i - 1]));
     expect(ass).toContain(`{\\rBelow}${meanings.get("20:125")} (QS\u00A0Taha:\u00A0125)`);
+  });
+});
+
+describe("a verse that goes by in subtitles like any others", () => {
+  const off = { ayahs: false, maxWords: 4 };
+  const fasting = recited([2, 183]);
+  const cues = cuesOf(fasting, off);
+
+  test("keeps what stands below it until it's over", () => {
+    expect(cues.length).toBeGreaterThan(3);
+    expect(cues.map((cue) => cueLines(fasting, cue).map(texts)[0]).join(" ")).toBe(`${verse(2, 183)}\u00A0﴿١٨٣﴾`);
+    for (const cue of cues) {
+      expect(cueLines(fasting, cue).map(texts)[1]).toBe(`${meanings.get("2:183")} (QS\u00A0Al-Baqarah:\u00A0183)`);
+      expect(cue.to - cue.from).toBeLessThanOrEqual(5);
+      // It doesn't go in between, and is there for as long as all of them.
+      expect(cue.stays).toEqual({ start: cues[0].start, end: cues[cues.length - 1].end });
+    }
+    cues.slice(1).forEach((cue, i) => expect(cue.start).toBe(cues[i].end));
+  });
+
+  test("has its number only at its end", () => {
+    expect(cues.map((cue) => cueLines(fasting, cue)[0].some((w) => w.numbered))).toEqual(cues.map((_, i) => i === cues.length - 1));
+  });
+
+  test("needs no more time to read than somebody has for all of it", () => {
+    const [below, seconds] = [cues[0].verse?.below.length ?? 0, cues[cues.length - 1].end - cues[0].start];
+    for (const cue of cues) expect(readingSpeed(fasting, cue)).toBeGreaterThanOrEqual(below / seconds - 1e-9);
+    expect(readingSpeed(fasting, cues[0])).toBeLessThan(below / (cues[0].end - cues[0].start));
+  });
+
+  test("shows a long translation in parts, one after the other", () => {
+    const long = recited([2, 184]);
+    const all = cuesOf(long, off);
+    const parts = [...new Set(all.map((cue) => cue.verse))];
+    expect(parts).toHaveLength(2);
+    expect(parts.map((part) => part?.below).join(" ")).toBe(`${meanings.get("2:184")} (QS\u00A0Al-Baqarah:\u00A0184)`);
+    for (const part of parts) {
+      expect(part?.below.length).toBeLessThan(300);
+      const own = all.filter((cue) => cue.verse === part);
+      expect(own.length).toBeGreaterThan(1);
+      expect(own.every(({ stays }) => stays?.start === own[0].start && stays.end === own[own.length - 1].end)).toBe(true);
+    }
+  });
+
+  test("has nothing below it if nothing is wanted there, and then the usual gaps", () => {
+    const plain = cuesOf(fasting, { ...off, numbers: false, references: false }, { ...known, translated: false });
+    expect(plain.map((cue) => cueLines(fasting, cue).map(texts))).toEqual(cues.map(({ from, to }) => [texts(fasting.slice(from, to).filter((w) => !isReference(w)))]));
+    expect(plain.every(({ stays }) => stays === undefined)).toBe(true);
+    plain.slice(1).forEach((cue, i) => expect(cue.start - plain[i].end).toBeCloseTo(0.04));
+  });
+
+  test("has two lines that are about as long, whatever follows it in the transcript", () => {
+    for (const cue of cuesOf(fasting, { ...off, maxWords: 16, lines: 2 })) {
+      const [first, second, below] = cueLines(fasting, cue).map((line) => bare(texts(line)).length);
+      expect(below).toBeGreaterThan(50);
+      expect(Math.abs(first - second)).toBeLessThan(12);
+    }
   });
 });

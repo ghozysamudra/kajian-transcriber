@@ -5,6 +5,7 @@ import { SHAPE_NAMES } from "../state/scene.ts";
 import { setPlace, setShape, setStyle, useSession } from "../state/session.ts";
 import { ARABIC_FONTS, arabicFont, LATIN_FONTS, latinFont, nearestWeight } from "../style/fonts.ts";
 import { matchesPreset, pixelsOf, type Place, PRESETS, sizeOf, STYLE_DEFAULTS, takenApart, verseGap } from "../style/style.ts";
+import { EffectSection } from "./EffectSection.tsx";
 import { type SettingId, useT } from "./i18n.ts";
 import { FadeIcon, GridIcon, HighlightIcon, PaletteIcon, RightToLeftIcon, TextBoxIcon, TextIcon, TranslateIcon } from "./icons.tsx";
 import { NumberField, Pair } from "./NumberField.tsx";
@@ -16,7 +17,7 @@ import { BackingSettings, FontRow, USUAL_SIZES, WeightSelect } from "./TextParts
 const SAMPLE = [[{ text: "الحمد لله" }], [{ text: "segala", index: 1 }, { text: "puji" }]];
 const SECONDS = { style: "unit", unit: "second", unitDisplay: "narrow", maximumFractionDigits: 2 } as const;
 
-/** How the subtitles look and where they are. */
+/** How the subtitles look and where they are, and what a recitation sounds like. */
 export function LookPanel() {
   const style = useSession((s) => s.project?.style ?? STYLE_DEFAULTS);
   const picture = useSession((s) => Boolean(s.project?.picture));
@@ -28,8 +29,9 @@ export function LookPanel() {
   const versePlace = useMemo(() => cues.some((cue) => cue.verse), [cues]) ? style.versePlace : null;
   /** Whether nothing but translations are in the other place. */
   const onlyBelow = useMemo(() => cues.every((cue) => cue.verse), [cues]);
+  const isGathered = useIsGathered();
   // The layers have it too.
-  const hasShape = !picture && !useIsGathered();
+  const hasShape = !picture && !isGathered;
   const m = useT();
   const preset = PRESETS.find(({ look }) => matchesPreset(style, look))?.name;
   const marks = [
@@ -76,7 +78,7 @@ export function LookPanel() {
 
       <Section id="arabic" icon={RightToLeftIcon} title={m.arabicSection} summary={arabicFont(style.arabicFont).name} folded={!recited}>
         <FontRow id="arabicFont" fonts={ARABIC_FONTS} label={m.fontLabel} value={style.arabicFont} onChange={(name) => setStyle({ arabicFont: name })} arabic />
-        <NumberField id="arabicScale" label={m.arabicScaleLabel} min={0.8} max={2.2} step={0.05} fine={0.01} value={style.arabicScale} onChange={(arabicScale) => setStyle({ arabicScale })} format={percent} />
+        <NumberField id="arabicScale" label={m.arabicScaleLabel} min={0.8} max={2.6} step={0.05} fine={0.01} value={style.arabicScale} onChange={(arabicScale) => setStyle({ arabicScale })} format={percent} />
         <OwnColor id="arabicColor" value={style.arabicColor} usual="#f0cf7a" onChange={(arabicColor) => setStyle({ arabicColor })} />
       </Section>
 
@@ -128,6 +130,8 @@ export function LookPanel() {
           </Pair>
         </Setting>
       </Section>
+
+      {recited && <EffectSection />}
     </>
   );
 }

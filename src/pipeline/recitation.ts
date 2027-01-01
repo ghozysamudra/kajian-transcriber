@@ -1,3 +1,4 @@
+import { type Saying, sayingsOf } from "./repeats.ts";
 import { isReference } from "./text.ts";
 import type { Stretch, Word } from "./types.ts";
 
@@ -86,20 +87,24 @@ function voiceStart(peaks: Uint8Array, word: Stretch, limit: number): number {
 /** Finds when verses and held notes in a transcript are heard, by the loudness of its recording. */
 export function findRecitation(words: Word[], peaks: Uint8Array): Recitation {
   const [early, held, verses]: Stretch[][] = [[], [], []];
-  /** A reference is only read, not said. */
-  const spoken = words.flatMap((w, i) => (isReference(w) ? [] : [i]));
-  const starts = spoken.map((i, k) => (words[i].lang === "ar" && words[i].timed !== "hand" ? voiceStart(peaks, words[i], words[spoken[k - 1]]?.end ?? 0) : words[i].start));
-  spoken.forEach((i, k) => {
-    const w = words[i];
+  /** All that is said, one after the other, also what a reciter goes back to. A reference is only read. */
+  const spoken = sayingsOf(words).filter(({ index }) => !isReference(words[index]));
+  const isSet = ({ index, again }: Saying) => !again && words[index].timed === "hand";
+  const starts = spoken.map((said, k) => (words[said.index].lang === "ar" && !isSet(said) ? voiceStart(peaks, said, spoken[k - 1]?.end ?? 0) : said.start));
+  spoken.forEach((said, k) => {
+    const { index } = said;
+    const w = words[index];
     if (w.lang !== "ar") return;
-    const [start, next] = [starts[k], spoken[k + 1] ?? words.length];
-    if (start < w.start) early.push({ start, end: w.start });
-    const end = w.timed === "hand" ? w.end : voiceEnd(peaks, w, Math.min(starts[k + 1] ?? Infinity, w.end + LONGEST));
-    if (end > w.end) held.push({ start: w.end, end });
+    const start = starts[k];
+    if (start < said.start) early.push({ start, end: said.start });
+    const end = isSet(said) ? said.end : voiceEnd(peaks, said, Math.min(starts[k + 1] ?? Infinity, said.end + LONGEST));
+    if (end > said.end) held.push({ start: said.end, end });
     if (!w.quran) return;
+    let next = index + 1;
+    while (words[next] && isReference(words[next])) next++;
     const over = Math.max(end, words[next - 1].end);
-    const before = words[i - 1];
-    if (before?.quran === w.quran && !isReference(before)) verses[verses.length - 1].end = over;
+    const before = spoken[k - 1]?.index ?? -1;
+    if (words[before]?.quran === w.quran && !words.slice(before, index).some(isReference)) verses[verses.length - 1].end = over;
     else verses.push({ start, end: over });
   });
   return { early, held, verses };

@@ -413,6 +413,21 @@ describe("editing", () => {
     });
   });
 
+  test("words that are said again stay so when they are corrected, and only then", () => {
+    const again = (from: number) => [{ start: from, end: from + 0.35 }];
+    const verse = ["قل", "هو", "الله", "احد"].map((text, i): Word => ({ text, start: i, end: i + 0.8, lang: "ar", conf: 0, quran: "112:1", at: i, ...(i > 0 && i < 3 && { repeats: again(3 + i) }) }));
+    const corrected = retime(verse, "قل هي الله احد");
+    expect(corrected[1]).toMatchObject({ text: "هي", at: 1, repeats: [{ start: 4, end: 4.35 }] });
+    expect(corrected[2]).toBe(verse[2]);
+    // Two words in the place of one share both of its times.
+    const [, first, second] = retime(verse, "قل ها هي الله احد");
+    expect([first, second].map((w) => w.repeats?.length)).toEqual([1, 1]);
+    expect([first.repeats?.[0].start, second.repeats?.[0].end]).toEqual([4, 4.35]);
+    expect(first.repeats?.[0].end).toBeCloseTo(second.repeats?.[0].start ?? 0);
+    // What takes the place of words that weren't all said again isn't either.
+    expect(retime(verse, "كلمة الله احد")[0].repeats).toBeUndefined();
+  });
+
   test("the paragraph start survives, and an emptied text is gone", () => {
     const marked = [{ ...old[0], para: true }, ...old.slice(1)];
     expect(retime(marked, "Hal pertama")[0].para).toBe(true);

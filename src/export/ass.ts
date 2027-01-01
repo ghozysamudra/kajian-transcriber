@@ -1,5 +1,5 @@
-import type { Cue } from "../pipeline/cues.ts";
-import type { Word } from "../pipeline/types.ts";
+import { type Cue, spokenIn } from "../pipeline/cues.ts";
+import type { Stretch, Word } from "../pipeline/types.ts";
 import { arabicFont, type Font, latinFont, nearestWeight, SPARE_FONT } from "../style/fonts.ts";
 import { fadesOf, type Place, readableOn, type SubtitleStyle } from "../style/style.ts";
 
@@ -198,17 +198,23 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
 
   cues.forEach((cue, n) => {
     const { boxes, lines } = placed[n];
-    /** When a word is the one being spoken. */
-    const spoken = ({ index }: PlacedWord): [number, number] => [
-      index === cue.from ? cue.start : words[index].start,
-      index + 1 < cue.to ? words[index + 1].start : cue.end,
-    ];
+    /** When each word is the one being spoken: more than once if a reciter goes back to it. */
+    const spoken = new Map<number, Stretch[]>();
+    spokenIn(words, cue).forEach(({ index, start }, i, all) => {
+      const times = spoken.get(index) ?? [];
+      const [last, end] = [times.at(-1), all[i + 1]?.start ?? cue.end];
+      if (last?.end === start) last.end = end;
+      else if (end > start) spoken.set(index, [...times, { start, end }]);
+    });
     /** How a word looks while it is spoken, and otherwise. */
-    const changing = (word: PlacedWord, on: string, off: string): string => {
-      const [from, to] = spoken(word).map((t) => Math.round((t - cue.start) * 1000));
-      const start = from <= 0 ? on : `\\t(${from},${from + 1},${on})`;
-      return to >= Math.round((cue.end - cue.start) * 1000) ? start : `${start}\\t(${to},${to + 1},${off})`;
-    };
+    const changing = ({ index }: PlacedWord, on: string, off: string): string =>
+      (spoken.get(index) ?? [])
+        .map((time) => {
+          const [from, to] = [time.start, time.end].map((t) => Math.round((t - cue.start) * 1000));
+          const start = from <= 0 ? on : `\\t(${from},${from + 1},${on})`;
+          return to >= Math.round((cue.end - cue.start) * 1000) ? start : `${start}\\t(${to},${to + 1},${off})`;
+        })
+        .join("");
     const isBoxed = style.highlight === "box";
     const lit = (word: PlacedWord): string => {
       /** In its box, a word has no outline, */
@@ -218,20 +224,21 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
     /** and no shadow, which would be seen through the box while that appears or goes. */
     const shaded = (word: PlacedWord): string => (isBoxed ? changing(word, "\\4a&HFF&", `\\4a${assColor("#000000", shadow).slice(0, 4)}&`) : "");
 
-    const [appearing, going] = fadesOf(cue, style);
-    /** Lets what is there from one time to another come and go with the subtitle. */
-    const fade = (from: number, to: number): string => {
-      const at = [cue.start, cue.start + appearing, cue.end - going, cue.end].map((time) => Math.round((time - from) * 1000));
+    /** Lets what is there from one time to another come and go with the subtitle, or with what stands below the verse in several. */
+    const fade = (from: number, to: number, { start, end }: Stretch = cue): string => {
+      const [appearing, going] = fadesOf({ start, end }, style);
+      const at = [start, start + appearing, end - going, end].map((time) => Math.round((time - from) * 1000));
       return at[1] <= 0 && at[2] >= Math.round((to - from) * 1000) ? "" : `\\fade(255,0,255,${at.join()})`;
     };
-    const faded = fade(cue.start, cue.end);
+    const [faded, fadedBelow] = [fade(cue.start, cue.end), fade(cue.start, cue.end, cue.stays)];
 
-    if (style.box) for (const box of boxes) event(0, cue.start, cue.end, "Box", drawing(box, (px * style.boxRadius) / 100, faded));
+    // The last box is the one around what stands below a verse.
+    if (style.box) boxes.forEach((box, i) => event(0, cue.start, cue.end, "Box", drawing(box, (px * style.boxRadius) / 100, i === boxes.length - 1 ? fadedBelow : faded)));
     for (const line of lines) {
       const x = { left: line.left, center: (line.left + line.right) / 2, right: line.right }[line.align];
       const below = Math.max(...line.words.map((w) => look[scriptOf(w)].size * look[scriptOf(w)].font.win[1]));
       const anchor = line.align === style.align ? "" : `\\an${ALIGNMENTS[line.align]}`;
-      const place = `{${anchor}\\pos(${num(x)},${num(line.baseline + below)})${faded}}`;
+      const place = `{${anchor}\\pos(${num(x)},${num(line.baseline + below)})${line.words[0].below ? fadedBelow : faded}}`;
       const first = scriptOf(line.words[0]);
       // Nobody says what stands below a verse.
       const isMarked = style.highlight !== "none" && !line.words[0].below;
@@ -240,11 +247,12 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
       event(2, cue.start, cue.end, first, place + lineText(line, "", "", isMarked ? lit : undefined));
       if (!isBoxed || !isMarked) continue;
       for (const word of line.words) {
-        const [from, to] = spoken(word);
         const em = look[scriptOf(word)].size;
         const [padX, padY] = [em * 0.14, em * 0.06];
         const { x, y, width, height } = word.rect;
-        if (to > from) event(1, from, to, "Spoken", drawing({ x: x - padX, y: y - padY, width: width + 2 * padX, height: height + 2 * padY }, em * 0.2, fade(from, to)));
+        for (const { start, end } of spoken.get(word.index) ?? []) {
+          event(1, start, end, "Spoken", drawing({ x: x - padX, y: y - padY, width: width + 2 * padX, height: height + 2 * padY }, em * 0.2, fade(start, end)));
+        }
       }
     }
   });

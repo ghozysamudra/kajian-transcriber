@@ -1,3 +1,4 @@
+import { shownOf } from "../pipeline/repeats.ts";
 import { lengthOf } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { type Corpus, isSame, lettersOf, pairOf, WEIGHT } from "./corpus.ts";
@@ -192,9 +193,10 @@ const says = (alike: number, bits: number) =>
 
 /**
  * Which way a place in the text was reached: from the word before it; the same, but it was not heard; something else was
- * heard after it; from elsewhere in its surah, from another one, and from words that are no part of any.
+ * heard after it; from elsewhere in its surah, from another one, and from words that are no part of any; from further on in
+ * its verse.
  */
-const [NEXT_WORD, UNHEARD, OTHER, WITHIN, ACROSS, ENTER] = [0, 1, 2, 3, 4, 5];
+const [NEXT_WORD, UNHEARD, OTHER, WITHIN, ACROSS, ENTER, BACK] = [0, 1, 2, 3, 4, 5, 6];
 
 /** What a unit is: the word of the track at `at`, or none; `unit` is -1 for a word that was not heard. */
 interface Step {
@@ -209,6 +211,8 @@ function follow(track: Track, units: Unit[], start: number): Step[] {
   const ways = new Uint8Array(rows * columns);
   /** For each row: where the best way of each surah and of all of them ended before it, and the best one to leave from. */
   const best: Int32Array[] = [];
+  /** The same for each verse. Several can begin alike, and only when it goes on is it clear in which one a reciter went back. */
+  const bestIn: Int32Array[] = [];
   const exits = new Int32Array(rows).fill(-1);
   /** Whether what was heard is outside of the text since the word before (or came from `exits`). */
   const stays = new Uint8Array(rows);
@@ -219,6 +223,8 @@ function follow(track: Track, units: Unit[], start: number): Step[] {
   const blocks = surahStarts.length;
   const blockOf = new Int32Array(columns);
   surahStarts.forEach((start, b) => blockOf.fill(b, start, to[start]));
+  const verseOf = new Int32Array(columns);
+  for (let q = 1; q < columns; q++) verseOf[q] = verseOf[q - 1] + Number(track.opens[q]);
   const [PHRASE_START, SURAH_START, VERSE_START, WITHIN_PHRASE, WITHIN_VERSE] = [0, 1, 2, 3, 4];
   // A surah starts with the basmalah or without it.
   const kind = Uint8Array.from(track.surah, (surah, q) => {
@@ -271,17 +277,20 @@ function follow(track: Track, units: Unit[], start: number): Step[] {
   for (let i = 0; i < rows; i++) {
     const { speaks } = heard[i];
     const tops = new Int32Array(blocks + 1).fill(-1);
+    const ends = new Int32Array(track.verses).fill(-1);
     let [exit, exitScore] = [-1, -Infinity];
     for (let q = 0; q < columns; q++) {
       const score = last[q];
       if (score === -Infinity) continue;
-      const b = blockOf[q];
+      const [b, v] = [blockOf[q], verseOf[q]];
       if (tops[b] < 0 || score > last[tops[b]]) tops[b] = q;
+      if (ends[v] < 0 || score > last[ends[v]]) ends[v] = q;
       const left = score - (track.closes[q] ? LEAVE : BREAK_OFF);
       if (left > exitScore) [exit, exitScore] = [q, left];
     }
     for (let b = 0; b < blocks; b++) if (tops[b] >= 0 && (tops[blocks] < 0 || last[tops[b]] > last[tops[blocks]])) tops[blocks] = tops[b];
     best.push(tops);
+    bestIn.push(ends);
 
     const top = tops[blocks];
     const topScore = top < 0 ? -Infinity : last[top];
@@ -294,14 +303,17 @@ function follow(track: Track, units: Unit[], start: number): Step[] {
       const otherScore = top >= 0 && blockOf[top] === b ? -Infinity : topScore;
       const isNext = track.surah[surahStarts[b]] === follows;
       let [previous, before] = [-Infinity, -Infinity];
+      /** Where the best way of this verse ended. */
+      let end = -1;
       for (let q = surahStarts[b]; q < to[surahStarts[b]]; q++) {
         const place = kind[q];
         const opens = place <= VERSE_START;
         let score = previous;
         let way = NEXT_WORD;
-        const jump =
-          ownScore -
-          (opens ? (q <= own ? AGAIN : JUMP) + toVerse[Math.abs(ownAyah - ayah[q])] : q <= own && ayah[q] === ownAyah ? AGAIN_WITHIN : elsewhere);
+        if (opens) end = ends[verseOf[q]];
+        const back = end < q ? -Infinity : last[end] - (opens ? AGAIN : AGAIN_WITHIN);
+        if (back > score) [score, way] = [back, BACK];
+        const jump = ownScore - (opens ? (q <= own ? AGAIN : JUMP) + toVerse[Math.abs(ownAyah - ayah[q])] : elsewhere);
         if (jump > score) [score, way] = [jump, WITHIN];
         const cross = otherScore - (isNext && place === SURAH_START ? NEXT : crossing[place]);
         if (cross > score) [score, way] = [cross, ACROSS];
@@ -346,6 +358,7 @@ function follow(track: Track, units: Unit[], start: number): Step[] {
     }
     steps.push({ unit: i, at, alike: heard[i].alike[word[at]] });
     if (way === NEXT_WORD) at--;
+    else if (way === BACK) at = bestIn[i][verseOf[at]];
     else if (way === WITHIN) at = best[i][blockOf[at]];
     else if (way === ACROSS) at = best[i][blocks];
     else at = -1;
@@ -515,10 +528,12 @@ function piecesOf(track: Track, words: Word[], units: Unit[], steps: Step[]): Pi
     let end = at;
     while (!track.closes[end]) end++;
     const inside = !track.opens[at];
+    /** The time before it was a breath, if the reciter goes back within the verse. Only its first word is easily missed. */
+    const isBack = known && known.at >= at && known.at <= end && at > from + 1;
     const need = needed(from, at);
     const room = start - (result.at(-1)?.end ?? 0);
     const unknown = since.filter((p) => start - p.end < need + BESIDE);
-    if (room < ROOM * need || (unknown.length === 0 && (!inside || at - from > (end + 1 - from) * (1 - MOSTLY)))) return;
+    if (room < ROOM * need || (unknown.length === 0 && (!inside || isBack || at - from > (end + 1 - from) * (1 - MOSTLY)))) return;
     const begin = unknown.length ? Math.min(unknown[0].start, start - ROOM * need) : start - Math.min(room, need);
     since = since.filter((p) => !unknown.includes(p));
     result.push(...since);
@@ -551,10 +566,13 @@ const TOLERATED = 0.3;
 /** One time that a verse is recited: pieces, some of which say again what was said before. */
 function textOf(track: Track, pieces: Piece[]): Word[] {
   const again = new Set<Piece>();
+  /** What can't be shown, as the words after it were said before. */
+  const lost = new Set<Piece>();
+  /** Where the words are in a verse of which something is said again. */
+  const places = new Map<Piece, number>();
   /** The pieces of each time that a verse is recited. */
   const times: Piece[][] = [];
-  let open: { pieces: Piece[]; verse: string } | undefined;
-  /** Goes through one verse that is recited in several goes, and finds what was said twice. */
+  let open: { pieces: Piece[]; verse: string; /** Its last word was said. */ isOver: boolean } | undefined;
   const verseOf = (p: Piece) => `${track.from[p.at]} ${track.ayah[p.at]}`;
   for (const piece of pieces) {
     if (piece.at < 0) {
@@ -562,27 +580,22 @@ function textOf(track: Track, pieces: Piece[]): Word[] {
       continue;
     }
     const verse = verseOf(piece);
-    const last = open?.pieces.at(-1);
-    const whole = last && track.closes[last.at] && !track.opens[last.at];
-    if (!open || open.verse !== verse || (whole && track.opens[piece.at])) times.push((open = { verse, pieces: [] }).pieces);
+    const first = open?.pieces[0].at ?? 0;
+    // After its end, it starts anew with its first word. So it does where somebody who started in the middle goes back further.
+    if (!open || open.verse !== verse || piece.at < first || (open.isOver && piece.at === first)) times.push((open = { verse, pieces: [], isOver: false }).pieces);
     open.pieces.push(piece);
+    open.isOver ||= track.closes[piece.at] && !track.opens[piece.at];
   }
   for (const time of times) {
-    /** What is shown so far, in the order of the text. */
-    let shown: Piece[] = [];
-    for (let from = 0; from < time.length; ) {
-      let to = from + 1;
-      while (to < time.length && time[to].at === time[to - 1].at + 1) to++;
-      const go = time.slice(from, to);
-      const reached = shown.at(-1)?.at ?? -1;
-      if (go[0].at > reached) shown.push(...go);
-      else if (track.closes[go[go.length - 1].at] && go[go.length - 1].at === reached && go.length < shown.length) {
-        // The end of the verse was said again: it is over when that is.
-        shown = [...shown.filter((p) => p.at < go[0].at), ...go];
-      } else shown.push(...go.filter((p) => p.at > reached));
-      from = to;
+    const shown = shownOf(time);
+    if (shown.length < time.length) {
+      let first = time[0].at;
+      while (!track.opens[first]) first--;
+      for (const piece of time) {
+        places.set(piece, piece.at - first);
+        if (!shown.includes(piece)) (shown.some(({ at }) => at === piece.at) ? again : lost).add(piece);
+      }
     }
-    for (const piece of time) if (!shown.includes(piece)) again.add(piece);
 
     const lengths = (list: Piece[]) => list.reduce((sum, p) => sum + lengthOf(track.text[p.at]), 0);
     const unsure = shown.filter((p) => p.alike < CHANCE + CLEAR / 2);
@@ -600,6 +613,7 @@ function textOf(track: Track, pieces: Piece[]): Word[] {
     }
     outside = false;
     const verse = track.surah[at] !== NO_SURAH;
+    if (verse && lost.has(piece)) return [];
     return [
       {
         text: track.text[at],
@@ -609,6 +623,7 @@ function textOf(track: Track, pieces: Piece[]): Word[] {
         conf: alike < CHANCE + CLEAR / 2 ? UNSURE : 0,
         ...(opening.has(piece) && { para: true }),
         ...(verse && { quran: `${track.surah[at]}:${track.ayah[at]}` }),
+        ...(verse && places.has(piece) && { at: places.get(piece) }),
         ...(verse && again.has(piece) && { again: true }),
         ...(verse && piece.guessed && { guessed: true }),
       },

@@ -5,6 +5,7 @@ import {
   AudioSampleSink,
   AudioSampleSource,
   type CanvasSource,
+  type Conversion,
   getFirstEncodableAudioCodec,
   type InputAudioTrack,
   type InputVideoTrack,
@@ -96,6 +97,18 @@ export async function* writeSound(track: InputAudioTrack, parts: readonly Stretc
     }
     at += end - start;
   }
+}
+
+/** How much sound is copied at a time (s). */
+const COPIED = 5;
+
+/** Copies the sound of a file beside the pictures, a little at a time. All at once, it would have to wait for them in memory. */
+export async function* writeCopy(copy: Pick<Conversion, "execute">, length: number): Writer {
+  for (let until = COPIED; until < length; until += COPIED) {
+    await copy.execute({ until });
+    yield until;
+  }
+  await copy.execute();
 }
 
 /** How sound is written: as AAC wherever this browser can, since it plays everywhere. */

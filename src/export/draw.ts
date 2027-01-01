@@ -1,4 +1,4 @@
-import { type Cue, cueAt } from "../pipeline/cues.ts";
+import { type Cue, cueAt, spokenAt, spokenIn } from "../pipeline/cues.ts";
 import type { Word } from "../pipeline/types.ts";
 import type { FrameShape } from "../state/library.ts";
 import { arabicFont, latinFont, nearestWeight } from "../style/fonts.ts";
@@ -43,6 +43,13 @@ export function resolutionsFor(picture: Frame | undefined, shape: FrameShape): E
   return ["original", ...SIZES.filter(isOther)];
 }
 
+/** What is best for most. Letters can't be sharper than the picture they are on, so one with less than 1080p is enlarged. */
+export function usualResolution(picture: Frame | undefined, shape: FrameShape): ExportResolution {
+  if (!picture) return "1080p";
+  const isSmall = outputDimensions(picture, shape, "1080p").width > picture.width;
+  return isSmall && resolutionsFor(picture, shape).includes("1080p") ? "1080p" : "original";
+}
+
 /** Computes the aspect-ratio-preserving destination rectangle to draw `src` into `dst` (contain fit). */
 export function containRect(
   srcWidth: number,
@@ -77,12 +84,8 @@ export function parseClock(text: string): number | null {
 }
 
 /** Index of the spoken word inside `cue` at `time`, matching `Overlay.tsx`. */
-export function spokenWordAt(words: Word[], cue: Cue, time: number, highlight: SubtitleStyle["highlight"]): number {
-  if (highlight === "none") return -1;
-  let i = cue.from;
-  while (i + 1 < cue.to && words[i + 1].start <= time) i++;
-  return i;
-}
+export const spokenWordAt = (words: Word[], cue: Cue, time: number, highlight: SubtitleStyle["highlight"]): number =>
+  highlight === "none" ? -1 : spokenAt(words, cue, time);
 
 /** So many pictures a second show a subtitle that appears or goes. */
 const FADE_RATE = 30;
@@ -111,12 +114,13 @@ export function audioFrameTimes(
     if (cue.start >= to) break;
     push(cue.start);
     push(cue.end);
-    const [appearing, going] = fadesOf(cue, style);
-    for (let i = 1; i <= Math.ceil(appearing * FADE_RATE); i++) push(cue.start + Math.min(appearing, i / FADE_RATE));
-    for (let i = 0; i < Math.ceil(going * FADE_RATE); i++) push(cue.end - going + i / FADE_RATE);
-    if (style.highlight !== "none") {
-      for (let i = cue.from + 1; i < cue.to; i++) push(words[i].start);
+    // What stays for several subtitles comes with the first of them.
+    for (const shown of cue.stays?.start === cue.start ? [cue, cue.stays] : [cue]) {
+      const [appearing, going] = fadesOf(shown, style);
+      for (let i = 1; i <= Math.ceil(appearing * FADE_RATE); i++) push(shown.start + Math.min(appearing, i / FADE_RATE));
+      for (let i = 0; i < Math.ceil(going * FADE_RATE); i++) push(shown.end - going + i / FADE_RATE);
     }
+    if (style.highlight !== "none") for (const { start } of spokenIn(words, cue)) push(start);
   }
   raw.sort((a, b) => a - b);
 
@@ -215,6 +219,16 @@ export function cueBounds(placed: Placed, style: SubtitleStyle, frame: Frame): R
   const x2 = Math.min(frame.width, Math.ceil(right + padX));
   const y2 = Math.min(frame.height, Math.ceil(bottom + padY));
   return { x, y, width: Math.max(0, x2 - x), height: Math.max(0, y2 - y) };
+}
+
+/** A subtitle in two: what stands below a verse, with the box around it, and the verse. */
+function inTwo({ boxes, lines }: Placed): [below: Placed, verse: Placed] {
+  const isBelow = (line: Placed["lines"][number]) => line.words[0].below === true;
+  // There are two boxes where these are apart, that of the verse first.
+  return [
+    { boxes: boxes.slice(-1), lines: lines.filter(isBelow) },
+    { boxes: boxes.slice(0, -1), lines: lines.filter((line) => !isBelow(line)) },
+  ];
 }
 
 function unionRect(a: Rect | null, b: Rect | null): Rect | null {
@@ -416,13 +430,30 @@ export class SubtitlePainter {
 
   /** Composites only the active subtitle's dirty rectangle onto `target`. Returns true if anything was drawn. */
   paint(target: Canvas2D, time: number): boolean {
-    const { cueIndex } = this.prepare(time);
-    const d = this.dirty;
-    if (cueIndex < 0 || !this.overlay || !d || d.width <= 0 || d.height <= 0) return false;
+    const { cueIndex, spokenIndex } = this.prepare(time);
+    const { overlay, ctx, dirty: d } = this;
+    if (cueIndex < 0 || !overlay || !ctx || !d || d.width <= 0 || d.height <= 0) return false;
     // All of it at once: on its own, a letter that can be seen through would show its outline.
-    target.globalAlpha = presenceAt(this.cues[cueIndex], time, this.style);
-    target.drawImage(this.overlay, d.x, d.y, d.width, d.height, d.x, d.y, d.width, d.height);
-    target.globalAlpha = 1;
+    const put = (presence: number) => {
+      target.globalAlpha = presence;
+      target.drawImage(overlay, d.x, d.y, d.width, d.height, d.x, d.y, d.width, d.height);
+      target.globalAlpha = 1;
+    };
+    const cue = this.cues[cueIndex];
+    const own = presenceAt(cue, time, this.style);
+    const below = cue.stays ? presenceAt(cue.stays, time, this.style) : own;
+    if (own === below) {
+      put(own);
+      return true;
+    }
+    // What stands below the verse stays while that changes.
+    inTwo(this.placed[cueIndex]).forEach((part, i) => {
+      ctx.clearRect(d.x, d.y, d.width, d.height);
+      drawSubtitle(ctx, part, this.style, this.frame, spokenIndex, this.metrics);
+      put(i === 0 ? below : own);
+    });
+    // The next picture has both again.
+    this.lastCue = -2;
     return true;
   }
 

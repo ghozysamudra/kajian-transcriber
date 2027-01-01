@@ -6,7 +6,6 @@ import { citationLang } from "../quran/quote.ts";
 import { passageName, passagesOf, rowsOf } from "../quran/rows.ts";
 import { citation } from "../quran/surahs.ts";
 import { QURAN_FONT, SPARE_FONT, writtenIn } from "../style/fonts.ts";
-import { paragraphs } from "./plain.ts";
 import { zip } from "./zip.ts";
 
 // The transcript as a Word document, which Google Docs, Pages and LibreOffice open as well. Its looks are in styles, so that
@@ -98,8 +97,6 @@ export function manuscript({ title, words: heard, options, commentary, recited, 
   const words = heard.filter((w) => !w.again);
   const main = citationLang(words, commentary.lang);
   const list = [plainly("Title", title, main)];
-  if (!options.ayahs) return [...list, ...paragraphs(words).map(({ from, to }) => spoken(words.slice(from, to)))];
-
   const rows = rowsOf(words);
   const headings = new Map((recited ? passagesOf(rows) : []).map((passage) => [passage.first, passageName(passage)]));
   const ayahs = ayahsIn(words);
@@ -186,7 +183,7 @@ const styles = (main: Lang) =>
 <w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/><w:unhideWhenUsed/></w:style>
 ${style("Title", "Title", false, `<w:keepNext/>${space(0, 18, 1)}`, `<w:b/><w:bCs/>${size(20, 26)}`)}
 ${style("Heading1", "heading 1", false, `<w:keepNext/><w:keepLines/>${space(20, 8, 1)}<w:outlineLvl w:val="0"/>`, `<w:b/><w:bCs/>${size(14, 18)}`)}
-${style("Ayah", "Quran Verse", true, `<w:bidi/>${space(6, 4)}`, size(22, 22))}
+${style("Ayah", "Quran Verse", true, `<w:bidi/>${space(6, 4)}`, size(26, 26))}
 ${style("Meaning", "Quran Translation", true, space(0, 14), "")}
 ${style("Note", "Credit", true, space(18, 0), `${QUIET}${size(9, 12)}`)}
 ${style("Footer", "footer", false, `${space(0, 0, 1)}<w:jc w:val="center"/>`, `${QUIET}${size(9, 12)}`)}

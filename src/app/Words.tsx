@@ -1,5 +1,6 @@
 import { cn } from "@cloudflare/kumo";
-import { Fragment, type RefObject, useEffect } from "react";
+import { Fragment, type RefObject, useEffect, useMemo } from "react";
+import { type Saying, sayingsOf } from "../pipeline/repeats.ts";
 import { isUnsure, readsRightToLeft, scriptRuns } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { currentTime, onTick, playback, usePlayback } from "../state/playback.ts";
@@ -85,26 +86,27 @@ export const useLeftBehind = () => {
   return usePlayback((s) => s.playing) && !on;
 };
 
-/** The last word that has started, or -1. */
-function wordAt(words: Word[], time: number): number {
-  let [low, high] = [0, words.length];
+/** The word that was started last, or -1. */
+function wordAt(said: Saying[], time: number): number {
+  let [low, high] = [0, said.length];
   while (low < high) {
     const mid = (low + high) >> 1;
-    if (words[mid].start <= time) low = mid + 1;
+    if (said[mid].start <= time) low = mid + 1;
     else high = mid;
   }
-  return low - 1;
+  return said[low - 1]?.index ?? -1;
 }
 
 /** Marks the word being spoken in a list of `Words`, and keeps it in view while playing. */
 export function useSpokenWord(list: RefObject<HTMLElement | null>, words: Word[]) {
+  const said = useMemo(() => sayingsOf(words), [words]);
   useEffect(() => {
     const root = list.current;
     if (!root) return;
     let last = -1;
     let element: Element | null = null;
     const update = () => {
-      const at = wordAt(words, currentTime());
+      const at = wordAt(said, currentTime());
       if (at === last && element?.isConnected) return;
       last = at;
       element?.removeAttribute("data-on");

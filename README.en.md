@@ -4,7 +4,7 @@
 
 [![Kajian Transcriber turns kajian into text and subtitles, without uploading them. Indonesian, Arabic and English; recognizes Quran verses; translates subtitles; correct, find and replace text; cut recordings; subtitle styles; backgrounds, images and texts; export videos in up to 4K; SRT, VTT, ASS, TXT and Word.](public/og.png)](https://srt.syameela.id/)
 
-**[Open the app](https://srt.syameela.id/)** · Version 1.3 ([changelog](https://srt.syameela.id/changelog))
+**[Open the app](https://srt.syameela.id/)** · Version 1.3.1 ([changelog](https://srt.syameela.id/changelog))
 
 Turns a long recording that mixes Indonesian, Arabic and English into a transcript and subtitles. Everything runs in the
 browser with WebAssembly: the recording never leaves the device.
@@ -50,9 +50,12 @@ already in this repository, in `public/quran`.
 - **Shows verses as a mushaf does.** Every verse has one subtitle with its number, an Indonesian or English translation
   and its reference; each can be turned off. The time of each word is found in the sound of the recitation itself, so the
   subtitle appears as soon as the reciter's voice is heard, is not cut up by breaths, and stays until the voice ends.
-- **Previews and styles them** on the video itself: fonts for Latin and Arabic letters (Arabic starts out in LPMQ Isep
-  Misbah, the font of the Indonesian Ministry of Religious Affairs for the Quran), size, colors, outline, shadow, a box
-  with its padding, a mark on the word being spoken, and subtitles that fade in and out. Drag the subtitle to place it.
+  If only a part of a verse is recited, for example because the recording starts in the middle of it, the translation is
+  that of this part. Verses can also go by in shorter subtitles, while the translation stays until the verse is over.
+- **Previews and styles them** on the video itself: fonts for Latin and Arabic letters (Arabic starts out in KFGQPC
+  Uthman Taha Naskh, by the King Fahd Glorious Quran Printing Complex in Madinah), size, colors, outline, shadow, a box
+  with its padding, a mark on the word being spoken, which goes back with a reciter who repeats a passage, and subtitles
+  that fade in and out. Drag the subtitle to place it.
   Set how far an ayah is from its translation, or put them in different places, for example the ayah in the middle and the
   translation at the bottom.
 - **Adds texts of your own,** such as a title, the speaker's name or your account. Every text has its own font, size,
@@ -62,6 +65,8 @@ already in this repository, in `public/quran`.
   front of it as layers: drag them to move them, drag a corner to resize them, change their order, and set when each is
   seen. A dark gradient behind the subtitles keeps them easy to read on a bright picture. A video recording can also be
   placed in a 16:9, 9:16 or 1:1 frame. All of it is in the exported MP4.
+- **Gives a recitation the sound of a studio murottal.** In Murottal mode, choose the reverb of a studio or a mosque, or an
+  echo, and how strong it is. It is heard in the preview and saved in the MP4. The recording itself stays as it is.
 - **Translates with your own Gemini API key (BYOK).** Translate Arabic, Indonesian or English transcripts into any of
   the three languages using a free Google AI Studio key, with an in-app step-by-step guide to create one. Translations
   live as separate editable tracks alongside the original transcript and work with preview and every export format.
@@ -72,7 +77,8 @@ already in this repository, in `public/quran`.
   while the transcript is open.
 - **Exports** MP4 video up to 4K with the styled subtitles burned in (full recording or a clip, for both video and
   audio-only files), plus SRT, VTT, ASS (with fonts, colors and position), a Word document, which Google Docs opens too,
-  and plain text, with or without times.
+  and plain text, with or without times. A small recording is enlarged to 1080p, unless you choose another size, so that
+  the subtitles on it are sharp.
 
 Transcripts are kept in the browser. The recording is not copied. Chrome and Edge keep a link to the file,
 so it opens again after a reload, sometimes after asking for permission. In Safari and Firefox, choose the file again.
@@ -116,15 +122,20 @@ recording, and [`src/pipeline`](src/pipeline) decides what to believe:
   are sometimes off by a word or two, and hadith worded like a verse can be suggested too. So check every suggestion. The
   text follows the reading of Hafs from Asim.
 - **Murottal.** In 20 recitations by eight reciters, every verse was recognized in order. In the first 100 seconds of each,
-  half of 186 verses started within 0.12 seconds of the published times, nine out of ten within 0.4 seconds. Verses that
-  are recited again are not shown twice. Recitations with much noise, several people, or a reading other than that of Hafs
-  were hardly tested or not at all, so check the verses before publishing.
+  half of 186 verses started within 0.12 seconds of the published times, nine out of ten within 0.4 seconds. What a
+  reciter repeats within a verse is not written twice: the subtitle goes back with the voice. Recitations with much noise,
+  several people, or a reading other than that of Hafs were hardly tested or not at all, so check the verses before
+  publishing. Check the translation of verses that are recited in part, too: which part of it belongs to them is worked
+  out from its length and its punctuation.
 - **Times of verses.** In six measured recitations with published word times, half of 532 words were off by at most 0.03
   seconds, and nine out of ten by at most 0.13 seconds, after taking off the constant shift in the published times of each
   reciter (0.02 to 0.2 seconds). With strong artificial echo, about three quarters of the words were within 0.2 seconds.
   Very slow recitation with echo can still be off by more than a second. The model was made for the reading of Hafs; that of
   Ad-Duri was only tried on two short pieces. Two minutes of recitation take about five seconds on a 4-core server. It
   only works while the file is open and the verse has been placed.
+- **Exported videos.** In 1080p with 30 pictures a second, High takes up to about 120 MB per minute and Standard half of
+  that, and much less where little moves. Chrome and Edge save straight to disk. Safari and Firefox hold the file in memory,
+  so a video of more than about 16 minutes gets a lower bitrate there in High, and one of more than about 6 on a phone.
 - **Harakat.** Arabic is written without vowel signs, except verses, which have the text of the Quran.
 
 ## Put it on a server
@@ -162,7 +173,7 @@ in your own and change its address in `vite.config.ts`.
 
 `npm test` runs the tests, `npm run typecheck` the type check.
 
-For a new version, change it in `package.json` (`npm version --no-git-tag-version 1.3.0`) and describe it at the top of
+For a new version, change it in `package.json` (`npm version --no-git-tag-version 1.3.1`) and describe it at the top of
 [`src/app/releases.ts`](src/app/releases.ts), in both languages. The site shows both; a test checks that they match. A
 major version, such as 1.3, also has a picture: write there what its tiles say, choose their icons in
 [`scripts/build-pictures.mjs`](scripts/build-pictures.mjs), and run that script. It draws `public/og.png` too.
@@ -182,7 +193,10 @@ verses is made. The word lists in `src/pipeline` come from
 [Tanzil Project](https://tanzil.net), is under CC BY 3.0 and must not be changed. Its two translations, by the
 Indonesian Ministry of Religious Affairs and Saheeh International, come from [QuranEnc.com](https://quranenc.com). They
 must not be changed either, and have to follow the latest version: replace the CSV file, then the version in
-`src/quran/meaning.ts`, `src/app/works.ts` and `src/licenses/quranenc.txt`. The font LPMQ Isep Misbah
+`src/quran/meaning.ts`, `src/app/works.ts` and `src/licenses/quranenc.txt`. The font KFGQPC Uthman Taha Naskh
+in `src/fonts` comes from the [King Fahd Glorious Quran Printing Complex](https://qurancomplex.gov.sa/fonts). It can be
+distributed free of charge, but must not be sold or changed, so it isn't compressed to WOFF2 either
+([details](src/licenses/kfgqpc-naskh.txt)). The font LPMQ Isep Misbah
 in `src/fonts` is by the Lajnah Pentashihan Mushaf Al-Qur'an of the same ministry, which states that developers of Quran
 apps and the general public can use it free of charge; it comes without a license text
 ([details](src/licenses/lpmq-isep-misbah.txt)). Everything else the app

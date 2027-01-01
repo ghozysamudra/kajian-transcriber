@@ -3,7 +3,7 @@ import { CUE_DEFAULTS } from "../pipeline/cues.ts";
 import type { Word } from "../pipeline/types.ts";
 import { PRESETS, STYLE_DEFAULTS, takenApart } from "../style/style.ts";
 import { activeWordsOf } from "./cues.ts";
-import { loadSettings, type Project } from "./library.ts";
+import { loadSettings, type Project, saveSettings } from "./library.ts";
 import {
   canGoTo,
   closeProject,
@@ -16,6 +16,7 @@ import {
   session,
   setBackground,
   setCueOptions,
+  setEffect,
   setPlace,
   setShape,
   setStyle,
@@ -76,6 +77,7 @@ describe("undoing", () => {
       [() => setCueOptions({ limit: "characters" }), () => now().cues.limit],
       [() => setShape("9:16"), () => now().shape],
       [() => setBackground({ kind: "linear" }), () => now().background?.kind],
+      [() => setEffect({ kind: "studio" }), () => now().effect],
       [() => rename("Kajian Subuh"), () => now().name],
       [() => leaveAsHeard(1, 3), () => now().leftAsHeard],
     ];
@@ -91,7 +93,7 @@ describe("undoing", () => {
       undo();
       expect(changes[i][1]()).toEqual(before[i]);
     }
-    expect(now()).toEqual({ ...project(), activeTrack: "original", leftAsHeard: undefined, background: undefined, framed: undefined });
+    expect(now()).toEqual({ ...project(), activeTrack: "original", leftAsHeard: undefined, background: undefined, effect: undefined, framed: undefined });
     for (const _ of changes) redo();
     expect(now()).toEqual({ ...last, activeTrack: "original" });
     expect(session.get().future).toEqual([]);
@@ -240,8 +242,21 @@ describe("the next recording", () => {
     session.set({ project: project({ murottal: { heard: [] } }) });
     setBackground({ color: "#123456" });
     setStyle({ size: 8 });
-    const { murottal, style, background } = loadSettings();
+    setEffect({ kind: "mosque" });
+    setEffect({ amount: 0.5 });
+    const { murottal, style, background, effect } = loadSettings();
     expect([murottal.style.size, murottal.background?.color, style.size, background]).toEqual([8, "#123456", STYLE_DEFAULTS.size, undefined]);
+    expect([murottal.effect, effect]).toEqual([{ kind: "mosque", amount: 0.5 }, undefined]);
+  });
+
+  test("has the font that verses have now, unless another one was chosen since", () => {
+    const misbah = (arabicScale: number) => ({ arabicFont: "LPMQ Isep Misbah", arabicScale });
+    const saved = { style: misbah(1.35), murottal: { style: misbah(1.75) } };
+    const fonts = () => [loadSettings().style, loadSettings().murottal.style].map(({ arabicFont, arabicScale }) => [arabicFont, arabicScale]);
+    localStorage.setItem("kajian-settings", JSON.stringify({ ...saved, format: 2 }));
+    expect(fonts()).toEqual([["KFGQPC Uthman Taha Naskh", 1.6], ["KFGQPC Uthman Taha Naskh", 2.1]]);
+    saveSettings(saved as unknown as Parameters<typeof saveSettings>[0]);
+    expect(fonts()).toEqual([["LPMQ Isep Misbah", 1.35], ["LPMQ Isep Misbah", 1.75]]);
   });
 
   test("doesn't get what was chosen around a picture", () => {

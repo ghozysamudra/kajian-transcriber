@@ -4,7 +4,7 @@
 
 [![Kajian Transcriber: kajian jadi teks dan subtitle, tanpa diunggah. Bahasa Indonesia, Arab, dan Inggris; ayat Al-Qur’an dikenali; terjemahkan subtitle; koreksi, cari, dan ganti teks; potong rekaman; atur gaya subtitle; latar, gambar, dan teks; ekspor video sampai 4K; SRT, VTT, ASS, TXT, dan Word.](public/og.png)](https://srt.syameela.id/)
 
-**[Buka aplikasinya](https://srt.syameela.id/)** · Versi 1.3 ([riwayat versi](https://srt.syameela.id/changelog))
+**[Buka aplikasinya](https://srt.syameela.id/)** · Versi 1.3.1 ([riwayat versi](https://srt.syameela.id/changelog))
 
 Mengubah rekaman panjang yang mencampur bahasa Indonesia, Arab, dan Inggris menjadi transkrip dan subtitle. Semuanya
 berjalan di browser dengan WebAssembly: rekaman tidak pernah meninggalkan perangkat Anda.
@@ -50,11 +50,14 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
   atau dua baris, dan di mana subtitle baru dimulai. Setiap subtitle bisa dipisah, digabung, dan diedit.
 - **Menampilkan ayat seperti dalam mushaf.** Setiap ayat mendapat satu subtitle dengan nomornya, terjemahan Indonesia atau
   Inggris, dan rujukannya; masing-masing bisa dimatikan. Waktu setiap katanya dicari langsung dalam suara bacaan, sehingga
-  subtitle muncul begitu suara qari terdengar, tidak terpotong jeda napas, dan tampil sampai suaranya berhenti.
+  subtitle muncul begitu suara qari terdengar, tidak terpotong jeda napas, dan tampil sampai suaranya berhenti. Jika hanya
+  sebagian ayat yang dibaca, misalnya karena rekamannya dimulai di tengah ayat, terjemahan yang tampil adalah terjemahan
+  bagian itu. Ayat juga bisa dibagi menjadi subtitle yang lebih pendek, sedangkan terjemahannya tetap tampil sampai ayatnya
+  selesai.
 - **Melihat pratinjau dan mengatur gayanya** langsung di atas video: font untuk huruf Latin dan Arab (bawaan untuk Arab:
-  LPMQ Isep Misbah, font Al-Qur'an dari Kementerian Agama RI), ukuran, warna, garis tepi, bayangan, kotak beserta
-  padding-nya, penanda pada kata yang sedang diucapkan, serta subtitle yang muncul dan hilang perlahan (fade). Seret
-  subtitle untuk memindahkannya. Jarak antara ayat dan terjemahannya bisa diatur, atau keduanya dipisah, misalnya ayat di
+  KFGQPC Uthman Taha Naskh dari Kompleks Percetakan Al-Qur'an Raja Fahd di Madinah), ukuran, warna, garis tepi, bayangan, kotak beserta
+  padding-nya, penanda pada kata yang sedang diucapkan, yang ikut mundur ketika qari mengulang bacaannya, serta subtitle yang
+  muncul dan hilang perlahan (fade). Seret subtitle untuk memindahkannya. Jarak antara ayat dan terjemahannya bisa diatur, atau keduanya dipisah, misalnya ayat di
   tengah dan terjemahannya di bawah.
 - **Menambahkan teks sendiri,** seperti judul kajian, nama ustadz, atau nama akun. Setiap teks punya font, ukuran, warna,
   jarak baris dan huruf, perataan, serta garis tepi, bayangan, atau kotaknya sendiri, dan kata Arab di dalamnya memakai
@@ -64,6 +67,8 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
   sebagai lapisan: seret untuk memindahkannya, tarik sudutnya untuk mengubah ukurannya, atur urutannya, dan tentukan kapan
   masing-masing tampil. Gradasi gelap di belakang subtitle menjaga teksnya tetap mudah dibaca di atas gambar yang terang.
   Rekaman video juga bisa ditaruh dalam bingkai 16:9, 9:16, atau 1:1. Semuanya ikut dalam video MP4 yang diekspor.
+- **Memberi bacaan suara seperti murottal studio.** Di mode Murottal, pilih gaung studio, gaung masjid, atau gema, lalu
+  atur kekuatannya. Efeknya terdengar di pratinjau dan ikut dalam video MP4. Rekaman aslinya tidak berubah.
 - **Menerjemahkan dengan kunci API Gemini sendiri (BYOK).** Terjemahkan transkrip Arab, Indonesia, atau Inggris ke bahasa
   lain memakai kunci Google AI Studio gratis, lengkap dengan panduan langkah demi langkah di dalam aplikasi. Hasil
   terjemahan disimpan sebagai jalur terpisah yang dapat diedit, dipratinjau, dan diekspor ke semua format.
@@ -75,7 +80,8 @@ dicocokkan dengan checksum-nya. Setelah itu tidak ada lagi yang membutuhkan inte
   langkah selama transkripnya terbuka.
 - **Mengekspor** video MP4 sampai 4K dengan subtitle bergaya yang menyatu dengan gambar (rekaman penuh atau klip, untuk
   file video maupun audio saja), juga SRT, VTT, ASS (dengan font, warna, dan posisi), dokumen Word yang juga dibuka oleh
-  Google Docs, serta teks biasa dengan atau tanpa waktu.
+  Google Docs, serta teks biasa dengan atau tanpa waktu. Rekaman yang kecil diperbesar ke 1080p, kecuali Anda memilih ukuran
+  lain, agar subtitle di atasnya tajam.
 
 Transkrip disimpan di browser. Rekamannya tidak disalin. Chrome dan Edge menyimpan tautan ke filenya, sehingga rekaman
 terbuka lagi setelah halaman dimuat ulang, kadang setelah meminta izin. Di Safari dan Firefox, pilih kembali filenya.
@@ -123,14 +129,20 @@ Karena itu ketiganya mendengarkan seluruh rekaman, lalu [`src/pipeline`](src/pip
   mengikuti riwayat Hafs dari Ashim.
 - **Murottal.** Dalam 20 bacaan dari delapan qari, semua ayat dikenali secara berurutan. Dalam 100 detik pertama setiap
   bacaan, separuh dari 186 ayat dimulai paling banyak 0,12 detik dari waktu yang dipublikasikan, dan sembilan dari sepuluh
-  paling banyak 0,4 detik. Ayat yang diulang tidak ditampilkan dua kali. Bacaan yang bising, dibaca beberapa orang, atau
-  memakai riwayat selain Hafs hampir belum atau belum diuji, jadi periksa ayatnya sebelum diterbitkan.
+  paling banyak 0,4 detik. Bagian ayat yang diulang qari tidak ditulis dua kali: subtitlenya ikut mundur bersama suaranya.
+  Bacaan yang bising, dibaca beberapa orang, atau memakai riwayat selain Hafs hampir belum atau belum diuji, jadi periksa
+  ayatnya sebelum diterbitkan. Periksa juga terjemahan ayat yang dibaca sebagian: bagian yang sesuai diperkirakan dari
+  panjang dan tanda bacanya.
 - **Waktu ayat.** Dalam enam bacaan murattal dengan waktu kata yang sudah dipublikasikan, separuh dari 532 kata meleset
   paling banyak 0,03 detik, dan sembilan dari sepuluh paling banyak 0,13 detik, setelah dikurangi selisih tetap waktu
   terbitan setiap qari (0,02 sampai 0,2 detik). Dengan gema buatan yang kuat, sekitar tiga perempat kata berada dalam
   0,2 detik. Bacaan yang sangat lambat dan bergema masih bisa meleset lebih dari satu detik. Modelnya dibuat untuk riwayat Hafs;
   riwayat Ad-Duri baru dicoba pada dua potongan bacaan. Dua menit bacaan memerlukan sekitar lima detik di server 4 inti.
   Ini hanya bekerja jika filenya terbuka dan ayatnya sudah dipasang.
+- **Video hasil ekspor.** Pada 1080p dengan 30 gambar per detik, kualitas Tinggi memerlukan paling banyak sekitar 120 MB per
+  menit dan Standar separuhnya, dan jauh lebih sedikit jika gambarnya jarang bergerak. Chrome dan Edge menyimpan langsung ke
+  disk. Safari dan Firefox menahan filenya di memori, sehingga di sana video kualitas Tinggi yang lebih panjang dari sekitar
+  16 menit, atau sekitar 6 menit di ponsel, mendapat bitrate yang lebih rendah.
 - **Harakat.** Teks Arab ditulis tanpa harakat, kecuali ayat, yang memakai teks Al-Qur'an.
 
 ## Memasang di server
@@ -169,7 +181,7 @@ dengan milik Anda, lalu sesuaikan alamatnya di `vite.config.ts`.
 
 `npm test` menjalankan pengujian, `npm run typecheck` memeriksa tipe.
 
-Untuk versi baru, ubah nomornya di `package.json` (`npm version --no-git-tag-version 1.3.0`) dan jelaskan isinya di bagian
+Untuk versi baru, ubah nomornya di `package.json` (`npm version --no-git-tag-version 1.3.1`) dan jelaskan isinya di bagian
 atas [`src/app/releases.ts`](src/app/releases.ts), dalam kedua bahasa. Situs menampilkan keduanya; sebuah pengujian
 memastikan nomornya cocok. Versi utama, seperti 1.3, juga punya gambar: tulis isi petaknya di sana, pilih ikonnya di
 [`scripts/build-pictures.mjs`](scripts/build-pictures.mjs), lalu jalankan skrip itu. Skrip yang sama menggambar
@@ -189,8 +201,10 @@ TinyASR berada di bawah Apache License 2.0, begitu juga
 [Tanzil Project](https://tanzil.net), berada di bawah CC BY 3.0, dan tidak boleh diubah. Kedua terjemahannya, dari
 Kementerian Agama RI dan Saheeh International, berasal dari [QuranEnc.com](https://quranenc.com). Isinya juga tidak boleh
 diubah, dan versinya perlu mengikuti versi terbaru: ganti file CSV-nya, lalu sesuaikan nomor versi di
-`src/quran/meaning.ts`, `src/app/works.ts`, dan `src/licenses/quranenc.txt`. Font LPMQ Isep Misbah di
-`src/fonts` dibuat oleh Lajnah Pentashihan Mushaf Al-Qur'an dari kementerian yang sama, yang menyatakan bahwa pengembang
+`src/quran/meaning.ts`, `src/app/works.ts`, dan `src/licenses/quranenc.txt`. Font KFGQPC Uthman Taha Naskh di `src/fonts`
+berasal dari [Kompleks Percetakan Al-Qur'an Raja Fahd](https://qurancomplex.gov.sa/fonts) dan boleh dibagikan secara gratis,
+tetapi tidak boleh dijual atau diubah, termasuk dikompresi ke WOFF2 ([rincian](src/licenses/kfgqpc-naskh.txt)). Font LPMQ Isep
+Misbah di `src/fonts` dibuat oleh Lajnah Pentashihan Mushaf Al-Qur'an dari kementerian yang sama, yang menyatakan bahwa pengembang
 aplikasi Al-Qur'an dan masyarakat umum boleh memakainya secara gratis; font ini tidak disertai teks lisensi
 ([rincian](src/licenses/lpmq-isep-misbah.txt)). Semua karya lain
 yang dimuat aplikasi ini tercantum di [`src/app/works.ts`](src/app/works.ts) dan ditampilkan di [halaman lisensi](https://srt.syameela.id/licenses).

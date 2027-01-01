@@ -131,7 +131,7 @@ function lookUp(project: Project): Promise<void> {
   const { lang, translated, facts: known } = commentaryOf(project);
   if (looked.words === words && looked.cues === cues && looked.lang === lang) return looked.loading;
   const isKnown = (ref: string) => (translated ? known.get(ref)?.meaning[lang] !== undefined : known.has(ref));
-  const refs = cues.ayahs ? [...new Set(words.flatMap((w) => (w.quran && !isKnown(w.quran) ? [w.quran] : [])))] : [];
+  const refs = [...new Set(words.flatMap((w) => (w.quran && !isKnown(w.quran) ? [w.quran] : [])))];
   const load = async () => {
     const reply = await ask({ refs, lang: translated ? lang : undefined });
     if (!("facts" in reply)) return;

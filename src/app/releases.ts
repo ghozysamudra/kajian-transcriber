@@ -16,6 +16,30 @@ export interface Release {
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.3.1",
+    date: "2027-01-01",
+    changes: {
+      id: [
+        "Ayat yang dibaca sebagian, misalnya mulai dari tengah, kini juga punya terjemahan: bagian terjemahan yang sesuai dengan bacaannya.",
+        "Jika “Satu subtitle per ayat” dimatikan, ayat dibagi menurut batas kata dan karakter, sedangkan terjemahan dan rujukannya tetap tampil sampai ayatnya selesai.",
+        "Saat qari mengulang bacaan, penanda kata ikut mundur ke kata yang diulang, juga dalam video MP4 dan file subtitle. Untuk transkrip yang sudah ada, pilih Buat ulang subtitle sekali.",
+        "Efek suara untuk rekaman bacaan: Studio, Masjid, atau Gema, dengan kekuatan yang bisa diatur. Efeknya terdengar di pratinjau dan ikut dalam video MP4, sedangkan rekaman aslinya tidak berubah.",
+        "Video MP4 lebih tajam: bitrate-nya lebih dari dua kali lipat, dan rekaman yang kecil langsung diekspor dalam 1080p supaya subtitle-nya tajam. Perkiraan ukuran file tampil sebelum Anda mengekspor. Di Safari dan Firefox, video yang panjang mendapat bitrate yang lebih rendah.",
+        "Font bawaan baru untuk ayat: KFGQPC Uthman Taha Naskh dari Kompleks Percetakan Al-Qur’an Raja Fahd di Madinah. LPMQ Isep Misbah tetap bisa dipilih, dan font yang Anda pilih sendiri tidak berubah.",
+        "Memperbaiki kecerahan gambar yang berubah di setiap jeda antarsubtitle dalam video MP4.",
+      ],
+      en: [
+        "Verses that are recited in part, such as from the middle, now have a translation too: the part of it that belongs to what is recited.",
+        "With “One subtitle per verse” off, verses are divided by the word and character limits, while their translation and reference stay until the verse is over.",
+        "When the reciter repeats a passage, the marked word goes back with them, also in MP4 videos and subtitle files. For transcripts you already have, choose Regenerate subtitles once.",
+        "Voice effects for recitations: Studio, Mosque or Echo, as strong as you like. You hear them in the preview and they are in MP4 videos, while the recording itself stays unchanged.",
+        "Sharper MP4 videos: their bitrate is more than twice as high, and small recordings are exported in 1080p from the start, for sharp subtitles. The expected file size is shown before you export. In Safari and Firefox, long videos get a lower bitrate.",
+        "A new default font for verses: KFGQPC Uthman Taha Naskh, by the King Fahd Glorious Quran Printing Complex in Madinah. LPMQ Isep Misbah can still be chosen, and a font you chose yourself stays.",
+        "Fixes the brightness of the picture, which changed in every pause between subtitles in MP4 videos.",
+      ],
+    },
+  },
+  {
     version: "1.3",
     date: "2027-01-01",
     picture: {

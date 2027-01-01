@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { buildCues, CUE_DEFAULTS, cueLines } from "../pipeline/cues.ts";
+import { ayahsIn } from "../pipeline/ayahs.ts";
+import { buildCues, CUE_DEFAULTS, cueLines, cueStats, spokenAt, spokenIn, withoutReturns } from "../pipeline/cues.ts";
+import { folded } from "../pipeline/repeats.ts";
 import { isArabic } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { readCorpus } from "./corpus.ts";
@@ -75,6 +77,71 @@ describe("following a recitation", () => {
   });
 });
 
+describe("a reciter who goes back within a verse", () => {
+  /** What is heard of a verse: its words from one number to another, one a second, and a breath of two seconds after each part. */
+  function goes(ref: string, ...parts: [from: number, to?: number][]) {
+    const all = textsOf(ref).map(bare);
+    let at = 0;
+    const heard = parts.flatMap(([from, to = all.length]) => {
+      const part = Array.from({ length: to - from }, (_, k) => ({ place: from + k, start: at + k }));
+      at += part.length + 2;
+      return part;
+    });
+    const words = followRecitation(corpus, heard.map(({ place, start }): Word => ({ text: all[place], start, end: start + 0.8, lang: "ar", conf: -0.1 })));
+    return { heard, words: folded(words.map(({ guessed: _, ...w }): Word => ({ ...w, timed: true }))) };
+  }
+  const textIn = (words: Word[], from: number, to: number) => words.slice(from, to).map((w) => w.text);
+
+  test("says the words again that are there already, and the mark goes back to them", () => {
+    const { heard, words } = goes("2:185", [0, 9], [5, 14]);
+    expect(words.map((w) => w.text)).toEqual(textsOf("2:185").slice(0, 14));
+    expect(words.map((w) => w.repeats?.length ?? 0)).toEqual(Array.from({ length: 14 }, (_, i) => (i >= 5 && i < 9 ? 1 : 0)));
+    const cues = buildCues(words, CUE_DEFAULTS);
+    expect(cues).toHaveLength(1);
+    expect(heard.map(({ start }) => spokenAt(words, cues[0], start + 0.4))).toEqual(heard.map(({ place }) => place));
+    // While the reciter breathes, it stays on the last word.
+    expect(spokenAt(words, cues[0], 10)).toBe(8);
+  });
+
+  test("gets a subtitle back that was there before", () => {
+    const { heard, words } = goes("2:185", [0, 9], [3, 20]);
+    const options = { ...CUE_DEFAULTS, ayahs: false, maxWords: 4 };
+    const cues = buildCues(words, options);
+    expect(cues.some((cue) => cue.again)).toBe(true);
+    cues.slice(1).forEach((cue, i) => expect(cue.start).toBeGreaterThanOrEqual(cues[i].end));
+    for (const { place, start } of heard) {
+      const shown = cues.find((cue) => cue.start <= start + 0.4 && cue.end > start + 0.4);
+      expect(shown && spokenAt(words, shown, start + 0.4)).toBe(place);
+    }
+    // Each is there once in a list, in the order of the text, and counts once.
+    const list = withoutReturns(cues);
+    expect(list.flatMap(({ from, to }) => textIn(words, from, to))).toEqual(words.map((w) => w.text));
+    expect(cueStats(words, cues).count).toBe(list.length);
+    expect(list.length).toBeLessThan(cues.length);
+  });
+
+  test("is followed as often as that happens, also at the end", () => {
+    const { heard, words } = goes("67:2", [0, 6], [2, 6], [2], [8]);
+    expect(words.map((w) => w.text)).toEqual(textsOf("67:2"));
+    const [cue, ...others] = buildCues(words, CUE_DEFAULTS);
+    expect(others).toEqual([]);
+    expect(spokenIn(words, cue).map(({ index }) => index)).toEqual(heard.map(({ place }) => place));
+  });
+
+  test("is in the verse that it turns out to be, though others begin alike", () => {
+    expect(textsOf("8:15").slice(0, 4)).toEqual(textsOf("8:45").slice(0, 4));
+    const { heard, words } = goes("8:45", [0, 4], [2]);
+    expect(refs(words)).toEqual(["8:45"]);
+    expect(heard.map(({ start }) => spokenAt(words, buildCues(words, CUE_DEFAULTS)[0], start + 0.4))).toEqual(heard.map(({ place }) => place));
+  });
+
+  test("starts the verse anew if that is further back than the recording goes", () => {
+    const { words } = goes("2:185", [6, 12], [2, 20]);
+    expect(ayahsIn(words).map(({ from, to }) => textIn(words, from, to))).toEqual([textsOf("2:185").slice(6, 12), textsOf("2:185").slice(2, 20)]);
+    words.slice(1).forEach((w, i) => expect(w.start).toBeGreaterThan(words[i].start));
+  });
+});
+
 test("the length of every surah is that of its text", () => {
   expect(SURAH_LENGTHS.length).toBe(SURAH_NAMES.length);
   expect(SURAH_LENGTHS).toEqual(SURAH_NAMES.map((_, i) => corpus.ayah[corpus.surah.lastIndexOf(i + 1)]));
@@ -131,6 +198,18 @@ describe("the list of verses", () => {
     const next = retimed(own, 40, 44);
     expect([next[0].start, next.at(-1)?.end]).toEqual([40, 44]);
     next.slice(1).forEach((w, i) => expect(w.start).toBeCloseTo(next[i].end));
+  });
+
+  test("what is said again in a verse moves with it, or is forgotten where it isn't in there any more", () => {
+    const own = words.filter((w) => w.quran === "97:3").map((w, i, all): Word => (i === 1 ? { ...w, repeats: [{ start: all[3].start, end: all[3].start + 0.5 }] } : w));
+    const [start, end] = [own[0].start, own[own.length - 1].end];
+    // The same, ten seconds later and twice as long.
+    const again = retimed(own, start + 10, start + 10 + 2 * (end - start))[1].repeats;
+    expect(again?.[0].start).toBeCloseTo(start + 10 + 2 * (own[3].start - start));
+    expect(again && again[0].end - again[0].start).toBeCloseTo(1);
+    expect(retimed(own, start - 1, end)[1].repeats).toEqual(own[1].repeats);
+    const late = own.map((w, i): Word => (i === 1 ? { ...w, repeats: [{ start: end + 1, end: end + 2 }] } : w));
+    expect(retimed(late, start, end + 0.1)[1].repeats).toBeUndefined();
   });
 
   test("the basmalah in front of a surah is a subtitle without a number", () => {

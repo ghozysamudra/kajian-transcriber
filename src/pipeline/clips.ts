@@ -1,4 +1,5 @@
 import { PEAKS_PER_SECOND } from "./recitation.ts";
+import { refolded, unfolded } from "./repeats.ts";
 import { isReference } from "./text.ts";
 import type { Stretch, Word } from "./types.ts";
 
@@ -133,7 +134,8 @@ export function recut({ words, away }: Cut, before: readonly Clip[] = WHOLE, aft
   const [were, are] = [startsOf(before), startsOf(after)];
   /** Of two words next to each other, a reference stays with the verse before it: nobody says it. */
   let home = 0;
-  const inFile = words.map((w, i) => {
+  // What a reciter says again may be in another part than what it repeats.
+  const inFile = unfolded(words).map((w, i) => {
     if (i === 0 || !isReference(w)) home = clipAt(before, middleOf(w));
     return movedBy(w, before[home].start - were[home]);
   });
@@ -162,5 +164,5 @@ export function recut({ words, away }: Cut, before: readonly Clip[] = WHOLE, aft
     result.words.push(para && !moved.para ? { ...moved, para } : moved);
     para = false;
   });
-  return result;
+  return { ...result, words: refolded(result.words) };
 }

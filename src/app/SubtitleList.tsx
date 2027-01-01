@@ -1,7 +1,7 @@
 import { Button, Tooltip } from "@cloudflare/kumo";
-import { memo, useDeferredValue, useState } from "react";
+import { memo, useDeferredValue, useMemo, useState } from "react";
 import { clock } from "../export/plain.ts";
-import { type Cue, FAST, readingSpeed } from "../pipeline/cues.ts";
+import { type Cue, FAST, readingSpeed, withoutReturns } from "../pipeline/cues.ts";
 import { isReference } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { useSubtitles } from "../state/cues.ts";
@@ -13,17 +13,19 @@ import { EditIcon, GaugeIcon, MergeIcon } from "./icons.tsx";
 import type { Editing } from "./Transcript.tsx";
 import { directionOf, follow, type Found, foundIn, sameFound, sameWords, Words } from "./Words.tsx";
 
-/** Every subtitle with its time, as it will be in the file. */
+/** Every subtitle with its time, as it will be in the file; only that one which a reciter goes back to is there once. */
 export function SubtitleList({ found, editing, onEdit }: { found: Found | null; editing: Editing | null; onEdit: (editing: Editing | null) => void }) {
   // More than a thousand rows change when a limit does; the number itself and the preview go first.
   const { words, cues } = useDeferredValue(useSubtitles());
+  const list = useMemo(() => withoutReturns(cues), [cues]);
   const locked = useSession((s) => isLocked(s.project));
-  return cues.map((cue, i) => (
+  return list.map((cue, i) => (
     <Row
       key={i}
       number={i + 1}
       cue={cue}
-      next={cues[i + 1]}
+      next={list[i + 1]}
+      goesOn={cue.verse !== undefined && cue.verse === list[i - 1]?.verse}
       speed={readingSpeed(words, cue)}
       words={words.slice(cue.from, cue.to)}
       found={foundIn(found, cue.from, cue.to)}
@@ -41,6 +43,8 @@ interface RowProps {
   number: number;
   cue: Cue;
   next?: Cue;
+  /** What stands below its verse is still there from the one before. */
+  goesOn: boolean;
   /** Characters a second. */
   speed: number;
   words: Word[];
@@ -52,7 +56,7 @@ interface RowProps {
 }
 
 const Row = memo(
-  function Row({ number, cue, next, speed, words, found, editing, onEdit, locked }: RowProps) {
+  function Row({ number, cue, next, goesOn, speed, words, found, editing, onEdit, locked }: RowProps) {
     const line2 = cue.line2 === undefined ? undefined : cue.line2 - cue.from;
     // The subtitle of a verse has a reference of its own, not that of the transcript.
     const shown = cue.verse && isReference(words[words.length - 1]) ? words.slice(0, -1) : words;
@@ -102,13 +106,13 @@ const Row = memo(
                   <Words words={shown} from={cue.from} found={found} numbers={cue.verse?.numbers} />
                 ) : (
                   <>
-                    <Words words={words.slice(0, line2)} from={cue.from} found={found} />
+                    <Words words={shown.slice(0, line2)} from={cue.from} found={found} numbers={cue.verse?.numbers} />
                     <br />
-                    <Words words={words.slice(line2)} from={cue.from + line2} found={found} />
+                    <Words words={shown.slice(line2)} from={cue.from + line2} found={found} numbers={cue.verse?.numbers} />
                   </>
                 )}
               </p>
-              {cue.verse?.below && <p className="text-xs text-pretty text-kumo-subtle">{cue.verse.below}</p>}
+              {cue.verse?.below && <p className={`text-xs text-kumo-subtle ${goesOn ? "truncate" : "text-pretty"}`}>{cue.verse.below}</p>}
             </>
           )}
         </div>
@@ -159,7 +163,8 @@ const Row = memo(
     a.cue.from === b.cue.from &&
     a.cue.line2 === b.cue.line2 &&
     a.cue.start === b.cue.start &&
-    a.cue.end === b.cue.end &&
+    a.speed === b.speed &&
+    a.goesOn === b.goesOn &&
     sameVerse(a.cue, b.cue) &&
     a.next?.to === b.next?.to &&
     a.editing === b.editing &&

@@ -302,7 +302,8 @@ function LayerRow({ layer, isChosen, handle }: { layer: Layer; isChosen: boolean
 // The settings of a layer
 
 function LayerSettings({ layer }: { layer: Layer }) {
-  const isMissing = useStore(files, (s) => s.loaded[layer.file ?? ""] === null) && !useIsGathered();
+  const isGathered = useIsGathered();
+  const isMissing = useStore(files, (s) => s.loaded[layer.file ?? ""] === null) && !isGathered;
   const ids = useLayers().map(({ id }) => id);
   const at = ids.indexOf(layer.id);
   const m = useT();

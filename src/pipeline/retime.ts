@@ -1,5 +1,5 @@
 import { isArabic, isReference, plain, tokensOf } from "./text.ts";
-import type { Lang, Word } from "./types.ts";
+import type { Lang, Stretch, Word } from "./types.ts";
 
 /**
  * Gives edited text the times of the words it replaces: words that are still there keep theirs, and new ones share the
@@ -60,12 +60,27 @@ function spread(old: Word[], from: number, to: number, tokens: string[]): Word[]
   const [first, last] = from < to ? [old[from], old[to - 1]] : [old[from - 1], old[from]];
   const quran = first?.quran === last?.quran && first && !isReference(first) ? first.quran : undefined;
   const total = tokens.reduce((sum, t) => sum + t.length + 1, 0);
-  let at = start;
-  return tokens.map((text) => {
-    const length = ((end - start) * (text.length + 1)) / total;
+  /** Shares a time among them, by length. */
+  const shares = (start: number, end: number): Stretch[] => {
+    let at = start;
+    return tokens.map((text) => ({ start: at, end: (at += ((end - start) * (text.length + 1)) / total) }));
+  };
+  const own = shares(start, end);
+  // A reciter who went back to all that they take the place of says them again too.
+  const [count, isOne] = [first?.repeats?.length, to - from === tokens.length];
+  const isAgain = quran && from < to && count && old.slice(from, to).every(({ repeats }) => repeats?.length === count);
+  const again = isAgain ? (first.repeats ?? []).map((time, k) => shares(time.start, last.repeats?.[k].end ?? time.end)) : [];
+  return tokens.map((text, k) => {
     const lang: Lang = isArabic(text) ? "ar" : /\p{L}/u.test(text) ? latin : near.lang;
-    const word: Word = { text, start: at, end: at + length, lang, conf: 0, ...(quran && lang === "ar" && { quran }) };
-    at += length;
-    return word;
+    const place = isOne ? old[from + k].at : undefined;
+    return {
+      text,
+      ...own[k],
+      lang,
+      conf: 0,
+      ...(quran && lang === "ar" && { quran }),
+      ...(place !== undefined && { at: place }),
+      ...(again.length > 0 && { repeats: again.map((times) => times[k]) }),
+    };
   });
 }

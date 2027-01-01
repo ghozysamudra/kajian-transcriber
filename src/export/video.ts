@@ -1,5 +1,6 @@
 import type { StreamTargetChunk } from "mediabunny";
 import { layOut } from "../app/layout.tsx";
+import type { Effect } from "../media/effect.ts";
 import { type Clip, partsBetween } from "../pipeline/clips.ts";
 import type { Cue } from "../pipeline/cues.ts";
 import { isArabic } from "../pipeline/text.ts";
@@ -8,12 +9,14 @@ import type { FrameShape } from "../state/library.ts";
 import { arabicFont, latinFont } from "../style/fonts.ts";
 import type { SubtitleStyle } from "../style/style.ts";
 import type { Frame, Placed } from "./ass.ts";
+import { roomInMemory } from "./bitrate.ts";
 import { bitmapsOf, type ReadyScene, type Scene } from "./compose.ts";
 import { type ExportResolution, outputDimensions } from "./draw.ts";
 import { readyScene } from "./ready.ts";
 import { runVideoEncode, type VideoExportProgress, type VideoExportQuality } from "./video-core.ts";
 import type { SaveFileHandleLike, SerializedFontFace, VideoWorkerReply, VideoWorkerRequest } from "./video.worker.ts";
 
+export { rateIn } from "./footage.ts";
 export { canEncode, type VideoExportProgress, type VideoExportQuality } from "./video-core.ts";
 export type { SaveFileHandleLike } from "./video.worker.ts";
 
@@ -27,6 +30,8 @@ export interface VideoExportOptions {
   shape: FrameShape;
   /** What is on the picture, unless that is only the recording's or a dark frame. */
   scene?: Scene;
+  /** What is done to the sound of the recording. */
+  effect?: Effect;
   /** The parts of the file that are kept. */
   clips: readonly Clip[];
   /** How long they are together (s). */
@@ -117,12 +122,14 @@ function encodeInWorker(params: {
   quality: VideoExportQuality;
   maxFrameRate?: number;
   scene?: ReadyScene;
+  effect?: Effect;
   fonts: SerializedFontFace[];
   fileHandle?: SaveFileHandleLike;
+  room: number;
   signal: AbortSignal;
   onProgress: (progress: VideoExportProgress) => void;
 }): Promise<{ fallback: true } | { fallback: false; buffer: ArrayBuffer | null }> {
-  const { file, words, cues, placed, style, frame, from, to, parts, quality, maxFrameRate, scene, fonts, fileHandle, signal, onProgress } = params;
+  const { file, words, cues, placed, style, frame, from, to, parts, quality, maxFrameRate, scene, effect, fonts, fileHandle, room, signal, onProgress } = params;
   const worker = new Worker(new URL("./video.worker.ts", import.meta.url), { type: "module", name: "video-export" });
 
   const letters = (wanted: boolean) => {
@@ -184,10 +191,12 @@ function encodeInWorker(params: {
       quality,
       maxFrameRate,
       scene,
+      effect,
       fonts,
       latinSample: letters(false),
       arabicSample: letters(true),
       fileHandle,
+      room,
     };
     worker.postMessage(request, scene ? bitmapsOf(scene) : []);
   });
@@ -201,11 +210,12 @@ export async function exportVideo(options: VideoExportOptions): Promise<Blob | n
   if (!canExportVideo()) {
     throw new Error("Video export needs a modern browser over HTTPS (Chrome, Edge, Safari 16.4+ or Firefox 130+).");
   }
-  const { file, words, cues, style, picture, shape, scene, clips, duration, resolution, quality, maxFrameRate, fileHandle, writable, signal, onProgress } = options;
+  const { file, words, cues, style, picture, shape, scene, effect, clips, duration, resolution, quality, maxFrameRate, fileHandle, writable, signal, onProgress } = options;
   const from = Math.max(0, options.range?.from ?? 0);
   const to = Math.min(duration, options.range?.to ?? duration);
   if (to - from < 0.1) throw new Error("Choose a range of at least a tenth of a second.");
   const parts = partsBetween(clips, from, to);
+  const room = roomInMemory();
 
   const frame = outputDimensions(picture, shape, resolution);
   const seen = scene && { ...scene, layers: scene.layers.filter(({ shown }) => shown.end > from && shown.start < to) };
@@ -239,8 +249,10 @@ export async function exportVideo(options: VideoExportOptions): Promise<Blob | n
         quality,
         maxFrameRate,
         scene: seen && (await readyScene(seen, frame)),
+        effect,
         fonts,
         fileHandle,
+        room,
         signal,
         onProgress,
       });
@@ -273,7 +285,9 @@ export async function exportVideo(options: VideoExportOptions): Promise<Blob | n
       maxFrameRate,
       // The worker, if there was one, has taken the images with it.
       scene: seen && (await readyScene(seen, frame)),
+      effect,
       writable: mainWritable,
+      room,
       signal,
       onProgress,
       createCanvas: (width, height) => {

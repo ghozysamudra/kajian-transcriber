@@ -223,6 +223,12 @@ export function PlaceGrid({ isOn, onPick }: { isOn: (column: Side, row: Side) =>
 
 export const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 
+/** What is only known roughly: 347e6 → "350 MB", 7.24e9 → "7,2 GB" / "7.2 GB" */
+export function aboutSize(bytes: number): string {
+  const rough = Number(bytes.toPrecision(2));
+  return rough < 1e9 ? megabytes(rough) : `${(rough / 1e9).toLocaleString(t().langTag)} GB`;
+}
+
 /** 754 → "13 mnt" / "13 min", 4000 → "1 jam 7 mnt" / "1 h 7 min" */
 export function minutes(seconds: number): string {
   return t().formatDuration(seconds);

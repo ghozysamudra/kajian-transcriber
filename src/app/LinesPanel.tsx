@@ -1,6 +1,6 @@
 import { Button, Select } from "@cloudflare/kumo";
 import { useDeferredValue, useMemo } from "react";
-import { type CueOptions, cueStats, FAST, readingSpeed } from "../pipeline/cues.ts";
+import { type CueOptions, cueStats, FAST, readingSpeed, withoutReturns } from "../pipeline/cues.ts";
 import { EDITIONS } from "../quran/meaning.ts";
 import { commentaryOf, useCueOptions, useSubtitles, useWords } from "../state/cues.ts";
 import { currentTime, seek } from "../state/playback.ts";
@@ -91,27 +91,23 @@ function AyahSection({ options }: { options: CueOptions }) {
     <Section id="ayahs" icon={BookIcon} title={m.ayahSection}>
       <Setting id="ayahs" label={m.onePerAyah}>
         <Toggle label={m.onePerAyah} checked={options.ayahs} onChange={(ayahs) => setCueOptions({ ayahs })} />
-        {options.ayahs && <p className="text-sm text-pretty text-kumo-subtle">{recited ? m.longAyahs : m.ayahLimits}</p>}
+        <p className="text-sm text-pretty text-kumo-subtle">{!options.ayahs ? m.dividedAyahs : recited ? m.longAyahs : m.ayahLimits}</p>
       </Setting>
-      {options.ayahs && (
-        <>
-          <Toggle id="numbers" label={m.ayahNumbers} checked={options.numbers} onChange={(numbers) => setCueOptions({ numbers })} />
-          <Toggle id="references" label={m.ayahReferences} checked={options.references} onChange={(references) => setCueOptions({ references })} />
-          <Setting id="meaning" label={m.ayahMeaning}>
-            <Row label={m.ayahMeaning}>
-              <Select
-                aria-label={m.ayahMeaning}
-                size="sm"
-                className={`w-40 ${FOR_FINGERS}`}
-                items={m.ayahMeanings}
-                value={meaning}
-                onValueChange={(value) => value && setCueOptions({ meaning: value as CueOptions["meaning"] })}
-              />
-            </Row>
-            {meaning !== "none" && <p className="text-sm text-pretty text-kumo-subtle">{m.meaningSource(EDITIONS[meaning].name, EDITIONS[meaning].version)}</p>}
-          </Setting>
-        </>
-      )}
+      <Toggle id="numbers" label={m.ayahNumbers} checked={options.numbers} onChange={(numbers) => setCueOptions({ numbers })} />
+      <Toggle id="references" label={m.ayahReferences} checked={options.references} onChange={(references) => setCueOptions({ references })} />
+      <Setting id="meaning" label={m.ayahMeaning}>
+        <Row label={m.ayahMeaning}>
+          <Select
+            aria-label={m.ayahMeaning}
+            size="sm"
+            className={`w-40 ${FOR_FINGERS}`}
+            items={m.ayahMeanings}
+            value={meaning}
+            onValueChange={(value) => value && setCueOptions({ meaning: value as CueOptions["meaning"] })}
+          />
+        </Row>
+        {meaning !== "none" && <p className="text-sm text-pretty text-kumo-subtle">{m.meaningSource(EDITIONS[meaning].name, EDITIONS[meaning].version)}</p>}
+      </Setting>
     </Section>
   );
 }
@@ -123,7 +119,7 @@ function Result() {
   const m = useT();
   if (!stats.count) return null;
   const nextFast = () => {
-    const fast = cues.filter((c) => readingSpeed(words, c) > FAST);
+    const fast = withoutReturns(cues).filter((c) => readingSpeed(words, c) > FAST);
     const next = fast.find((c) => c.start > currentTime() + 0.01) ?? fast[0];
     if (next) seek(next.start);
   };

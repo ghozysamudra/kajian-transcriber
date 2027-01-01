@@ -57,7 +57,7 @@ export function LetterSettings(props: Props) {
       {isArabic(text.content) && (
         <Setting id="textArabic" label={m.arabicSection} also={`${m.arabicScaleLabel} ${ARABIC_FONTS.map(({ name }) => name).join(" ")}`}>
           <FontRow label={m.arabicFontLabel} fonts={ARABIC_FONTS} value={text.arabicFont} arabic onChange={(arabicFont) => set({ arabicFont })} />
-          <NumberField label={m.arabicScaleLabel} min={0.8} max={2.2} step={0.05} fine={0.01} value={text.arabicScale} onChange={(arabicScale) => set({ arabicScale })} format={percent} />
+          <NumberField label={m.arabicScaleLabel} min={0.8} max={2.6} step={0.05} fine={0.01} value={text.arabicScale} onChange={(arabicScale) => set({ arabicScale })} format={percent} />
         </Setting>
       )}
       <ColorRow id="textColor" label={m.colorLabel} value={text.color} onChange={(color) => set({ color })} />

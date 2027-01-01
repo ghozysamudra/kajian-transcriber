@@ -6,7 +6,7 @@ import type { TimingReply, TimingRequest } from "../timing/timing.worker.ts";
 import { peaksOf } from "./cut.ts";
 import type { Project } from "./library.ts";
 import { versesPlaced } from "./murottal.ts";
-import { currentFile, dropRepeats, isLocked, session, setTimes, soundBetween } from "./session.ts";
+import { currentFile, foldRepeats, isLocked, session, setTimes, soundBetween } from "./session.ts";
 import { createStore, useStore } from "./store.ts";
 
 // Verses that were put in place have the times at which their words were recognized, which is late. As their text is
@@ -72,7 +72,7 @@ async function run(id: string) {
       continue;
     }
     const chunk = nextChunk(words);
-    if (!chunk) return dropRepeats();
+    if (!chunk) return foldRepeats();
     const left = untimed(words);
     total = Math.max(total, left);
     if (performance.now() - begin > LONG) timing.set({ progress: 1 - left / total });
@@ -109,7 +109,7 @@ function onChange() {
       if (session.get().project?.id === project.id) {
         console.warn("The verses keep the times at which they were recognized.", error);
         timing.set({ failed: error instanceof ModelError });
-        dropRepeats();
+        foldRepeats();
       }
       stopWorker();
     })

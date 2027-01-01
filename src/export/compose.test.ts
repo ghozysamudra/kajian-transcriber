@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { timesBetween } from "./compose.ts";
-import { addTo, piecesOfLayer, piecesOfParts, toEars } from "./mix.ts";
+import { answerOf, levelsOf } from "../media/effect.ts";
+import { addTo, MIX, piecesOfLayer, piecesOfParts, roomFor, toEars } from "./mix.ts";
 
 describe("the pictures of a saved video with layers", () => {
   test("are drawn when something changes, as long as nothing moves", () => {
@@ -57,5 +58,43 @@ describe("the sound of a saved video with layers", () => {
     addTo(block, [ear(1, 2), ear(3, 4)], 2);
     addTo(block, [ear(5, 6), ear(7, 8)], -1);
     expect([...block]).toEqual([7, 9, 1, 1, 2, 4]);
+  });
+
+  test("has the answer of a room to what is said, beside what is on it besides that", () => {
+    const effect = { kind: "studio", amount: 0.5 } as const;
+    const size = 8192;
+    const room = roomFor(effect);
+    const clap = new Float32Array(2 * size);
+    // Only the left one.
+    clap[200] = 1;
+    const blocks = [clap, new Float32Array(2 * size), new Float32Array(2 * size)].map((voice, i) => {
+      const block = new Float32Array(2 * size).fill(0.25);
+      room?.(voice, block, (10 - i) * size);
+      return block;
+    });
+    const heard = blocks.flatMap((block) => [...block]);
+    const { voice, answer } = levelsOf(effect);
+    const ears = answerOf("studio", MIX.sampleRate);
+    expect(heard[200]).toBeCloseTo(0.25 + voice, 5);
+    for (const at of [100, 101, 2000, 2001, 9000, 9001, 20_000, 20_001]) expect(heard[200 + at]).toBeCloseTo(0.25 + (ears[at % 2][at >> 1] * answer) / 2, 6);
+    expect(Math.max(...heard.slice(6000).map((v) => Math.abs(v - 0.25)))).toBeGreaterThan(1e-4);
+  });
+
+  test("ends with the video, without a click where a room still answers", () => {
+    const size = 8192;
+    const room = roomFor({ kind: "mosque", amount: 1 });
+    const loud = Array.from({ length: 30 }, (_, i) => {
+      const voice = new Float32Array(2 * size);
+      if (i < 20) voice.forEach((_, k) => (voice[k] = Math.sin(0.05 * (i * size + (k >> 1))) / 4));
+      const block = new Float32Array(2 * size);
+      room?.(voice, block, (30 - i) * size);
+      return Math.max(...block.slice(-200).map(Math.abs));
+    });
+    expect(loud[26]).toBeGreaterThan(0.01);
+    expect(loud[29]).toBeLessThan(1e-4);
+  });
+
+  test("is as it was recorded without an effect", () => {
+    expect(roomFor({ kind: "none", amount: 0.5 })).toBeNull();
   });
 });

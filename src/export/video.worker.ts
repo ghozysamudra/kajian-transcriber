@@ -1,4 +1,5 @@
 import type { StreamTargetChunk } from "mediabunny";
+import type { Effect } from "../media/effect.ts";
 import type { Cue } from "../pipeline/cues.ts";
 import type { Stretch, Word } from "../pipeline/types.ts";
 import { arabicFont, latinFont, nearestWeight } from "../style/fonts.ts";
@@ -32,10 +33,12 @@ export type VideoWorkerRequest =
       quality: VideoExportQuality;
       maxFrameRate?: number;
       scene?: ReadyScene;
+      effect?: Effect;
       fonts: SerializedFontFace[];
       latinSample: string;
       arabicSample: string;
       fileHandle?: SaveFileHandleLike;
+      room?: number;
     }
   | { type: "cancel" };
 
@@ -123,7 +126,9 @@ addEventListener("message", async ({ data }: MessageEvent<VideoWorkerRequest>) =
       quality: data.quality,
       maxFrameRate: data.maxFrameRate,
       scene: data.scene,
+      effect: data.effect,
       writable,
+      room: data.room,
       signal,
       onProgress: (progress) => post({ type: "progress", progress }),
       createCanvas: (width, height) => new OffscreenCanvas(width, height),

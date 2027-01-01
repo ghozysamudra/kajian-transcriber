@@ -26,6 +26,7 @@ export const LATIN_FONTS: readonly Font[] = [
 ];
 
 export const ARABIC_FONTS: readonly Font[] = [
+  { name: "KFGQPC Uthman Taha Naskh", css: "KFGQPC Uthman Taha Naskh", weights: [400, 700], win: [1.123, 0.5615], blank: /(\u061E+)/ },
   { name: "LPMQ Isep Misbah", css: "LPMQ Isep Misbah", weights: [400], win: [1.5625, 0.7036], blank: /([،؛؟٪٫٬٭]+)/, ornaments: true, verseLine: 1.65 },
   { name: "Noto Naskh Arabic", css: "Noto Naskh Arabic Variable", weights: [400, 500, 600, 700], win: [1.405, 0.634] },
   { name: "Amiri", css: "Amiri", weights: [400, 700], win: [1.85, 0.91] },
@@ -33,14 +34,14 @@ export const ARABIC_FONTS: readonly Font[] = [
   { name: "Cairo", css: "Cairo Variable", weights: ALL, win: [1.312, 0.571] },
 ];
 
-/** What is blank in another font is written in this one. */
-export const SPARE_FONT = ARABIC_FONTS[1];
-
 /** Verses are shown in it wherever the look of the subtitles doesn't matter. */
 export const QURAN_FONT = ARABIC_FONTS[0];
 
 export const latinFont = (name: string) => LATIN_FONTS.find((f) => f.name === name) ?? LATIN_FONTS[0];
 export const arabicFont = (name: string) => ARABIC_FONTS.find((f) => f.name === name) ?? ARABIC_FONTS[0];
+
+/** What is blank in another font is written in this one. */
+export const SPARE_FONT = arabicFont("Noto Naskh Arabic");
 
 /** A text as it is written in a font: "﴿٢﴾" is "٢" where numbers have an ornament around them already. */
 export const writtenIn = (font: Font, text: string) => (font.ornaments ? text.replace(/\uFD3F([\u0660-\u0669]+)\uFD3E/g, "$1") : text);

@@ -8,30 +8,30 @@ import {
   type ConversionAudioOptions,
   Input,
   type InputVideoTrack,
+  type MetadataTags,
   Mp4OutputFormat,
   Output,
-  QUALITY_HIGH,
-  QUALITY_MEDIUM,
-  type Quality,
+  Quality,
   StreamTarget,
   type StreamTargetChunk,
   type VideoCodec,
   type VideoSample,
   canEncodeAudio,
   canEncodeVideo,
-  getFirstEncodableVideoCodec,
 } from "mediabunny";
+import type { Effect } from "../media/effect.ts";
 import type { Cue } from "../pipeline/cues.ts";
 import type { Stretch, Word } from "../pipeline/types.ts";
 import type { SubtitleStyle } from "../style/style.ts";
 import type { Frame, Placed } from "./ass.ts";
+import { bitrateOf, leastBitrate, type VideoExportQuality } from "./bitrate.ts";
 import { Composer, type ReadyScene, writeScene } from "./compose.ts";
 import { audioFrameTimes, type Canvas2D, containRect, type ExportCanvas, SubtitlePainter } from "./draw.ts";
-import { Footage } from "./footage.ts";
+import { Footage, rateOf } from "./footage.ts";
 import { MIX, piecesOfLayer, piecesOfParts, type Voice, writeMix } from "./mix.ts";
-import { soundConfig, together, type Writer, writePictures, writeSound } from "./splice.ts";
+import { soundConfig, together, type Writer, writeCopy, writePictures, writeSound } from "./splice.ts";
 
-export type VideoExportQuality = "high" | "medium";
+export type { VideoExportQuality } from "./bitrate.ts";
 
 export interface VideoExportProgress {
   phase: "layout" | "encode";
@@ -58,7 +58,12 @@ export interface VideoEncodeJob {
   maxFrameRate?: number;
   /** What is on the picture, unless that is only the recording's or a dark frame. */
   scene?: ReadyScene;
+  /** What is done to the sound of the recording. */
+  effect?: Effect;
+  /** Where it's written to, piece by piece. */
   writable?: WritableStream<StreamTargetChunk>;
+  /** Without that, it stays in memory until it's finished, and shouldn't become larger than this (bytes). */
+  room?: number;
   signal: AbortSignal;
   onProgress: (progress: VideoExportProgress) => void;
   createCanvas: (width: number, height: number) => ExportCanvas;
@@ -67,6 +72,8 @@ export interface VideoEncodeJob {
 const AUDIO_BACKGROUND = "#0c0c0c";
 const VIDEO_CODECS: readonly VideoCodec[] = ["avc", "hevc", "vp9", "av1"];
 const KEY_FRAME_INTERVAL = 5;
+/** So many pictures a second are usual, and what encoders expect. */
+const USUAL_RATE = 30;
 const PROGRESS_INTERVAL_MS = 150;
 
 async function supportsHardwareDecode(track: InputVideoTrack): Promise<boolean> {
@@ -81,40 +88,42 @@ async function supportsHardwareDecode(track: InputVideoTrack): Promise<boolean> 
   }
 }
 
-async function pickVideoEncoder(
-  width: number,
-  height: number,
-  quality: Quality,
-  allowHardware: boolean,
-): Promise<{ codec: VideoCodec; hardwareAcceleration: "prefer-hardware" | "no-preference" } | null> {
-  if (allowHardware) {
+interface Encoding {
+  codec: VideoCodec;
+  quality: Quality;
+  hardwareAcceleration: "prefer-hardware" | "no-preference";
+  /** How many pictures a second the encoder is told to expect. */
+  frameRate?: number;
+}
+
+/**
+ * The best way this browser has to encode pictures of this size, or null. Not every encoder takes as many bits as a video
+ * should have, or as many pictures a second: it's asked for less then, or not told.
+ */
+async function pickEncoding({ width, height }: Frame, bitrates: readonly number[], rate: number, allowHardware: boolean): Promise<Encoding | null> {
+  for (const hardwareAcceleration of allowHardware ? (["prefer-hardware", "no-preference"] as const) : (["no-preference"] as const)) {
     for (const codec of VIDEO_CODECS) {
-      try {
-        if (await canEncodeVideo(codec, { width, height, quality, hardwareAcceleration: "prefer-hardware" })) {
-          return { codec, hardwareAcceleration: "prefer-hardware" };
+      for (const bitrate of bitrates) {
+        for (const frameRate of [rate, undefined]) {
+          const way = { quality: new Quality({ bitrate }), hardwareAcceleration, frameRate };
+          if (await canEncodeVideo(codec, { width, height, ...way }).catch(() => false)) return { codec, ...way };
         }
-      } catch {
-        // Probe next codec.
       }
     }
   }
-  const fallback = await getFirstEncodableVideoCodec([...VIDEO_CODECS], { width, height, quality });
-  return fallback ? { codec: fallback, hardwareAcceleration: "no-preference" } : null;
+  return null;
 }
 
-const QUALITIES: Record<VideoExportQuality, Quality> = { high: QUALITY_HIGH, medium: QUALITY_MEDIUM };
-
 /** Whether this browser can make a video of this size. */
-export const canEncode = async ({ width, height }: Frame, quality: VideoExportQuality) =>
-  (await pickVideoEncoder(width, height, QUALITIES[quality], true)) !== null;
+export const canEncode = async (frame: Frame, quality: VideoExportQuality) =>
+  (await pickEncoding(frame, [bitrateOf(frame, quality, USUAL_RATE), leastBitrate(frame, quality)], USUAL_RATE, true)) !== null;
 
 /**
  * Runs the MP4 decode / subtitle composite / WebCodecs encode pipeline. Designed to work identically in a dedicated
  * Web Worker (`OffscreenCanvas`) or on the main thread (`HTMLCanvasElement`).
  */
 export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer | null> {
-  const { file, words, cues, placed, style, frame, from, to, parts, quality, maxFrameRate, scene, writable, signal, onProgress, createCanvas } = job;
-  const preset = QUALITIES[quality];
+  const { file, words, cues, placed, style, frame, from, to, parts, quality, maxFrameRate, scene, effect, writable, room, signal, onProgress, createCanvas } = job;
 
   // It's closed when this function ends, so whatever still reads it has to be awaited, also in a `return`.
   using input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
@@ -130,12 +139,7 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
     }
   }
 
-  const hwDecodeOk = videoTrack ? await supportsHardwareDecode(videoTrack) : true;
-  const picked = await pickVideoEncoder(frame.width, frame.height, preset, hwDecodeOk);
-  if (!picked) {
-    throw new Error("This browser has no video encoder available for this size.");
-  }
-
+  const allowHardware = videoTrack ? await supportsHardwareDecode(videoTrack) : true;
   const first = await input.getFirstTimestamp();
   const origin = first > 1 ? first : 0;
   const inTracks = parts.map(({ start, end }) => ({ start: origin + start, end: origin + end }));
@@ -146,6 +150,10 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
   const audioCodec = audioTrack ? await audioTrack.getCodec() : null;
   const audioOptions: ConversionAudioOptions =
     audioCodec && audioCodec !== "aac" && (await canEncodeAudio("aac")) ? { codec: "aac" } : {};
+
+  /** The sound of the recording, where it can't be taken as it is: with an effect on it, or together with others. */
+  const spoken = (): Voice[] => (audioTrack ? [{ track: audioTrack, volume: 1, pieces: piecesOfParts(inTracks), effect }] : []);
+  const isChanged = audioTrack !== null && effect !== undefined && effect.kind !== "none";
 
   let started = 0;
   let lastReportedAt = 0;
@@ -167,14 +175,27 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
     return target instanceof BufferTarget ? (target.buffer ?? null) : null;
   };
 
-  /** Saves pictures that are drawn here one after the other, and the sound with them: that of the recording, or several voices. */
-  const saveDrawn = async (canvas: ExportCanvas, pictures: (out: CanvasSource) => Writer, voices: Voice[] = []) => {
+  /**
+   * Saves pictures that are drawn here one after the other, `rate` of them a second, and the sound with them: that of the
+   * recording, or several voices.
+   */
+  const saveDrawn = async (canvas: ExportCanvas, rate: number, pictures: (out: CanvasSource) => Writer, voices: Voice[] = [], tags?: MetadataTags) => {
+    const held = writable || !room ? undefined : { room, seconds: clipDuration };
+    const encoding = await pickEncoding(frame, [bitrateOf(frame, quality, rate, held), leastBitrate(frame, quality)], rate, allowHardware);
+    if (!encoding) throw new Error("This browser has no video encoder available for this size.");
+
     const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target });
+    if (tags) output.setMetadataTags(tags);
     const videoSource = new CanvasSource(canvas, {
-      codec: picked.codec,
-      quality: preset,
+      codec: encoding.codec,
+      quality: encoding.quality,
       keyFrameInterval: KEY_FRAME_INTERVAL,
-      hardwareAcceleration: picked.hardwareAcceleration,
+      hardwareAcceleration: encoding.hardwareAcceleration,
+      // Encoders that aren't told expect 30 a second, and take twice as many bits for 60. Mediabunny itself only passes on a
+      // rate that all times are rounded to.
+      onEncoderConfig: (config) => {
+        config.framerate = encoding.frameRate;
+      },
     });
     output.addVideoTrack(videoSource);
     const writers = [{ run: pictures(videoSource), close: () => videoSource.close() }];
@@ -195,16 +216,13 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
         await addSound(MIX, (out) => writeMix(voices, clipDuration, out));
       } else if (audioTrack && trim) {
         copy = await Conversion.init({ input, output, tracks: "primary", composable: true, trim, showWarnings: false, video: { discard: true }, audio: audioOptions });
+        writers.push({ run: writeCopy(copy, clipDuration), close: () => {} });
       } else if (audioTrack) {
         const own = { numberOfChannels: await audioTrack.getNumberOfChannels(), sampleRate: await audioTrack.getSampleRate() };
         await addSound(own, (out) => writeSound(audioTrack, inTracks, out));
       }
       await output.start();
-      const copied = copy?.execute();
-      // It also fails when the pictures do; that is told once.
-      copied?.catch(() => {});
       await together(writers, signal, (time) => report(time / clipDuration));
-      await copied;
       signal.throwIfAborted();
       await output.finalize();
       report(1, true);
@@ -238,116 +256,37 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
         const track = await footage.sound().catch(() => null);
         if (track) voices.push({ track, volume, pieces: pieces.map(({ at, start, end }) => ({ at, start: footage.first + start, end: footage.first + end })) });
       }
-      if (voices.length > 0 && audioTrack) voices.unshift({ track: audioTrack, volume: 1, pieces: piecesOfParts(inTracks) });
-      return await saveDrawn(canvas, (out) => writeScene(shown, inTracks, out, { ctx, composer, painter, from, changes, maxRate: maxFrameRate }), voices);
+      if (voices.length > 0 || isChanged) voices.unshift(...spoken());
+      const moving = Math.max(shown ? await rateOf(shown) : 0, composer.moving.length > 0 ? composer.rate : 0);
+      const rate = Math.min(moving || USUAL_RATE, maxFrameRate ?? Infinity);
+      return await saveDrawn(canvas, rate, (out) => writeScene(shown, inTracks, out, { ctx, composer, painter, from, changes, maxRate: maxFrameRate }), voices);
     } finally {
       for (const footage of opened) footage[Symbol.dispose]();
     }
   }
 
   if (videoTrack) {
-    let targetFrameRate: number | undefined;
-    if (maxFrameRate && maxFrameRate > 0) {
-      const stats = await videoTrack.computePacketStats(100).catch(() => null);
-      if (stats && Number.isFinite(stats.averagePacketRate) && stats.averagePacketRate > maxFrameRate + 1) {
-        targetFrameRate = maxFrameRate;
-      }
-    }
+    if (!(await videoTrack.canDecode())) throw new Error("Could not export this video (undecodable_source_codec).");
+    const recorded = await rateOf(videoTrack);
+    const limit = maxFrameRate && recorded > maxFrameRate + 1 ? maxFrameRate : undefined;
 
     const canvas = createCanvas(frame.width, frame.height);
     const ctx = canvas.getContext("2d", { alpha: false }) as Canvas2D;
-    const overlay = createCanvas(frame.width, frame.height);
-    const painter = new SubtitlePainter(words, cues, placed, style, frame, { overlay });
-
-    let cachedSrcW = -1;
-    let cachedSrcH = -1;
-    let dstRect = { x: 0, y: 0, width: frame.width, height: frame.height, letterboxed: false };
-
+    const painter = new SubtitlePainter(words, cues, placed, style, frame, { overlay: createCanvas(frame.width, frame.height) });
     /** Draws a picture of the video, and the subtitle of this time on it. */
-    const paint = (sample: VideoSample, t: number) => {
-      if (sample.displayWidth !== cachedSrcW || sample.displayHeight !== cachedSrcH) {
-        cachedSrcW = sample.displayWidth;
-        cachedSrcH = sample.displayHeight;
-        dstRect = containRect(cachedSrcW, cachedSrcH, frame.width, frame.height);
-      }
-      if (dstRect.letterboxed) {
+    const paint = (sample: VideoSample, time: number) => {
+      const { x, y, width, height, letterboxed } = containRect(sample.displayWidth, sample.displayHeight, frame.width, frame.height);
+      if (letterboxed) {
         ctx.fillStyle = AUDIO_BACKGROUND;
         ctx.fillRect(0, 0, frame.width, frame.height);
       }
-      sample.draw(ctx, dstRect.x, dstRect.y, dstRect.width, dstRect.height);
-      painter.paint(ctx, t);
+      sample.draw(ctx, x, y, width, height);
+      painter.paint(ctx, time);
     };
-
-    if (!trim) {
-      if (!(await videoTrack.canDecode())) throw new Error("Could not export this video (undecodable_source_codec).");
-      return await saveDrawn(canvas, (out) => writePictures(videoTrack, inTracks, out, (sample, time) => paint(sample, from + time), targetFrameRate));
-    }
-
-    const initConversion = async (hardwareAcceleration: "prefer-hardware" | "no-preference") => {
-      const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target });
-      const conversion = await Conversion.init({
-        input,
-        output,
-        tracks: "primary",
-        trim,
-        showWarnings: false,
-        video: {
-          // Do not pass width/height/fit here: Mediabunny would otherwise pre-scale onto an intermediate canvas
-          // before calling `process`. Signal our output size via processedWidth/Height and scale in one pass.
-          processedWidth: frame.width,
-          processedHeight: frame.height,
-          allowTransformationMetadata: false,
-          frameRate: targetFrameRate,
-          codec: picked.codec,
-          quality: preset,
-          keyFrameInterval: KEY_FRAME_INTERVAL,
-          hardwareAcceleration,
-          process: (sample) => {
-            const t = from + sample.timestamp;
-            const { cueIndex } = painter.prepare(t);
-
-            // Zero-copy GPU pass-through when no subtitle is visible and the frame already matches output geometry.
-            if (
-              cueIndex < 0 &&
-              sample.codedWidth === frame.width &&
-              sample.codedHeight === frame.height &&
-              sample.displayWidth === frame.width &&
-              sample.displayHeight === frame.height &&
-              sample.squarePixelWidth === frame.width &&
-              sample.squarePixelHeight === frame.height &&
-              sample.rotation === 0 &&
-              !sample.flip
-            ) {
-              return sample;
-            }
-
-            paint(sample, t);
-            return canvas;
-          },
-        },
-        audio: audioTrack ? audioOptions : { discard: true },
-      });
-      return conversion;
-    };
-
-    let conversion = await initConversion(picked.hardwareAcceleration);
-    if (!conversion.isValid && picked.hardwareAcceleration === "prefer-hardware") {
-      conversion = await initConversion("no-preference");
-    }
-    if (!conversion.isValid) {
-      const reason = conversion.discardedTracks.map((d) => d.reason).join(", ");
-      throw new Error(`Could not export this video${reason ? ` (${reason})` : ""}.`);
-    }
-    conversion.onProgress = (progress) => report(progress);
-    const onAbort = () => void conversion.cancel();
-    signal.addEventListener("abort", onAbort, { once: true });
-    try {
-      await conversion.execute();
-    } finally {
-      signal.removeEventListener("abort", onAbort);
-    }
-    report(1, true);
-    return finished();
+    const write = (out: CanvasSource) => writePictures(videoTrack, inTracks, out, (sample, time) => paint(sample, from + time), limit);
+    // What the file says about itself is still true, but not when it was made. Its raw tags can tell where that was.
+    const { raw: _raw, creationTime: _made, ...tags } = await input.getMetadataTags();
+    return await saveDrawn(canvas, limit ?? recorded, write, isChanged ? spoken() : [], tags);
   }
 
   // Audio-only file: render directly onto a single opaque canvas with dirty-rect repaints and VFR timestamps.
@@ -356,7 +295,7 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
   const painter = new SubtitlePainter(words, cues, placed, style, frame, { overlay: null });
   const times = audioFrameTimes(words, cues, style, from, to);
   /** Draws the subtitles one after the other, and tells how far it is. */
-  return await saveDrawn(canvas, async function* (out) {
+  const write = async function* (out: CanvasSource): Writer {
     for (let i = 0; i < times.length; i++) {
       const next = i + 1 < times.length ? times[i + 1] : clipDuration;
       const dur = Math.max(1 / 60, next - times[i]);
@@ -364,5 +303,6 @@ export async function runVideoEncode(job: VideoEncodeJob): Promise<ArrayBuffer |
       await out.add(times[i], dur);
       yield times[i] + dur;
     }
-  });
+  };
+  return await saveDrawn(canvas, USUAL_RATE, write, isChanged ? spoken() : []);
 }

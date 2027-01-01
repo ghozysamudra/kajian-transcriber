@@ -1,8 +1,9 @@
 import { Banner, Button, Dialog, Input, Meter } from "@cloudflare/kumo";
 import { useEffect, useRef, useState } from "react";
-import { type ExportResolution, outputDimensions, parseClock, resolutionsFor } from "../export/draw.ts";
+import { bitrateOf, largestSize, roomInMemory, type VideoExportQuality } from "../export/bitrate.ts";
+import { type ExportResolution, outputDimensions, parseClock, resolutionsFor, usualResolution } from "../export/draw.ts";
 import { clock } from "../export/plain.ts";
-import type { SaveFileHandleLike, VideoExportProgress, VideoExportQuality } from "../export/video.ts";
+import type { SaveFileHandleLike, VideoExportProgress } from "../export/video.ts";
 import { activeTrackOf, subtitlesOf, useActiveTrack } from "../state/cues.ts";
 import { clipsOf, heardOf, lengthOf } from "../state/cut.ts";
 import { subtitlesReady } from "../state/quran.ts";
@@ -15,7 +16,7 @@ import { versesTimed } from "../state/timing.ts";
 import { Relink } from "./Relink.tsx";
 import { t, useT } from "./i18n.ts";
 import { WarningIcon } from "./icons.tsx";
-import { minutes, Row, Segments, showError, toasts } from "./parts.tsx";
+import { aboutSize, minutes, Row, Segments, showError, toasts } from "./parts.tsx";
 
 interface SavePickerWindow {
   showSaveFilePicker?: (options?: {
@@ -25,9 +26,6 @@ interface SavePickerWindow {
 }
 
 const safeName = (name: string, suffix = "") => `${name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "video"}${suffix}.mp4`;
-
-/** As much as 20 minutes of 1080p: more than that may be too much to hold in memory (pixels × s). */
-const HEAVY = 1920 * 1080 * 1200;
 
 const cancelled = (signal: AbortSignal) =>
   new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
@@ -53,6 +51,8 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   const [progress, setProgress] = useState<VideoExportProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tooLarge, setTooLarge] = useState(false);
+  /** How many pictures a second the recording has. */
+  const [rate, setRate] = useState(30);
   const controller = useRef<AbortController | null>(null);
 
   const duration = project ? lengthOf(project) : 0;
@@ -75,12 +75,28 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
     setError(null);
     setMode("full");
     setFpsCap("original");
-    setResolution(picture ? "original" : "1080p");
+    setResolution(usualResolution(picture, shape));
     const at = Math.floor(currentTime());
     const start = at > 0 && at < duration - 2 ? at : 0;
     setFromText(clock(start));
     setToText(clock(Math.min(duration, start + 60)));
-  }, [open, picture, duration]);
+  }, [open, picture, shape, duration]);
+
+  useEffect(() => {
+    const file = open && hasSource ? currentFile() : null;
+    if (!file) return;
+    let isCurrent = true;
+    const look = async () => {
+      const { rateIn } = await import("../export/video.ts");
+      const found = await rateIn(file);
+      if (isCurrent) setRate(found);
+    };
+    // It's only to say how large the file will be.
+    look().catch(() => {});
+    return () => {
+      isCurrent = false;
+    };
+  }, [open, hasSource]);
 
   // Not every browser and computer can encode 4K. That is said before a place for the file is chosen.
   useEffect(() => {
@@ -128,6 +144,14 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   const clipLength =
     parsedFrom !== null && parsedTo !== null ? Math.max(0, Math.min(duration, parsedTo) - Math.max(0, parsedFrom)) : duration;
 
+  // Where nothing moves, a video is small whatever it may take.
+  const pace = fpsCap === "30" ? Math.min(30, rate) : rate;
+  const room = roomInMemory();
+  const wanted = bitrateOf(frame, quality, pace);
+  const bitrate = canStream || clipLength <= 0 ? wanted : bitrateOf(frame, quality, pace, { room, seconds: clipLength });
+  const size = moves ? largestSize(bitrate, clipLength) : 0;
+  const isHeavy = !canStream && size > 0.75 * room;
+
   const start = async () => {
     const file = currentFile();
     const { project: latest } = session.get();
@@ -167,6 +191,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
         picture: framePicture(latest),
         shape: latest.shape,
         scene: sceneOf(latest),
+        effect: latest.effect,
         clips: clipsOf(latest),
         duration: lengthOf(latest),
         resolution: effectiveRes,
@@ -322,11 +347,11 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
             </Row>
 
             <p className="text-xs tabular-nums text-kumo-subtle">
-              {m.videoOutputSummary(frame.width, frame.height, clock(clipLength), picture ? undefined : shape)}
+              {m.videoOutputSummary(frame.width, frame.height, clock(clipLength), picture ? undefined : shape, size > 0 ? aboutSize(size) : undefined)}
             </p>
 
             {picture && frame.width > picture.width * 1.05 && <p className="text-xs text-kumo-subtle">{m.videoEnlarged}</p>}
-            {!canStream && clipLength * frame.width * frame.height > HEAVY && <p className="text-xs text-kumo-subtle">{m.videoMemoryWarning}</p>}
+            {isHeavy && <p className="text-xs text-kumo-subtle">{m.videoMemoryWarning(bitrate < wanted)}</p>}
             {tooLarge && <p className="text-xs text-kumo-danger">{m.videoTooLarge}</p>}
 
             {error && <p className="text-xs text-kumo-danger">{error}</p>}

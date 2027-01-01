@@ -3,6 +3,7 @@ import { clock, exact } from "../export/plain.ts";
 import { startsOf } from "../pipeline/clips.ts";
 import { type Cue, cueAt, cueLines } from "../pipeline/cues.ts";
 import { PEAKS_PER_SECOND } from "../pipeline/recitation.ts";
+import { unfolded } from "../pipeline/repeats.ts";
 import { lineText, readsRightToLeft } from "../pipeline/text.ts";
 import { LANGS, type Word } from "../pipeline/types.ts";
 import { useOriginalWords, useSubtitles } from "../state/cues.ts";
@@ -257,7 +258,7 @@ function drawCloseup(canvas: HTMLCanvasElement, scene: Scene, tone: Record<Tone,
     const [line] = cueLines(words, { ...cue, line2: undefined });
     const rtl = readsRightToLeft(line);
     [g.direction, g.textAlign] = rtl ? ["rtl", "right"] : ["ltr", "left"];
-    g.font = cue.verse ? `15px "${QURAN_FONT.css}", serif` : font;
+    g.font = cue.verse ? `18px "${QURAN_FONT.css}", serif` : font;
     g.fillText(cue.verse ? writtenIn(QURAN_FONT, lineText(line)) : lineText(line), rtl ? b - 8 : a + 8, top + tall / 2 + 0.5);
     g.restore();
   }
@@ -269,7 +270,8 @@ function drawCloseup(canvas: HTMLCanvasElement, scene: Scene, tone: Record<Tone,
 }
 
 export function Timeline({ closeup: isNear = true, onArrange }: { closeup?: boolean; onArrange: () => void }) {
-  const spokenWords = useOriginalWords();
+  const original = useOriginalWords();
+  const spokenWords = useMemo(() => unfolded(original), [original]);
   const { words, cues } = useSubtitles();
   const peaks = useSession((s) => s.project && peaksOf(s.project));
   const duration = useSession((s) => (s.project ? lengthOf(s.project) : 0));

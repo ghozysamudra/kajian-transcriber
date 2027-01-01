@@ -1,9 +1,11 @@
 import type { Progress } from "../asr/transcribe.ts";
 import { listenAgain, transcribe } from "../asr/transcribe.ts";
+import { type Effect, NO_EFFECT } from "../media/effect.ts";
 import { FileError, indexMedia, readMedia, Recording } from "../media/read.ts";
 import { type Clip, partsBetween, partsToHear, splitAt, withPart } from "../pipeline/clips.ts";
 import type { CueOptions } from "../pipeline/cues.ts";
 import { PEAKS_PER_SECOND } from "../pipeline/recitation.ts";
+import { folded, withoutRepeats } from "../pipeline/repeats.ts";
 import { retime } from "../pipeline/retime.ts";
 import { tokensOf, withPunctuationOf } from "../pipeline/text.ts";
 import type { Lang, Stretch, Word } from "../pipeline/types.ts";
@@ -16,6 +18,7 @@ import { type TranslationProgress, type TranslationResult, translateWords } from
 import { activeTrackOf, activeWordsOf } from "./cues.ts";
 import { clipsOf, cutAnew, type CutState, cutStateOf, inFile, partAt, placed, withDuration } from "./cut.ts";
 import { closeFiles, openFiles } from "./files.ts";
+import { soundLike } from "./hall.ts";
 import { type Appearance, type FrameShape, loadSettings, type Mode, openProject, type Project, saveProject, saveSettings, type TrackId, type TranslationTrack } from "./library.ts";
 import { linkOf, openLink } from "./link.ts";
 import { clearFailed, mediaDuration, playOnly, preservePlayback, resetPlayback } from "./playback.ts";
@@ -80,7 +83,11 @@ let wantWav = false;
 
 export const currentFile = () => file;
 
-session.subscribe(() => playOnly(session.get().project?.clips));
+session.subscribe(() => {
+  const { project } = session.get();
+  playOnly(project?.clips);
+  soundLike(project && (project.effect ?? NO_EFFECT));
+});
 
 const UNDO_STEPS = 200;
 
@@ -206,7 +213,7 @@ export async function startTranscription(chosen: File, { mode, langs: spoken, fa
   const recited = mode === "murottal";
   const langs: Lang[] = recited ? ["ar"] : spoken;
   saveSettings({ mode, fast, ...(!recited && { langs }) });
-  const { cues, style, background } = recited ? settings.murottal : settings;
+  const { cues, style, background, effect } = recited ? settings.murottal : settings;
   // Asks the browser not to clear the transcripts and the models when the disk fills up.
   void navigator.storage?.persist?.().catch(() => {});
   file = chosen;
@@ -226,6 +233,7 @@ export async function startTranscription(chosen: File, { mode, langs: spoken, fa
     cues,
     style,
     background,
+    effect,
   };
   session.set({ project, progress: { phase: "start" } });
   setSource(chosen);
@@ -477,7 +485,9 @@ function putInPart(part: number, heard: Word[]): boolean {
   const [from, to] = [firstAfter(start), firstAfter(end)];
   fresh[0] = { ...fresh[0], para: from === 0 || words[from]?.para || undefined };
   setActiveTrack("original");
-  replaceWords(from, to, fresh, "original");
+  /** A verse may go on in another part, with words that are said again in this one. */
+  const others = (from: number, to?: number) => withoutRepeats(words.slice(from, to), (time) => !isBefore(start)(time) && isBefore(end)(time));
+  setTrackWords("original", [...others(0, from), ...fresh, ...others(to)]);
   return true;
 }
 
@@ -742,10 +752,10 @@ export function setTimes(timed: { get(word: Word): Word | undefined }) {
   if (project) change({ words: project.words.map((w) => timed.get(w) ?? w) });
 }
 
-/** Leaves out what was said again within verses, once these are timed. That isn't a step to undo either. */
-export function dropRepeats() {
+/** Writes what is said again within verses only once, when these are timed. That isn't a step to undo either. */
+export function foldRepeats() {
   const { project } = session.get();
-  if (project && !isLocked(project) && project.words.some((w) => w.again)) change({ words: project.words.filter((w) => !w.again) });
+  if (project && !isLocked(project) && project.words.some((w) => w.again)) change({ words: folded(project.words) });
 }
 
 /** Hears original words[from..to) again as another language. */
@@ -963,6 +973,7 @@ function remember({ murottal, picture }: Project, part: Partial<Project>) {
     ...(part.style && { style: part.style }),
     // What is around a picture was chosen for that.
     ...(!picture && "background" in part && { background: part.background }),
+    ...("effect" in part && { effect: part.effect }),
   };
   const shape = picture ? undefined : part.shape;
   if (!shape && Object.keys(look).length === 0) return;
@@ -1029,6 +1040,12 @@ export function setPlace(isVerse: boolean, part: Partial<Spot>, key = keyOf(isVe
 export function setBackground(part: Partial<Background>) {
   const { project } = session.get();
   if (project) revise({ background: { ...PLAIN, ...project.background, ...part } }, keyOf("background", part));
+}
+
+/** What is done to the sound of a recitation. */
+export function setEffect(part: Partial<Effect>) {
+  const { project } = session.get();
+  if (project) revise({ effect: { ...NO_EFFECT, ...project.effect, ...part } }, keyOf("effect", part));
 }
 
 /** The shape of the frame; null: that of the recording's own picture. */

@@ -1,7 +1,8 @@
 import { type Ayah, ayahsIn, limitOf, NO_COMMENTARY, withAyahs } from "./ayahs.ts";
 import { LONGEST, NO_RECITATION, type Recitation } from "./recitation.ts";
+import { type Saying, sayingsOf } from "./repeats.ts";
 import { endsClause, endsSentence, isReference, lengthOf, plain, scriptRuns, tokensOf } from "./text.ts";
-import type { Word } from "./types.ts";
+import type { Stretch, Word } from "./types.ts";
 
 export interface CueOptions {
   /** What limits a subtitle, and by how much. */
@@ -18,9 +19,9 @@ export interface CueOptions {
   pause: number;
   /** Every subtitle stays at least this long, if the next one lets it (s). */
   minDuration: number;
-  /** Every verse of the Qur'an is one subtitle, whatever the limits say. The options below are for these. */
+  /** Every verse of the Qur'an is one subtitle, whatever the limits say. Without it, what stands below a verse stays while that goes by. */
   ayahs: boolean;
-  /** They end with the number of the verse. */
+  /** Verses end with their number. */
   numbers: boolean;
   /** The language of the translation below them; "auto": that of the talk. */
   meaning: "auto" | "none" | "id" | "en";
@@ -50,8 +51,12 @@ export interface Cue {
   line2?: number;
   start: number;
   end: number;
-  /** In a subtitle of verses: their numbers, each after the word where the verse ends, and what stands below them. */
+  /** In a subtitle of verses: their numbers, each after the word where the verse ends, and what stands below them. Those that share it are one object. */
   verse?: { numbers: { word: number; text: string }[]; below: string; lang: "id" | "en" };
+  /** When what stands below the verse is there, where it stays for several subtitles. */
+  stays?: Stretch;
+  /** It was there before: the reciter goes back to it. */
+  again?: true;
 }
 
 /** Not counting the notes that a reciter holds; verses take as long as they take (s). */
@@ -80,32 +85,50 @@ interface Timing {
   until: Float64Array;
   /** The verse of the Qur'an that is recited at each word, or -1. */
   verse: Int32Array;
+  /** When what is said right before each word is over. That isn't the word before it where a reciter has gone back. */
+  before: Float64Array;
+  /** How often each word is said right after the one before it. */
+  passed: Uint16Array;
+  /** All that is said, in order of time, with the times above; only if some of it is said again. */
+  sayings?: Saying[];
 }
 
 /** Puts the recitation that was heard in the recording next to the words, which may also be a translation of it. */
 function timingOf(words: Word[], { early, held, verses }: Recitation): Timing {
-  const [from, until] = [new Float64Array(words.length), new Float64Array(words.length)];
+  const [from, until, before] = [new Float64Array(words.length), new Float64Array(words.length), new Float64Array(words.length)];
   const verse = new Int32Array(words.length).fill(-1);
+  const passed = new Uint16Array(words.length);
   let [e, h, v] = [0, 0, 0];
-  words.forEach((w, i) => {
-    while (e < early.length && early[e].end < w.start - 0.01) e++;
-    from[i] = early[e]?.end <= w.start + 0.01 ? early[e].start : w.start;
-    while (h < held.length && held[h].end <= w.end) h++;
-    until[i] = held[h]?.start <= w.end + 0.01 ? held[h].end : w.end;
-    const middle = (w.start + w.end) / 2;
-    while (v < verses.length && verses[v].end < middle) v++;
-    if (verses[v]?.start <= middle) verse[i] = v;
+  let last: Saying | undefined;
+  const sayings = sayingsOf(words).map((said): Saying => {
+    const { index: i, start, end, again } = said;
+    while (e < early.length && early[e].end < start - 0.01) e++;
+    while (h < held.length && held[h].end <= end) h++;
+    const heard: Saying = {
+      ...said,
+      start: early[e]?.end <= start + 0.01 ? early[e].start : start,
+      end: held[h]?.start <= end + 0.01 ? held[h].end : end,
+    };
+    if (last?.index === i - 1) passed[i]++;
+    if (!again) {
+      [from[i], until[i], before[i]] = [heard.start, heard.end, last?.end ?? 0];
+      const middle = (start + end) / 2;
+      while (v < verses.length && verses[v].end < middle) v++;
+      if (verses[v]?.start <= middle) verse[i] = v;
+    }
+    last = heard;
+    return heard;
   });
-  return { from, until, verse };
+  return { from, until, verse, before, passed, ...(sayings.length > words.length && { sayings }) };
 }
 
 /** Whether words[i] goes on with the verse of the word before it, however long the reciter took to get there. */
-const goesOn = ({ from, until, verse }: Timing, i: number) => verse[i] >= 0 && verse[i] === verse[i - 1] && from[i] - until[i - 1] < LONGEST;
+const goesOn = ({ from, before, verse }: Timing, i: number) => verse[i] >= 0 && verse[i] === verse[i - 1] && from[i] - before[i] < LONGEST;
 
 /** Whether there is a pause before words[i] that starts a new subtitle. A note held between two Arabic words is none. */
-function pauseBefore(words: Word[], { from, until }: Timing, i: number, pause: number): boolean {
+function pauseBefore(words: Word[], { from, before }: Timing, i: number, pause: number): boolean {
   const [last, w] = [words[i - 1], words[i]];
-  return (last.lang === "ar" && w.lang === "ar" ? from[i] - until[i - 1] : w.start - last.end) >= pause;
+  return (last.lang === "ar" && w.lang === "ar" ? from[i] - before[i] : w.start - last.end) >= pause;
 }
 
 /** How good a place it is to break after words[i], from about −1 (a natural pause) to 0.5 (right after "in the"). */
@@ -113,13 +136,15 @@ function breakCost(words: Word[], timing: Timing, i: number): number {
   const [w, next] = [words[i], words[i + 1]];
   if (!next) return 0;
   // Within a verse, a breath is a better place than a long vowel; in speech, a drawn-out word is as good as a pause.
-  const silence = goesOn(timing, i + 1) ? timing.from[i + 1] - timing.until[i] : next.start - w.end;
+  const silence = goesOn(timing, i + 1) ? timing.from[i + 1] - timing.before[i + 1] : next.start - w.end;
   let cost = -Math.min(0.5, Math.max(0, silence) * 0.9);
   if (endsSentence(w.text)) cost -= 0.8;
   else if (endsClause(w.text)) cost -= 0.5;
   else if (LEANS_ON_NEXT.has(plain(w.text).replace(/\p{M}/gu, ""))) cost += 0.4;
   if (w.lang !== next.lang) cost -= 0.35;
   if (startsVerse(w, next)) cost -= 0.8;
+  // Within what is said again, the subtitles would go back and forth.
+  if (timing.passed[i + 1] > 1) cost += 0.5;
   return cost;
 }
 
@@ -134,20 +159,29 @@ const letters = (words: Word[], from: number, to: number) => {
 
 /** Cuts a transcript into subtitles. */
 export function buildCues(words: Word[], options: CueOptions, recitation = NO_RECITATION, commentary = NO_COMMENTARY): Cue[] {
-  const cues: Cue[] = [];
   const timing = timingOf(words, recitation);
   const phrases = options.arabic ? phraseEdges(words) : new Set<number>();
-  const ayahs = options.ayahs ? ayahsIn(words) : [];
+  const ayahs = ayahsIn(words);
   const places = ayahPlaces(words, ayahs);
-  for (let from = 0; from < words.length; ) {
-    let to = from + 1;
-    while (to < words.length && !mustBreak(words, timing, to, phrases, places, options)) to++;
-    const ayah = ayahs[places[from] - 1];
-    cues.push(...divide(words, timing, from, to, ayah && limitOf(words, ayah, commentary), options));
-    from = to;
-  }
-  const timed = time(timing, cues, words.length, options);
-  return ayahs.length ? withAyahs(words, timed, ayahs, options, commentary) : timed;
+  /** Divides words[from..to) wherever it has to be, and then within the limits. */
+  const cut = (from: number, to: number, isBreak: (i: number) => boolean, limitFor: (at: number) => VerseLimit | undefined): Cue[] => {
+    const cues: Cue[] = [];
+    for (let at = from, next = from; at < to; at = next) {
+      for (next = at + 1; next < to && !isBreak(next); ) next++;
+      cues.push(...divide(words, timing, at, next, limitFor(at), options));
+    }
+    return cues;
+  };
+  const limitFor = (at: number): VerseLimit | undefined => {
+    const ayah = ayahs[places[at] - 1];
+    return ayah && { letters: limitOf(words, ayah, commentary, options.ayahs) };
+  };
+  const cues = cut(0, words.length, (i) => mustBreak(words, timing, i, phrases, places, options), limitFor);
+  const quoted = ayahs.length > 0 ? withAyahs(words, cues, ayahs, options, commentary) : cues;
+  /** What stands below a verse stays, while the verse goes by in subtitles like any others. */
+  const goingBy = ({ from, to, verse }: Cue) => cut(from, to, (i) => mustBreakWithin(words, timing, i, phrases, options), () => ({})).map((cue) => ({ ...cue, verse }));
+  const all = options.ayahs ? quoted : quoted.flatMap((cue) => (cue.verse ? goingBy(cue) : [cue]));
+  return time(timing, goingBack(words, timing, all), options);
 }
 
 /** For each word, which verse it belongs to, counted from 1; or 0. */
@@ -179,33 +213,50 @@ function phraseEdges(words: Word[]): Set<number> {
 
 /** Whether words[i] starts a new subtitle whatever the limits say. */
 function mustBreak(words: Word[], timing: Timing, i: number, phrases: Set<number>, places: Int32Array, o: CueOptions): boolean {
-  const [last, w] = [words[i - 1], words[i]];
+  const w = words[i];
   if (w.cue) return w.cue === "new";
   if (isReference(w)) return false;
   if (places[i] !== places[i - 1]) return true;
-  if (places[i]) return timing.from[i] - timing.until[i - 1] >= LONGEST;
+  if (places[i]) return timing.from[i] - timing.before[i] >= LONGEST;
+  return mustBreakWithin(words, timing, i, phrases, o);
+}
+
+/** The same within a verse that isn't one subtitle, and in everything else. */
+function mustBreakWithin(words: Word[], timing: Timing, i: number, phrases: Set<number>, o: CueOptions): boolean {
+  const [last, w] = [words[i - 1], words[i]];
+  if (w.cue) return w.cue === "new";
+  if (isReference(w)) return false;
   if (phrases.has(i) || (o.sentences && (endsSentence(last.text) || startsVerse(last, w)))) return true;
   return !goesOn(timing, i) && (w.para === true || pauseBefore(words, timing, i, o.pause));
 }
 
-/** Divides words[from..to) into subtitles within the limits, at the best places overall. An ayah has a limit of its own. */
-function divide(words: Word[], timing: Timing, from: number, to: number, /** How many letters, for a verse. */ ayah: number | undefined, o: CueOptions): Cue[] {
+/** What a subtitle of a verse may hold. Without `letters`, that is what any subtitle may. */
+interface VerseLimit {
+  letters?: number;
+}
+
+/** Divides words[from..to) into subtitles within the limits, at the best places overall. */
+function divide(words: Word[], timing: Timing, from: number, to: number, /** In a verse. */ verseLimit: VerseLimit | undefined, o: CueOptions): Cue[] {
   const n = to - from;
   const { until, verse } = timing;
+  const ayah = verseLimit?.letters;
   const byWords = o.limit === "words" && !ayah;
   const limit = ayah ?? (byWords ? o.maxWords : o.maxCharacters);
   const best = new Float64Array(n + 1).fill(Infinity);
   const start = new Int32Array(n + 1);
   best[0] = 0;
   for (let j = 1; j <= n; j++) {
-    let characters = -1;
+    let [count, characters] = [0, -1];
     let held = false;
     /** Seconds of notes that are held before the last word. */
     let notes = 0;
     for (let i = j - 1; i >= 0; i--) {
-      // The reference in the transcript is not shown with an ayah, which has one of its own.
-      if (!ayah || !isReference(words[from + i])) characters += lengthOf(words[from + i].text) + 1;
-      const size = byWords ? j - i : characters;
+      // The reference in the transcript is not shown with a verse, which has one of its own.
+      if (!verseLimit || !isReference(words[from + i])) {
+        count++;
+        characters += lengthOf(words[from + i].text) + 1;
+      }
+      const size = byWords ? count : characters;
       if (i < j - 1) notes += until[from + i] - words[from + i].end;
       const duration = words[from + j - 1].end - words[from + i].start - notes;
       const tooLong = !ayah && duration > MAX_DURATION && !(verse[from + i] >= 0 && verse[from + j - 1] >= 0);
@@ -225,8 +276,8 @@ function divide(words: Word[], timing: Timing, from: number, to: number, /** How
   const cues: Cue[] = [];
   for (let j = n; j > 0; j = start[j]) {
     const [a, b] = [from + start[j], from + j];
-    // An ayah takes as many lines as it needs.
-    const line2 = o.lines === 2 && !ayah ? secondLine(words, timing, a, b) : undefined;
+    // An ayah takes as many lines as it needs, and a reference after it is in none of them.
+    const line2 = o.lines === 2 && !ayah ? secondLine(words, timing, a, verseLimit && isReference(words[b - 1]) ? b - 1 : b) : undefined;
     cues.unshift({ from: a, to: b, line2, start: timing.from[a], end: until[b - 1] });
   }
   return cues;
@@ -246,15 +297,48 @@ function secondLine(words: Word[], timing: Timing, from: number, to: number): nu
   return at;
 }
 
+/** Shows subtitles again where a reciter goes back to what is in them. */
+function goingBack(words: Word[], { sayings }: Timing, cues: Cue[]): Cue[] {
+  if (!sayings) return cues;
+  const places = new Int32Array(words.length);
+  cues.forEach(({ from, to }, i) => places.fill(i, from, to));
+  const shown: Cue[] = [];
+  const known = new Set<number>();
+  let last = -1;
+  for (const { index, start, end } of sayings) {
+    const place = places[index];
+    if (place === last) {
+      shown[shown.length - 1].end = end;
+      continue;
+    }
+    shown.push({ ...cues[place], start, end, ...(known.has(place) && { again: true }) });
+    known.add(place);
+    last = place;
+  }
+  return shown;
+}
+
+/** Whether the same stands below two subtitles that follow each other. */
+const sharesVerse = ({ verse }: Cue, next?: Cue) => Boolean(verse?.below) && verse === next?.verse;
+
 /** Lets subtitles stay on screen a little longer than their words where there is room, and until the next within a verse. */
-function time(timing: Timing, cues: Cue[], count: number, o: CueOptions): Cue[] {
-  return cues.map((cue, i) => {
-    const latest = i + 1 < cues.length ? Math.max(cue.start + GAP, cues[i + 1].start - GAP) : Infinity;
+function time({ verse }: Timing, cues: Cue[], o: CueOptions): Cue[] {
+  const timed = cues.map((cue, i): Cue => {
+    const next = cues.at(i + 1);
+    // What stays would flicker.
+    const latest = next ? Math.max(cue.start + GAP, next.start - (sharesVerse(cue, next) ? 0 : GAP)) : Infinity;
     const wanted = Math.max(cue.end + LINGER, cue.start + o.minDuration);
+    const isWithin = next !== undefined && verse[next.from] >= 0 && verse[next.from] === verse[cue.to - 1] && next.start - cue.end < LONGEST;
     // Without this, short pauses would make the subtitles flicker.
-    const end = latest - wanted < LINGER || (cue.to < count && goesOn(timing, cue.to)) ? latest : wanted;
+    const end = latest - wanted < LINGER || isWithin ? latest : wanted;
     return { ...cue, end: Math.min(end, latest) };
   });
+  for (let from = 0, to = 0; from < timed.length; from = to) {
+    for (to = from + 1; sharesVerse(timed[to - 1], timed[to]) && timed[to].start === timed[to - 1].end; ) to++;
+    const stays = { start: timed[from].start, end: timed[to - 1].end };
+    if (to > from + 1) for (const cue of timed.slice(from, to)) cue.stays = stays;
+  }
+  return timed;
 }
 
 /** A word as a subtitle shows it. */
@@ -281,6 +365,29 @@ export function cueLines(words: Word[], { from, to, line2, start, end, verse }: 
   return lines.filter((shown) => shown.length > 0);
 }
 
+/**
+ * What is said while a subtitle is there, in order of time. Each word is the spoken one until the next one starts, also where
+ * a reciter goes back; the first one is from the start of the subtitle.
+ */
+export function spokenIn(words: Word[], { from, to, start, end }: Cue): Saying[] {
+  const all = sayingsOf(words, from, to);
+  // What is said again may be in this subtitle only when it's there another time.
+  const here = all.length > to - from ? all.filter((said) => said.start >= start && said.start < end) : all;
+  const [first, ...others] = here.length > 0 ? here : all;
+  return [{ ...first, start }, ...others];
+}
+
+/** The word of a subtitle that is said at `time`. */
+export function spokenAt(words: Word[], cue: Cue, time: number): number {
+  const said = spokenIn(words, cue);
+  let i = 0;
+  while (i + 1 < said.length && said[i + 1].start <= time) i++;
+  return said[i].index;
+}
+
+/** Each subtitle once, in the order of the text, also if a reciter goes back to it. */
+export const withoutReturns = (cues: Cue[]): Cue[] => (cues.some(({ again }) => again) ? cues.filter(({ again }) => !again).sort((a, b) => a.from - b.from) : cues);
+
 /** Index of the subtitle at `time`, or -1; and with `nearest`, of the last one before it. */
 export function cueAt(cues: Pick<Cue, "start" | "end">[], time: number, nearest = false): number {
   let [low, high] = [0, cues.length - 1];
@@ -303,21 +410,25 @@ export interface CueStats {
 /** More than this many characters per second are hard to follow. */
 export const FAST = 21;
 
-/** How many characters there are to read. Below a verse, that is either the verse or what it means. */
-const charactersOf = (words: Word[], { from, to, verse }: Cue) => Math.max(letters(words, from, to), verse?.below.length ?? 0);
-/** How many characters a second somebody has to read. */
-export const readingSpeed = (words: Word[], cue: Cue) => charactersOf(words, cue) / (cue.end - cue.start);
+/** How many characters a second somebody has to read. That is either the verse or what it means. */
+export function readingSpeed(words: Word[], { from, to, start, end, stays = { start, end }, verse }: Cue): number {
+  const shown = words.slice(from, to).filter((w) => !verse || !isReference(w));
+  return Math.max(letters(shown, 0, shown.length) / (end - start), (verse?.below.length ?? 0) / (stays.end - stays.start));
+}
 
 export function cueStats(words: Word[], cues: Cue[]): CueStats {
   let [characters, seconds, fast] = [0, 0, 0];
-  for (const c of cues) {
-    characters += charactersOf(words, c);
-    seconds += c.end - c.start;
-    if (readingSpeed(words, c) > FAST) fast++;
+  // What comes back has been read before.
+  const read = withoutReturns(cues);
+  for (const c of read) {
+    const [speed, length] = [readingSpeed(words, c), c.end - c.start];
+    characters += speed * length;
+    seconds += length;
+    if (speed > FAST) fast++;
   }
   return {
-    count: cues.length,
-    words: cues.length ? words.length / cues.length : 0,
+    count: read.length,
+    words: read.length ? words.length / read.length : 0,
     speed: seconds ? characters / seconds : 0,
     fast,
   };

@@ -78,8 +78,8 @@ export const STYLE_DEFAULTS: SubtitleStyle = {
   size: 5.4,
   uppercase: false,
   color: "#ffffff",
-  arabicFont: "LPMQ Isep Misbah",
-  arabicScale: 1.35,
+  arabicFont: "KFGQPC Uthman Taha Naskh",
+  arabicScale: 1.6,
   arabicColor: null,
   belowScale: 0.75,
   belowColor: null,
@@ -121,25 +121,31 @@ export const PRESETS: readonly { name: string; look: Look }[] = [
   },
   {
     name: "Mushaf",
-    look: { ...LOOK, font: "Lora", weight: 500, size: 5.2, color: "#fbf6ea", arabicScale: 1.55, arabicColor: "#f0cf7a", outline: 3, shadow: 70 },
+    look: { ...LOOK, font: "Lora", weight: 500, size: 5.2, color: "#fbf6ea", arabicScale: 1.85, arabicColor: "#f0cf7a", outline: 3, shadow: 70 },
   },
   {
     name: "Recitation",
-    look: { ...LOOK, font: "Poppins", weight: 500, size: 5.6, arabicScale: 1.75, belowColor: "#f3ead2", outline: 0, shadow: 70 },
+    look: { ...LOOK, font: "Poppins", weight: 500, size: 5.6, arabicScale: 2.1, belowColor: "#f3ead2", outline: 0, shadow: 70 },
   },
   { name: "Quiet", look: { ...LOOK, font: "Inter", weight: 500, size: 4.2, color: "#f2f2f2", outline: 0, shadow: 70 } },
 ];
 
-/** What the Arabic looked like in the presets of earlier versions, and how large it is now. */
-const FORMERLY: readonly [font: string, scale: number, now: number][] = [
-  ["Noto Naskh Arabic", 1.25, LOOK.arabicScale],
-  ["Amiri", 1.5, 1.55],
-  ["Amiri", 1.7, 1.75],
+/** What the Arabic looked like in the presets of earlier versions, how large it is now, and the last format of the settings from then. */
+const FORMERLY: readonly [font: string, scale: number, now: number, format: number][] = [
+  ["Noto Naskh Arabic", 1.25, LOOK.arabicScale, 0],
+  ["Amiri", 1.5, 1.85, 0],
+  ["Amiri", 1.7, 2.1, 0],
+  ["LPMQ Isep Misbah", 1.35, LOOK.arabicScale, 2],
+  ["LPMQ Isep Misbah", 1.55, 1.85, 2],
+  ["LPMQ Isep Misbah", 1.75, 2.1, 2],
 ];
 
-/** Gives a style that was chosen in an earlier version the font that its preset has now, unless the Arabic was changed. */
-export function upToDate(style: Partial<SubtitleStyle>): Partial<SubtitleStyle> {
-  const now = FORMERLY.find(([font, scale]) => style.arabicFont === font && style.arabicScale === scale)?.[2];
+/**
+ * Gives a style that was chosen in an earlier version the font that its preset has now, unless the Arabic was changed.
+ * What looks like an earlier preset in settings of a later format was chosen since, and stays.
+ */
+export function upToDate<T extends Partial<SubtitleStyle>>(style: T, format = 0): T {
+  const now = FORMERLY.find(([font, scale, , last]) => style.arabicFont === font && style.arabicScale === scale && format <= last)?.[2];
   return now ? { ...style, arabicFont: LOOK.arabicFont, arabicScale: now } : style;
 }
 

@@ -1,3 +1,4 @@
+import type { Effect } from "../media/effect.ts";
 import type { Clip } from "../pipeline/clips.ts";
 import { CUE_DEFAULTS, type CueOptions } from "../pipeline/cues.ts";
 import type { Lang, Word } from "../pipeline/types.ts";
@@ -65,6 +66,8 @@ export interface Project {
   background?: Background;
   /** Images and videos on it, from the back to the front; also the picture itself, once it isn't just at the back. */
   layers?: Layer[];
+  /** What is done to the sound of a recitation. */
+  effect?: Effect;
   created: number;
   langs: Lang[];
   /** Seconds of the file that are transcribed. */
@@ -153,12 +156,14 @@ export async function deleteProject(id: string): Promise<void> {
 
 const KEY = "kajian-settings";
 
-/** How subtitles are made, and how they look. */
+/** How subtitles are made, how they look, and how what is said sounds. */
 export interface Appearance {
   cues: CueOptions;
   style: SubtitleStyle;
   /** What is behind them where there is no picture. */
   background?: Background;
+  /** Only recitations have one. */
+  effect?: Effect;
 }
 
 export interface Settings extends Appearance {
@@ -173,7 +178,7 @@ export interface Settings extends Appearance {
 }
 
 /** Changes when what was saved before has to be read in another way. */
-const FORMAT = 2;
+const FORMAT = 3;
 
 const RECITATION = { ...STYLE_DEFAULTS, ...PRESETS.find(({ name }) => name === "Recitation")?.look };
 
@@ -184,7 +189,8 @@ export function loadSettings(): Settings {
   } catch {
     // unreadable or blocked: the defaults will do
   }
-  if (!saved.format && saved.style) saved.style = { ...STYLE_DEFAULTS, ...upToDate(saved.style) };
+  if (saved.style) saved.style = upToDate(saved.style, saved.format);
+  if (saved.murottal?.style) saved.murottal.style = upToDate(saved.murottal.style, saved.format);
   return {
     mode: saved.mode === "murottal" ? "murottal" : "kajian",
     langs: saved.langs?.length ? saved.langs : ["id", "ar", "en"],
@@ -197,6 +203,7 @@ export function loadSettings(): Settings {
       cues: { ...CUE_DEFAULTS, ...saved.murottal?.cues },
       style: { ...RECITATION, ...saved.murottal?.style },
       background: saved.murottal?.background,
+      effect: saved.murottal?.effect,
     },
     cite: saved.cite !== false,
   };
