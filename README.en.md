@@ -64,7 +64,7 @@ that finds the times of verses (7 MB, in `public/quran`) and the one that correc
   with its padding, a mark on the word being spoken, which goes back with a reciter who repeats a passage, and subtitles
   that fade in and out. Drag the subtitle to place it.
   Set how far an ayah is from its translation, or put them in different places, for example the ayah in the middle and the
-  translation at the bottom.
+  translation at the bottom; the verse reference can also be detached and moved freely, for example to the top.
 - **Adds texts of your own,** such as a title, the speaker's name or your account. Every text has its own font, size,
   color, line height, letter spacing and alignment, and an outline, a shadow or a box; Arabic words in it have an Arabic
   font. Drag a text on the preview to move it, drag a corner for its size or a side for its width, and set when it's seen.

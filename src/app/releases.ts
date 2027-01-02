@@ -16,6 +16,20 @@ export interface Release {
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.4.1",
+    date: "2027-01-02",
+    changes: {
+      id: [
+        "Rujukan ayat dalam bahasa Inggris kini juga menampilkan nama surahnya seperti dalam bahasa Indonesia, misalnya (Qur’an Al-Baqarah: 183).",
+        "Rujukan ayat bisa dipisahkan dari ayat dan terjemahannya, lalu ditaruh dan digeser bebas di atas video, misalnya rujukan di atas sementara ayat dan terjemahannya tetap di bawah. Pengaturannya ikut dalam pratinjau, ekspor ASS dan MP4, serta cadangan .kajian.",
+      ],
+      en: [
+        "English Qur’an references now show the surah name too, just like in Indonesian, for example (Qur’an Al-Baqarah: 183).",
+        "Detach the verse reference from the ayah and its translation and move it freely on the video, for example at the top while the ayah and translation stay at the bottom. It works in the preview, ASS and MP4 exports, and .kajian backups.",
+      ],
+    },
+  },
+  {
     version: "1.4",
     date: "2027-01-02",
     picture: {

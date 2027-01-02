@@ -64,7 +64,7 @@ repositori ini: yang menemukan waktu ayat (7 MB, di `public/quran`) dan yang men
   KFGQPC Uthman Taha Naskh dari Kompleks Percetakan Al-Qur'an Raja Fahd di Madinah), ukuran, warna, garis tepi, bayangan, kotak beserta
   padding-nya, penanda pada kata yang sedang diucapkan, yang ikut mundur ketika qari mengulang bacaannya, serta subtitle yang
   muncul dan hilang perlahan (fade). Seret subtitle untuk memindahkannya. Jarak antara ayat dan terjemahannya bisa diatur, atau keduanya dipisah, misalnya ayat di
-  tengah dan terjemahannya di bawah.
+  tengah dan terjemahannya di bawah; rujukan ayat juga bisa dipisahkan dan digeser bebas, misalnya di bagian atas.
 - **Menambahkan teks sendiri,** seperti judul kajian, nama ustadz, atau nama akun. Setiap teks punya font, ukuran, warna,
   jarak baris dan huruf, perataan, serta garis tepi, bayangan, atau kotaknya sendiri, dan kata Arab di dalamnya memakai
   font Arab. Seret teks di pratinjau untuk memindahkannya, tarik sudutnya untuk mengubah ukurannya dan sisinya untuk
