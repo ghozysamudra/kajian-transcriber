@@ -1,12 +1,25 @@
-import type { RawWord } from "../engine/wasm.ts";
+import { type RawWord, SAMPLE_RATE } from "../engine/wasm.ts";
 import { type MediaInfo, readMedia, Recording } from "../media/read.ts";
 import { downloadModels, missingBytes, type ModelName } from "../models/models.ts";
 import { combine } from "../pipeline/combine.ts";
 import type { Lexicon } from "../pipeline/lexicon.ts";
 import { markParagraphs, polish } from "../pipeline/polish.ts";
-import { SPEECH_STEP } from "../pipeline/second-look.ts";
+import { SPEECH_STEP, withoutMadeUp } from "../pipeline/second-look.ts";
 import type { Hypotheses, HypWord, Lang, Stretch, Word } from "../pipeline/types.ts";
-import { blockEnd, hasSpeech } from "./blocks.ts";
+import {
+  type BlockActivity,
+  BandMeter,
+  blockActivity,
+  DECODE_MAX,
+  DECODE_MIN,
+  DECODE_PAD,
+  dropSeamDuplicate,
+  planDecodeChunks,
+  speechBandEnergy,
+  stitchWords,
+  unheardVoiceGaps,
+} from "./audio.ts";
+import { blockEnd } from "./blocks.ts";
 import { runWarm, SpeechPool } from "./pool.ts";
 
 export type Progress =
@@ -107,7 +120,7 @@ export async function transcribe(file: Blob, options: TranscribeOptions): Promis
 async function run(
   file: Blob,
   pool: SpeechPool,
-  { langs, beam = 4, after, parts = [{ start: 0, end: Infinity }], only, signal, onProgress, onInfo, onSound, onDecoded, onWords }: TranscribeOptions,
+  { langs, recited = false, beam = 4, after, parts = [{ start: 0, end: Infinity }], only, signal, onProgress, onInfo, onSound, onDecoded, onWords }: TranscribeOptions,
 ): Promise<Recording> {
   const [words, sharedAssets] = await Promise.all([loadLexicon(langs), pool.assets]);
   signal.throwIfAborted();
@@ -117,6 +130,8 @@ async function run(
   const [origin, limit] = only ? [parts[0].start, parts[parts.length - 1].end] : [0, Infinity];
   const soundOf = ({ start, end }: Stretch) => recording.slice(start - origin, end - origin);
   const speech: number[] = [];
+  const energy: number[] = [];
+  const meter = new BandMeter();
 
   // Finished blocks are handed on in order, whichever is done first.
   const finished: (Word[] | undefined)[] = [];
@@ -125,8 +140,9 @@ async function run(
   let last = after?.words.slice(-200) ?? [];
   const flush = () => {
     for (let block = finished[next]; block; block = finished[++next]) {
-      const marked = markParagraphs(last, block);
-      if (block.length) {
+      const deduped = dropSeamDuplicate(last, block);
+      const marked = markParagraphs(last, deduped);
+      if (marked.length) {
         onWords(marked);
         last = [...last.slice(-200), ...marked];
       }
@@ -155,21 +171,61 @@ async function run(
     onProgress({ phase: "listen", done: Math.min(1, (done + work) / total), heard: ends[next - 1] ?? before, left });
   };
 
-  const transcribeBlock = async (index: number, from: number, to: number) => {
+  const transcribeBlock = async (index: number, from: number, to: number, activity: BlockActivity, padLeft: boolean, padRight: boolean) => {
     const [start, end] = [origin + from * SPEECH_STEP, origin + to * SPEECH_STEP];
     const hypotheses: Hypotheses = {};
-    await Promise.all(
-      langs.map(async (lang) => {
-        const onSeconds = (seconds: number) => {
-          heardBy.get(lang)?.set(index, seconds);
-          report();
-        };
-        const [heard] = await pool.run({ lang, order: index, beam, pieces: () => [soundOf({ start, end })], onProgress: onSeconds });
-        hypotheses[lang] = shift(heard, start);
-        onSeconds(end - start);
-      }),
-    );
-    return combine(hypotheses, { start, end, speech: Float32Array.from(speech.slice(from, to)) }, words, async (lang, stretches) => {
+    if (activity.direct) {
+      const cuts = planDecodeChunks(energy, speech, from, to);
+      const cutsSec = cuts.map((frame) => origin + frame * SPEECH_STEP);
+      const windows = Array.from({ length: cuts.length - 1 }, (_, c) => ({
+        start: Math.max(origin, cutsSec[c] - (c > 0 || padLeft ? DECODE_PAD : 0)),
+        end: cutsSec[c + 1] + (c < cuts.length - 2 || padRight ? DECODE_PAD : 0),
+      }));
+      await Promise.all(
+        langs.map(async (lang) => {
+          const onSeconds = (seconds: number) => {
+            heardBy.get(lang)?.set(index, Math.min(end - start, seconds));
+            report();
+          };
+          const heard = await pool.run({ lang, order: index, phrase: true, beam, pieces: () => windows.map(soundOf), onProgress: onSeconds });
+          hypotheses[lang] = stitchWords(
+            heard.map((chunk, c) => shift(chunk, windows[c].start)),
+            cutsSec,
+            { clipStart: padLeft, clipEnd: padRight },
+          );
+          onSeconds(end - start);
+        }),
+      );
+    } else {
+      await Promise.all(
+        langs.map(async (lang) => {
+          const onSeconds = (seconds: number) => {
+            heardBy.get(lang)?.set(index, seconds);
+            report();
+          };
+          const [heard] = await pool.run({ lang, order: index, beam, pieces: () => [soundOf({ start, end })], onProgress: onSeconds });
+          hypotheses[lang] = shift(heard, start);
+          onSeconds(end - start);
+        }),
+      );
+      if (langs.length === 1) {
+        const lang = langs[0];
+        const existing = hypotheses[lang] ?? [];
+        const gaps = unheardVoiceGaps(existing, activity.voice, start, end);
+        if (gaps.length > 0) {
+          const rescued = await pool.run({ lang, order: -1, phrase: true, beam: 4, pieces: () => gaps.map(soundOf) });
+          const added = rescued.flatMap((again, i) =>
+            withoutMadeUp(shift(again, gaps[i].start)).filter((w) => {
+              const mid = (w.start + w.end) / 2;
+              return mid >= gaps[i].start && mid < gaps[i].end && !existing.some((e) => mid >= e.start - 0.15 && mid <= e.end + 0.15);
+            }),
+          );
+          if (added.length > 0) hypotheses[lang] = [...existing, ...added].sort((a, b) => a.start - b.start);
+        }
+      }
+    }
+    const blockSpeech = Float32Array.from(speech.slice(from, to), (p, i) => (activity.voice[i] ? Math.max(p, 0.6) : p));
+    return combine(hypotheses, { start, end, speech: blockSpeech }, words, async (lang, stretches) => {
       // before any new block: this one is almost there (keep full beam=4 on short doubtful phrases)
       const heard = await pool.run({ lang, order: -1, phrase: true, beam: 4, pieces: () => stretches.map(soundOf) });
       return heard.map((again, i) => shift(again, stretches[i].start));
@@ -193,16 +249,27 @@ async function run(
         ahead.shift();
         continue;
       }
-      // Smaller first block gets initial text on screen faster; ~35-45 s blocks balance multi-core pools better.
+      // Recitations decode in <=25 s acoustic-valley blocks so Silero VAD never drops melodic or reverberant audio;
+      // talks keep 18–30 s first / 30–48 s later blocks with acoustic-valley fallback when VAD collapses.
       const firstBlock = blocks.length === 0 && before === 0;
-      const to = blockEnd(speech, from, known, isOver, firstBlock ? 18 : 30, firstBlock ? 30 : 48);
+      const to = blockEnd(
+        speech,
+        from,
+        known,
+        isOver,
+        recited ? DECODE_MIN : firstBlock ? 18 : 30,
+        recited ? DECODE_MAX : firstBlock ? 30 : 48,
+        { energy, preferValley: recited, headroom: recited ? DECODE_PAD : 0 },
+      );
       if (to === null || to <= from) return;
       const [index, start] = [blocks.length, from];
+      const padLeft = start > part.start;
+      const padRight = to < part.end && !(isOver && to === known);
       ends[index] = origin + to * SPEECH_STEP;
-      const silent = !hasSpeech(speech, start, to);
-      if (silent) for (const heard of heardBy.values()) heard.set(index, (to - start) * SPEECH_STEP);
+      const activity = blockActivity(speech, energy, start, to, recited);
+      if (activity.skip) for (const heard of heardBy.values()) heard.set(index, (to - start) * SPEECH_STEP);
       blocks.push(
-        (silent ? Promise.resolve([]) : transcribeBlock(index, start, to)).then(
+        (activity.skip ? Promise.resolve([]) : transcribeBlock(index, start, to, activity, padLeft, padRight)).then(
           (result) => {
             finished[index] = result;
             flush();
@@ -230,6 +297,7 @@ async function run(
         recording.push(pcm);
         onSound(loudness(pcm));
         for (const p of probabilities) speech.push(p);
+        for (const e of meter.push(pcm)) energy.push(e);
         plan(false);
       },
     },
@@ -251,10 +319,33 @@ async function run(
 /** Hears one part of a recording again, in the language the user says it is. */
 export async function listenAgain(sound: Int16Array<ArrayBuffer>, start: number, lang: Lang): Promise<Word[]> {
   const [words] = await Promise.all([loadLexicon([lang]), downloadModels(modelsFor([lang]), () => {})]);
-  const seconds = sound.length / 16_000;
-  const [heard] = await runWarm({ lang, order: 0, phrase: seconds < 25, beam: 4, pieces: () => [sound] });
+  const seconds = sound.length / SAMPLE_RATE;
+  let heard: HypWord[];
+  if (seconds <= DECODE_MAX) {
+    const [raw] = await runWarm({ lang, order: 0, phrase: true, beam: 4, pieces: () => [sound] });
+    heard = shift(raw, start);
+  } else {
+    const energy = speechBandEnergy(sound);
+    const cuts = planDecodeChunks(energy, new Float32Array(energy.length), 0, energy.length);
+    const cutsSec = cuts.map((f) => start + f * SPEECH_STEP);
+    const windows = Array.from({ length: cuts.length - 1 }, (_, c) => ({
+      start: Math.max(0, cuts[c] * SPEECH_STEP - (c > 0 ? DECODE_PAD : 0)),
+      end: Math.min(seconds, cuts[c + 1] * SPEECH_STEP + (c < cuts.length - 2 ? DECODE_PAD : 0)),
+    }));
+    const raw = await runWarm({
+      lang,
+      order: 0,
+      phrase: true,
+      beam: 4,
+      pieces: () => windows.map((w) => sound.slice(Math.round(w.start * SAMPLE_RATE), Math.round(w.end * SAMPLE_RATE))),
+    });
+    heard = stitchWords(
+      raw.map((chunk, c) => shift(chunk, start + windows[c].start)),
+      cutsSec,
+    );
+  }
   return polish(
-    shift(heard, start).map((w) => ({ ...w, lang })),
+    heard.map((w) => ({ ...w, lang })),
     words,
   );
 }

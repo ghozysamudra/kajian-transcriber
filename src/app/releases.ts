@@ -16,6 +16,20 @@ export interface Release {
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.4.5",
+    date: "2027-01-02",
+    changes: {
+      id: [
+        "Dukungan jauh lebih baik untuk rekaman berkualitas rendah, bergema (seperti pengeras suara masjid), berisik, terkompresi berat, maupun bacaan murottal yang bernada panjang, sehingga ayat tetap dikenali utuh tanpa terlewat.",
+        "Rekaman yang sangat pelan kini otomatis dinaikkan levelnya sebelum ditranskripsi tanpa mengganggu rekaman normal atau menaikkan desis latar, dan potongan blok otomatis memilih jeda napas dengan tumpang-tindih agar tidak ada kata yang terpotong di batas.",
+      ],
+      en: [
+        "Much better recognition for low-quality, heavily reverberant (such as mosque PA speakers), noisy, low-bitrate, and melodic murottal recordings, so recitations are recognized completely instead of being skipped.",
+        "Very quiet recordings are now automatically level-normalized before recognition without affecting normal audio or boosting flat background hiss, and blocks split at acoustic breath valleys with overlap so words are never cut off at boundaries.",
+      ],
+    },
+  },
+  {
     version: "1.4.4",
     date: "2027-01-02",
     changes: {

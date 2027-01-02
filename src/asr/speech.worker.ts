@@ -1,6 +1,7 @@
 import { Engine, type RawWord, type Recognizer, SAMPLE_RATE } from "../engine/wasm.ts";
 import { loadEngine, loadModel } from "../models/models.ts";
 import type { Lang } from "../pipeline/types.ts";
+import { conditionAudio } from "./audio.ts";
 
 // One active speech recognizer per worker, loaded lazily or pre-warmed via `init`. When switching languages (e.g.
 // work-stealing at the tail of a recording), the previous recognizer is freed so WASM linear memory is reused.
@@ -79,14 +80,10 @@ function ensureRecognizer(lang: Lang, preloaded?: Uint8Array): Promise<Recognize
   return next;
 }
 
-/** Fast Int16 -> Float32 conversion reusing a worker-local scratch buffer (~20x faster than Float32Array.from). */
+/** Fast Int16 -> Float32 conversion with DC removal and quiet-audio gain boost, reusing a worker-local scratch buffer. */
 function toFloats(pcm: Int16Array): Float32Array {
-  const n = pcm.length;
-  if (pcmFloat.length < n) pcmFloat = new Float32Array(n);
-  const out = pcmFloat;
-  const inv = 1 / 32768;
-  for (let i = 0; i < n; i++) out[i] = pcm[i] * inv;
-  return out.subarray(0, n);
+  if (pcmFloat.length < pcm.length) pcmFloat = new Float32Array(pcm.length);
+  return conditionAudio(pcm, pcmFloat);
 }
 
 addEventListener("message", async ({ data }: MessageEvent<SpeechRequest>) => {
@@ -107,6 +104,7 @@ addEventListener("message", async ({ data }: MessageEvent<SpeechRequest>) => {
         ? r.decode(f, lang, beam)
         : r.transcribe(f, lang, { beam, onProgress: (s) => post({ type: "progress", seconds: before + s }) });
       before += pcm.length / SAMPLE_RATE;
+      if (phrase && pieces.length > 1) post({ type: "progress", seconds: before });
       return heard;
     });
     post({ type: "words", words });
