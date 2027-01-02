@@ -55,7 +55,7 @@ that finds the times of verses (7 MB, in `public/quran`) and the one that correc
   Simple Clean, Uthmani and Uthmani Minimal) or the IndoPak / Indonesian Standard Mushaf text (Kemenag RI), with or
   without pause marks; Uthmani and pause marks use the font of the Madinah Mushaf (KFGQPC Hafs V3), IndoPak uses LPMQ
   Isep Misbah, and other fonts that support all their signs (such as DigitalKhatt IndoPak) can be chosen too. Every verse has one subtitle with its number,
-  an Indonesian or English translation and its reference; each can be turned off. The time of each word is found in the
+  an Indonesian or English translation — or both at once, with either set as main — and its reference; each can be turned off. The time of each word is found in the
   sound of the recitation itself, so the subtitle appears as soon as the reciter's voice is heard, is not cut up by
   breaths, and stays until the voice ends. If only a part of a verse is recited, for example because the recording starts
   in the middle of it, the translation is that of this part. Verses can also go by in shorter subtitles, while the

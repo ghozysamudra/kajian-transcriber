@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CUE_DEFAULTS } from "../pipeline/cues.ts";
 import type { Word } from "../pipeline/types.ts";
 import { PRESETS, referenceApart, STYLE_DEFAULTS, takenApart } from "../style/style.ts";
-import { activeWordsOf } from "./cues.ts";
+import { activeWordsOf, commentaryOf } from "./cues.ts";
 import { loadSettings, type Project, saveSettings } from "./library.ts";
 import {
   canGoTo,
@@ -71,6 +71,12 @@ describe("undoing", () => {
       [() => setStyle({ font: "Poppins" }), () => now().style.font],
       [() => setStyle(PRESETS[3].look), () => now().style],
       [() => setStyle({ belowGap: 80 }), () => now().style.belowGap],
+      [() => setStyle({ secondBelowScale: 0.65 }), () => now().style.secondBelowScale],
+      [() => setStyle({ secondBelowItalic: false }), () => now().style.secondBelowItalic],
+      [() => setStyle({ secondBelowColor: "#ffaa00" }), () => now().style.secondBelowColor],
+      [() => setStyle({ secondBelowGap: 20 }), () => now().style.secondBelowGap],
+      [() => setCueOptions({ meaning: "id+en" }), () => now().cues.meaning],
+      [() => setCueOptions({ meaning: "en+id" }), () => now().cues.meaning],
       [() => setStyle(takenApart(now().style)), () => now().style.versePlace],
       [() => setPlace("verse", { y: 20 }), () => now().style.versePlace?.y],
       [() => setStyle(referenceApart(now().style)), () => now().style.referencePlace],
@@ -319,4 +325,11 @@ describe("what was done to all the words", () => {
     redo();
     expect([text(), now().murottal?.surah]).toEqual(["قُلْ", 112]);
   });
+});
+
+test("commentaryOf resolves both dual Quran translation orders", () => {
+  expect(commentaryOf(project({ cues: { ...CUE_DEFAULTS, meaning: "id+en" } }))).toMatchObject({ lang: "id", secondLang: "en", translated: true });
+  expect(commentaryOf(project({ cues: { ...CUE_DEFAULTS, meaning: "en+id" } }))).toMatchObject({ lang: "en", secondLang: "id", translated: true });
+  const none = commentaryOf(project({ cues: { ...CUE_DEFAULTS, meaning: "none" } }));
+  expect([none.translated, none.secondLang]).toEqual([false, undefined]);
 });

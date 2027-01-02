@@ -25,8 +25,8 @@ export interface CueOptions extends Writing {
   ayahs: boolean;
   /** Verses end with their number. */
   numbers: boolean;
-  /** The language of the translation below them; "auto": that of the talk. */
-  meaning: "auto" | "none" | "id" | "en";
+  /** The language(s) of the translation below them; "auto": that of the talk; "id+en" / "en+id": both, with the first as main. */
+  meaning: "auto" | "none" | "id" | "en" | "id+en" | "en+id";
   /** They say which surah and verse it is. */
   references: boolean;
 }
@@ -61,6 +61,10 @@ export interface Cue {
     below: string;
     /** What the verse means alone, without the reference. */
     meaning?: string;
+    /** A second translation below the main one, when both Indonesian and English are shown. */
+    secondMeaning?: string;
+    /** Language of the second translation. */
+    secondLang?: "id" | "en";
     /** The reference(s) for the verse(s) in this subtitle, when references are shown. */
     reference?: string;
     lang: "id" | "en";
@@ -336,7 +340,7 @@ function goingBack(words: Word[], { sayings }: Timing, cues: Cue[]): Cue[] {
 }
 
 /** Whether the same stands below two subtitles that follow each other. */
-const sharesVerse = ({ verse }: Cue, next?: Cue) => Boolean(verse?.below || verse?.reference) && verse === next?.verse;
+const sharesVerse = ({ verse }: Cue, next?: Cue) => Boolean(verse?.below || verse?.secondMeaning || verse?.reference) && verse === next?.verse;
 
 /** Lets subtitles stay on screen a little longer than their words where there is room, and until the next within a verse. */
 function time({ verse }: Timing, cues: Cue[], o: CueOptions): Cue[] {
@@ -366,6 +370,8 @@ export interface Shown extends Word {
   numbered?: boolean;
   /** It stands below a verse, or below what is said in another language. */
   below?: boolean;
+  /** It is the second translation below the main one, when both Indonesian and English are shown. */
+  secondary?: boolean;
   /** It is the reference to a verse, shown in a place of its own when detached. */
   reference?: boolean;
 }
@@ -391,6 +397,12 @@ export function cueLines(words: Word[], { from, to, line2, start, end, verse, se
   const belowText = detached ? (verse?.meaning ?? "") : (verse?.below ?? "");
   const below = verse ? tokensOf(belowText).map((text) => ({ text, lang: verse.lang })) : asWritten(second?.words ?? []);
   lines.push(below.map(({ text, lang }) => ({ text, start, end, lang, conf: 0, index: -1, below: true })));
+  if (verse?.secondMeaning) {
+    const secondLang = verse.secondLang ?? (verse.lang === "id" ? "en" : "id");
+    lines.push(
+      tokensOf(verse.secondMeaning).map((text) => ({ text, start, end, lang: secondLang, conf: 0, index: -1, below: true, secondary: true })),
+    );
+  }
   if (detached && verse?.reference) {
     lines.push(
       tokensOf(verse.reference).map((text) => ({ text, start, end, lang: verse.lang, conf: 0, index: -1, below: true, reference: true })),
@@ -448,7 +460,7 @@ export const FAST = 21;
 /** How many characters a second somebody has to read. That is either the verse or what it means, and one of two languages. */
 export function readingSpeed(words: Word[], { from, to, start, end, stays = { start, end }, verse, second }: Cue): number {
   const shown = words.slice(from, to).filter((w) => !verse || !isReference(w));
-  const below = verse ? verse.below.length : second ? letters(second.words, 0, second.words.length) : 0;
+  const below = verse ? Math.max(verse.below.length, verse.secondMeaning?.length ?? 0) : second ? letters(second.words, 0, second.words.length) : 0;
   return Math.max(letters(shown, 0, shown.length) / (end - start), below / (stays.end - stays.start));
 }
 

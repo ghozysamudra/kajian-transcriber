@@ -149,6 +149,28 @@ describe("styled subtitles", () => {
     expect(texts(ass, /^Below Arabic$/)).toEqual(["\\hاطلبوا العلم"]);
     // What nothing is written in isn't listed.
     expect(look("Below")).toBeUndefined();
+    expect(look("Below Secondary")).toBeUndefined();
+  });
+
+  test("a secondary Quran translation gets its own smaller italic colored ASS style", () => {
+    const words = say("وَخَلَقْنَاكُمْ أَزْوَاجًا");
+    const [top] = place(words, [1, 0], true);
+    const rect = { x: 0, y: 720, width: 90, height: 30 };
+    const main = { left: 0, right: 200, baseline: 720, rtl: false, align: "center" as const, words: [{ index: -1, at: 2, text: "Dan", arabic: false, below: true, rect }] };
+    const secondary = { left: 0, right: 160, baseline: 750, rtl: false, align: "center" as const, words: [{ index: -1, at: 3, text: "And", arabic: false, below: true, secondary: true, rect }] };
+    const placed: Placed[] = [{ ...top, lines: [top.lines[0], main, secondary] }];
+    const style = { ...STYLE_DEFAULTS, belowScale: 0.8, secondBelowScale: 0.75, secondBelowColor: "#f0c84b", secondBelowItalic: true };
+    const ass = toAss(words, whole(words), placed, style, frame, "t");
+    const fields = (name: string) => ass.match(new RegExp(`^Style: ${name},(.*)`, "m"))?.[1].split(",");
+    const [belowFields, secFields] = [fields("Below"), fields("Below Secondary")];
+    expect(Number(secFields?.[1]) / Number(belowFields?.[1])).toBeCloseTo(0.75, 2);
+    expect(secFields?.[2]).toBe("&H004BC8F0");
+    // Column 7 after name is Italic (-1 = true, 0 = false).
+    expect([belowFields?.[7], secFields?.[7]]).toEqual(["0", "-1"]);
+    expect(texts(ass, /^Below Secondary$/)).toEqual(["And"]);
+
+    const upright = toAss(words, whole(words), placed, { ...style, secondBelowItalic: false }, frame, "t");
+    expect(upright.match(/^Style: Below Secondary,(.*)/m)?.[1].split(",")[7]).toBe("0");
   });
 
   test("all of a subtitle comes and goes together, also the box of a word that is said later", () => {
@@ -449,6 +471,41 @@ describe("video export helpers", () => {
     outlines.length = 0;
     drawSubtitle(paper, line, { ...STYLE_DEFAULTS, size: 10, outline: 10, highlight: "box" }, frame, 1);
     expect(outlines).toEqual([7.2, 7.2, 7.2]);
+  });
+
+  test("drawSubtitle renders a secondary translation in italic with its own color, size, and thinner outline", () => {
+    const drawn: { text: string; font: string; color: string }[] = [];
+    const outlines: number[] = [];
+    const nothing = () => {};
+    const paper = {
+      save: nothing,
+      restore: nothing,
+      beginPath: nothing,
+      roundRect: nothing,
+      fill: nothing,
+      strokeText(this: Canvas2D) {
+        outlines.push(this.lineWidth);
+      },
+      fillText(this: Canvas2D, text: string) {
+        drawn.push({ text, font: this.font, color: String(this.fillStyle) });
+      },
+    } as unknown as Canvas2D;
+    const rect = { x: 10, y: 700, width: 60, height: 30 };
+    const placed: Placed = {
+      boxes: [{ x: 0, y: 650, width: 300, height: 100 }],
+      lines: [
+        { left: 10, right: 200, baseline: 690, rtl: false, align: "center", words: [{ index: -1, at: 0, text: "Dan", arabic: false, below: true, rect }] },
+        { left: 10, right: 160, baseline: 730, rtl: false, align: "center", words: [{ index: -1, at: 1, text: "And", arabic: false, below: true, secondary: true, rect }] },
+      ],
+    };
+    drawSubtitle(paper, placed, { ...STYLE_DEFAULTS, size: 10, belowScale: 0.8, secondBelowScale: 0.75, secondBelowColor: "#f0c84b", secondBelowItalic: true, outline: 10 }, frame, -1);
+    expect(drawn).toHaveLength(2);
+    expect(drawn[0].font).not.toMatch(/^italic /);
+    expect(drawn[0].color).toBe("#ffffff");
+    expect(drawn[1].font).toMatch(/^italic 700 43\.2px /);
+    expect(drawn[1].color).toBe("#f0c84b");
+    expect(outlines[0]).toBeCloseTo(72 * 0.8 * 0.1);
+    expect(outlines[1]).toBeCloseTo(72 * 0.8 * 0.75 * 0.1);
   });
 
   test("containRect preserves aspect ratio, snaps 1px rounding, and flags letterboxing accurately", () => {

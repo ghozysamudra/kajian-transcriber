@@ -103,6 +103,27 @@ describe("the document of a talk", () => {
     expect(xml["word/styles.xml"]).toContain('w:ascii="LPMQ Isep Misbah"');
     expect(xml["word/fontTable.xml"]).toContain('w:name="LPMQ Isep Misbah"');
   });
+
+  test("includes both main and secondary Quran translations when both are enabled", () => {
+    const dual: Commentary = {
+      lang: "id",
+      secondLang: "en",
+      translated: true,
+      facts: new Map([["112:1", { words: IKHLAS[0].split(" "), letters: lengthOf(IKHLAS[0].replaceAll(" ", "")), meaning: { id: MEANINGS[0], en: "Say, He is Allah, One" } }]]),
+    };
+    const paragraphs = list(ayah(1), { commentary: dual });
+    expect(paragraphs.map(({ style, goesOn }) => [style, goesOn])).toEqual([
+      ["Ayah", true],
+      ["Meaning", true],
+      ["SecondMeaning", undefined],
+      ["Note", undefined],
+    ]);
+    expect(paragraphs.map(textOf)).toEqual([`${IKHLAS[0]}\u00A0﴿١﴾`, `${MEANINGS[0]} (QS\u00A0Al-Ikhlas:\u00A01)`, "Say, He is Allah, One", "Kemenag"]);
+    expect(paragraphs[2].runs[0].lang).toBe("en");
+    const xml = partsOfDocx(manuscript(content(ayah(1), { commentary: dual })), "id", "Kajian", new Date("2027-01-01T08:00:00.123Z"));
+    expect(xml["word/styles.xml"]).toContain('w:styleId="SecondMeaning"');
+    expect(xml["word/document.xml"]).toContain('w:val="SecondMeaning"');
+  });
 });
 
 describe("the document of a recitation", () => {

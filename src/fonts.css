@@ -1,14 +1,23 @@
 /* Subtitle fonts, served by the app itself. Browsers only load the files they need. */
 @import "@fontsource-variable/plus-jakarta-sans/index.css";
+@import "@fontsource-variable/plus-jakarta-sans/wght-italic.css";
 @import "@fontsource-variable/inter/index.css";
+@import "@fontsource-variable/inter/wght-italic.css";
 @import "@fontsource-variable/montserrat/index.css";
+@import "@fontsource-variable/montserrat/wght-italic.css";
 @import "@fontsource-variable/lora/index.css";
+@import "@fontsource-variable/lora/wght-italic.css";
 @import "@fontsource-variable/oswald/index.css";
 @import "@fontsource/poppins/400.css";
 @import "@fontsource/poppins/500.css";
 @import "@fontsource/poppins/600.css";
 @import "@fontsource/poppins/700.css";
 @import "@fontsource/poppins/800.css";
+@import "@fontsource/poppins/400-italic.css";
+@import "@fontsource/poppins/500-italic.css";
+@import "@fontsource/poppins/600-italic.css";
+@import "@fontsource/poppins/700-italic.css";
+@import "@fontsource/poppins/800-italic.css";
 
 @import "@fontsource-variable/noto-naskh-arabic/index.css";
 @import "@fontsource-variable/cairo/index.css";

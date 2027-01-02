@@ -119,30 +119,40 @@ export function AyahList({ found, editing, onEdit }: ListProps) {
   const words = useDeferredValue(useShownWords());
   const rows = useMemo(() => rowsOf(words), [words]);
   const locked = useSession((s) => isLocked(s.project));
-  const lang = useSession((s) => {
+  const meaningKey = useSession((s) => {
     if (!s.project) return null;
-    const { lang, translated } = commentaryOf(s.project);
-    return translated ? lang : null;
+    const { lang, secondLang, translated } = commentaryOf(s.project);
+    return translated ? (secondLang ? `${lang}+${secondLang}` : lang) : null;
   });
+  const [mainLang, secondLang] = meaningKey ? (meaningKey.split("+") as ["id" | "en", ("id" | "en") | undefined]) : [undefined, undefined];
   const known = useStore(facts, (s) => s.ayahs);
-  return rows.map((row) => (
-    <Item
-      key={row.from}
-      row={row}
-      words={words.slice(row.from, row.to)}
-      meaning={lang && row.surah !== undefined ? known.get(`${row.surah}:${row.ayah}`)?.meaning[lang] : undefined}
-      found={foundIn(found, row.from, row.to)}
-      editing={editing && editing.from >= row.from && editing.from < row.to ? editing : null}
-      onEdit={onEdit}
-      locked={locked}
-    />
-  ));
+  return rows.map((row) => {
+    const meaningOf = row.surah !== undefined ? known.get(`${row.surah}:${row.ayah}`)?.meaning : undefined;
+    return (
+      <Item
+        key={row.from}
+        row={row}
+        words={words.slice(row.from, row.to)}
+        meaning={mainLang ? meaningOf?.[mainLang] : undefined}
+        meaningLang={mainLang}
+        secondMeaning={secondLang ? meaningOf?.[secondLang] : undefined}
+        secondMeaningLang={secondLang}
+        found={foundIn(found, row.from, row.to)}
+        editing={editing && editing.from >= row.from && editing.from < row.to ? editing : null}
+        onEdit={onEdit}
+        locked={locked}
+      />
+    );
+  });
 }
 
 interface ItemProps {
   row: Row;
   words: Word[];
   meaning?: string;
+  meaningLang?: "id" | "en";
+  secondMeaning?: string;
+  secondMeaningLang?: "id" | "en";
   found?: Found;
   editing: Editing | null;
   onEdit: (editing: Editing | null) => void;
@@ -159,7 +169,7 @@ function approve(from: number, to: number) {
 const sameMissing = (a?: Reference, b?: Reference) => a?.surah === b?.surah && a?.ayah === b?.ayah && a?.last === b?.last;
 
 const Item = memo(
-  function Item({ row, words, meaning, found, editing, onEdit, locked }: ItemProps) {
+  function Item({ row, words, meaning, meaningLang, secondMeaning, secondMeaningLang, found, editing, onEdit, locked }: ItemProps) {
     const { from, to, surah, ayah, unsure, missing } = row;
     const playable = useSession((s) => s.source !== null);
     const m = useT();
@@ -211,7 +221,16 @@ const Item = memo(
               <Words words={words} from={from} found={found} numbers={ayah ? [{ word: from + last, text: numberOf(ayah) }] : undefined} />
             </p>
           )}
-          {meaning && <p className="text-xs text-pretty text-kumo-subtle">{meaning}</p>}
+          {meaning && (
+            <p lang={meaningLang} className="text-xs text-pretty text-kumo-subtle">
+              {meaning}
+            </p>
+          )}
+          {secondMeaning && (
+            <p lang={secondMeaningLang} className="text-xs italic text-pretty text-kumo-subtle/80">
+              {secondMeaning}
+            </p>
+          )}
           {unsure && !locked && !editing && (
             <div className="mt-1 flex items-start gap-2 rounded-md bg-kumo-warning/10 py-1.5 ps-2.5 pe-1.5">
               <p className="flex-1 text-xs text-pretty">{m.unsureAyah}</p>
@@ -241,6 +260,9 @@ const Item = memo(
     a.row.surah === b.row.surah &&
     a.row.ayah === b.row.ayah &&
     a.meaning === b.meaning &&
+    a.meaningLang === b.meaningLang &&
+    a.secondMeaning === b.secondMeaning &&
+    a.secondMeaningLang === b.secondMeaningLang &&
     a.editing === b.editing &&
     a.onEdit === b.onEdit &&
     a.locked === b.locked &&

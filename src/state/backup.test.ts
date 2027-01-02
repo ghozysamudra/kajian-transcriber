@@ -54,10 +54,14 @@ const project: Project = {
   second: "original",
   leftAsHeard: [[3, 4]],
   peaks: new Uint8Array([1, 2, 250]),
-  cues: { ...CUE_DEFAULTS, meaning: "en", lines: 2, quranText: "uthmani", pauseMarks: true },
+  cues: { ...CUE_DEFAULTS, meaning: "id+en", lines: 2, quranText: "uthmani", pauseMarks: true },
   style: {
     ...STYLE_DEFAULTS,
     arabicColor: "#ffcc00",
+    secondBelowScale: 0.7,
+    secondBelowColor: "#e6be3a",
+    secondBelowItalic: false,
+    secondBelowGap: 15,
     versePlace: { x: 50, y: 10, align: "left", width: 80 },
     referencePlace: { x: 50, y: 8, align: "center", width: 84 },
   },
@@ -95,10 +99,20 @@ describe("a backup", () => {
   });
 
   test("gets settings that came later from the defaults", async () => {
-    const { belowGap: _, referencePlace: _ref, ...style } = project.style;
+    const { belowGap: _, referencePlace: _ref, secondBelowScale: _sbs, secondBelowColor: _sbc, secondBelowItalic: _sbi, secondBelowGap: _sbg, ...style } = project.style;
     const { references: __, quranText: ___, pauseMarks: ____, ...cues } = project.cues;
     const { project: found } = await fromBackup(await packed({ ...main, project: { ...main.project, style, cues } }));
-    expect([found.style, found.cues]).toEqual([{ ...project.style, referencePlace: null }, { ...project.cues, quranText: "simple", pauseMarks: false }]);
+    expect([found.style, found.cues]).toEqual([
+      {
+        ...project.style,
+        referencePlace: null,
+        secondBelowScale: STYLE_DEFAULTS.secondBelowScale,
+        secondBelowColor: STYLE_DEFAULTS.secondBelowColor,
+        secondBelowItalic: STYLE_DEFAULTS.secondBelowItalic,
+        secondBelowGap: STYLE_DEFAULTS.secondBelowGap,
+      },
+      { ...project.cues, quranText: "simple", pauseMarks: false },
+    ]);
   });
 
   test("isn't made if it couldn't be opened again", async () => {

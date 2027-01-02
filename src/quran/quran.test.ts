@@ -501,6 +501,69 @@ describe("one subtitle for every verse", () => {
     ]);
   });
 
+  test("shows both Indonesian and English translations, with either set as main", () => {
+    const enMeanings = readTranslation(readFileSync(new URL("./english_saheeh_v1.1.2.csv", import.meta.url), "utf8"));
+    const bothFacts = factsOf(corpus);
+    for (const [ref, entry] of bothFacts) entry.meaning = { id: meanings.get(ref), en: enMeanings.get(ref) };
+    const idMain: Commentary = { lang: "id", secondLang: "en", translated: true, facts: bothFacts };
+    const enMain: Commentary = { lang: "en", secondLang: "id", translated: true, facts: bothFacts };
+
+    const pairs: Word[] = verse(78, 8)
+      .split(" ")
+      .map((text, i) => ({ text, start: i * 0.5, end: i * 0.5 + 0.45, lang: "ar", conf: 0, quran: "78:8" }));
+    // Indonesian as main, English below it (with and without references).
+    const [idCue] = cuesOf(pairs, {}, idMain);
+    const idLines = cueLines(pairs, idCue);
+    expect(idLines.map(texts)).toEqual([
+      `${verse(78, 8)}\u00A0﴿٨﴾`,
+      `${meanings.get("78:8")} (QS\u00A0An-Naba’:\u00A08)`,
+      enMeanings.get("78:8"),
+    ]);
+    expect(idLines[1].every((w) => w.below && !w.secondary && w.lang === "id")).toBe(true);
+    expect(idLines[2].every((w) => w.below && w.secondary && w.lang === "en")).toBe(true);
+    expect(linesOf(pairs, { references: false }, idMain)[0]).toEqual([
+      `${verse(78, 8)}\u00A0﴿٨﴾`,
+      meanings.get("78:8"),
+      enMeanings.get("78:8"),
+    ]);
+
+    // English as main, Indonesian below it (reference follows main language).
+    const [enCue] = cuesOf(pairs, {}, enMain);
+    const enLines = cueLines(pairs, enCue);
+    expect(enLines.map(texts)).toEqual([
+      `${verse(78, 8)}\u00A0﴿٨﴾`,
+      `${enMeanings.get("78:8")} (Qur’an\u00A0An-Naba’:\u00A08)`,
+      meanings.get("78:8"),
+    ]);
+    expect(enLines[1].every((w) => w.below && !w.secondary && w.lang === "en")).toBe(true);
+    expect(enLines[2].every((w) => w.below && w.secondary && w.lang === "id")).toBe(true);
+
+    // Detached reference puts the reference on its own line while keeping both translations stacked.
+    const detached = cueLines(pairs, idCue, true);
+    expect(detached.map(texts)).toEqual([
+      `${verse(78, 8)}\u00A0﴿٨﴾`,
+      meanings.get("78:8"),
+      enMeanings.get("78:8"),
+      "(QS\u00A0An-Naba’:\u00A08)",
+    ]);
+    expect(detached[2].every((w) => w.below && w.secondary && !w.reference)).toBe(true);
+    expect(detached[3].every((w) => w.below && !w.secondary && w.reference)).toBe(true);
+
+    // A very long verse divides both Indonesian and English translations cleanly across its parts.
+    const throne = recited([2, 255]);
+    const throneLines = linesOf(throne, { references: false }, idMain);
+    expect(throneLines.length).toBeGreaterThan(1);
+    expect(throneLines.map(([, main]) => main).join(" ")).toBe(meanings.get("2:255"));
+    expect(throneLines.map(([, , second]) => second).join(" ")).toBe(enMeanings.get("2:255"));
+
+    // SRT export keeps all three lines in order.
+    expect(toSrt(pairs, [idCue]).split("\r\n").slice(2, 5)).toEqual([
+      `${verse(78, 8)}\u00A0﴿٨﴾\u200F`,
+      `${meanings.get("78:8")} (QS\u00A0An-Naba’:\u00A08)`,
+      enMeanings.get("78:8"),
+    ]);
+  });
+
   test("a verse that is recited again has another one", () => {
     const once = words.filter((w) => w.quran === "20:125" && isArabic(w.text));
     const later = once.map((w) => ({ ...w, start: w.start + 9, end: w.end + 9 }));

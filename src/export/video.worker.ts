@@ -68,6 +68,7 @@ async function loadWorkerFonts(
   const arabic = arabicFont(style.arabicFont);
   await Promise.all([
     fontSet.load(`${nearestWeight(latin, style.weight)} 20px "${latin.css}"`, `A0${latinSample}`),
+    ...(style.secondBelowItalic ? [fontSet.load(`italic ${nearestWeight(latin, style.weight)} 20px "${latin.css}"`, `A0${latinSample}`)] : []),
     fontSet.load(`${nearestWeight(arabic, style.weight)} 20px "${arabic.css}"`, `ب0${arabicSample}`),
   ]);
   return true;

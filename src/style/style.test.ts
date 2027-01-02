@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { ARABIC_FONTS, arabicFont, canWrite, HAFS_FONT, MISBAH_FONT, QURAN_FONT, quranFont, SPARE_FONT, writtenIn } from "./fonts.ts";
-import { fadesOf, leastGap, makeRoom, matchesPreset, type Part, partsOf, PRESETS, presenceAt, referenceApart, STYLE_DEFAULTS, takenApart, upToDate, verseGap } from "./style.ts";
+import { colorOf, fadesOf, leastGap, makeRoom, matchesPreset, type Part, partsOf, PRESETS, presenceAt, referenceApart, secondBelowGap, STYLE_DEFAULTS, takenApart, upToDate, verseGap } from "./style.ts";
 
 const css = readFileSync(new URL("../fonts.css", import.meta.url), "utf8");
 /** The rules that load a font of our own, each with what is in it. */
@@ -223,7 +223,35 @@ test("a translation is as far from its verse as the letters need, until somebody
   expect(verseGap(boxed)).toBeGreaterThan(verseGap(STYLE_DEFAULTS));
   expect([verseGap({ ...STYLE_DEFAULTS, belowGap: 0 }), verseGap({ ...boxed, belowGap: 80 })]).toEqual([0, 0.8]);
   // A preset brings its own look, and with it its own distance.
-  for (const { look } of PRESETS) expect(look.belowGap).toBeNull();
+  for (const { look } of PRESETS) {
+    expect(look.belowGap).toBeNull();
+    expect(look.secondBelowGap).toBeNull();
+  }
+});
+
+test("a second Quran translation uses its own color, italic default, and gap, falling back to the main translation color", () => {
+  expect(STYLE_DEFAULTS.secondBelowItalic).toBe(true);
+  expect(colorOf(STYLE_DEFAULTS, { arabic: false, below: true, secondary: true })).toBe(STYLE_DEFAULTS.secondBelowColor);
+  expect(colorOf({ ...STYLE_DEFAULTS, belowColor: "#f3ead2", secondBelowColor: null }, { arabic: false, below: true, secondary: true })).toBe("#f3ead2");
+  expect(colorOf({ ...STYLE_DEFAULTS, belowColor: null, secondBelowColor: null }, { arabic: false, below: true, secondary: true })).toBe(STYLE_DEFAULTS.color);
+  expect(secondBelowGap(STYLE_DEFAULTS)).toBeCloseTo(STYLE_DEFAULTS.belowScale * 0.12);
+  expect(secondBelowGap({ ...STYLE_DEFAULTS, secondBelowGap: 25 })).toBe(0.25);
+
+  type Line = { text: string; quran?: string; below?: boolean; secondary?: boolean; reference?: boolean }[];
+  const verse: Line = [{ text: "وَخَلَقْنَاكُمْ", quran: "78:8" }];
+  const main: Line = [{ text: "Dan", below: true }];
+  const second: Line = [{ text: "And", below: true, secondary: true }];
+  const ref: Line = [{ text: "(QS\u00A0An-Naba’:\u00A08)", below: true, reference: true }];
+  const apart = partsOf([verse, main, second, ref], {
+    ...STYLE_DEFAULTS,
+    versePlace: { align: "center", x: 50, y: 40, width: 84 },
+    referencePlace: { align: "center", x: 50, y: 8, width: 84 },
+  });
+  expect(apart.map(({ kind, lines }) => [kind, lines.length])).toEqual([
+    ["reference", 1],
+    ["verse", 1],
+    ["rest", 2],
+  ]);
 });
 
 describe("parts of a subtitle that would cover each other", () => {

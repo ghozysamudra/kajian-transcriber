@@ -118,10 +118,12 @@ function spokenLang({ words }: Project): "id" | "en" {
   return spoken.lang;
 }
 
-/** The language of what stands below a verse, and what is known about the verses. By itself, it's that of what is below everything else. */
+/** The language(s) of what stands below a verse, and what is known about the verses. By itself, it's that of what is below everything else. */
 export function commentaryOf(project: Project): Commentary {
   const { meaning } = project.cues;
   const second = secondTrackOf(project);
+  if (meaning === "id+en") return { lang: "id", secondLang: "en", translated: true, facts: facts.get().ayahs };
+  if (meaning === "en+id") return { lang: "en", secondLang: "id", translated: true, facts: facts.get().ayahs };
   const lang = meaning === "id" || meaning === "en" ? meaning : second === "id" || second === "en" ? second : spokenLang(project);
   return { lang, translated: meaning !== "none", facts: facts.get().ayahs };
 }
@@ -134,7 +136,10 @@ export function subtitlesOf(project: Project | null): Subtitles {
   const commentary = project ? commentaryOf(project) : NO_COMMENTARY;
   const second = secondWordsOf(project);
   // Whether a translation is wanted is one of the options.
-  const same = last.commentary.lang === commentary.lang && last.commentary.facts === commentary.facts;
+  const same =
+    last.commentary.lang === commentary.lang &&
+    last.commentary.secondLang === commentary.secondLang &&
+    last.commentary.facts === commentary.facts;
   if (last.words !== words || last.options !== options || last.recitation !== recitation || last.second !== second || !same) {
     last = { words, options, recitation, commentary, second, cues: buildCues(words, options, recitation, commentary, second) };
   }

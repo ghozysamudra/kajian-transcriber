@@ -4,7 +4,7 @@ import { styleOf, useActiveTrack, useArabicFonts, useSubtitles } from "../state/
 import { SHAPE_NAMES } from "../state/scene.ts";
 import { setPlace, setShape, setStyle, useSession } from "../state/session.ts";
 import { ARABIC_FONTS, arabicFont, LATIN_FONTS, latinFont, nearestWeight } from "../style/fonts.ts";
-import { lineGap, matchesPreset, pixelsOf, type Place, PRESETS, referenceApart, sizeOf, STYLE_DEFAULTS, takenApart, verseGap } from "../style/style.ts";
+import { lineGap, matchesPreset, pixelsOf, type Place, PRESETS, referenceApart, secondBelowGap, sizeOf, STYLE_DEFAULTS, takenApart, verseGap } from "../style/style.ts";
 import { EffectSection } from "./EffectSection.tsx";
 import { type SettingId, useT } from "./i18n.ts";
 import { FadeIcon, GridIcon, HighlightIcon, PaletteIcon, RightToLeftIcon, TextBoxIcon, TextIcon, TranslateIcon } from "./icons.tsx";
@@ -30,7 +30,8 @@ export function LookPanel() {
   const hasVerses = useMemo(() => cues.some((cue) => cue.verse), [cues]);
   const hasReferences = useMemo(() => cues.some((cue) => cue.verse?.reference), [cues]);
   const hasMeaning = useMemo(() => cues.some((cue) => cue.verse?.meaning), [cues]);
-  const verses = useMemo(() => cues.some((cue) => cue.verse?.below || cue.verse?.reference), [cues]);
+  const hasSecondMeaning = useMemo(() => cues.some((cue) => cue.verse?.secondMeaning), [cues]);
+  const verses = useMemo(() => cues.some((cue) => cue.verse?.below || cue.verse?.secondMeaning || cue.verse?.reference), [cues]);
   const bilingual = useMemo(() => cues.some((cue) => cue.second), [cues]);
   const versePlace = hasVerses ? style.versePlace : null;
   const referencePlace = hasReferences ? style.referencePlace : null;
@@ -107,10 +108,16 @@ export function LookPanel() {
       </Section>
 
       {(verses || bilingual) && (
-        <Section id="below" icon={TranslateIcon} title={bilingual ? m.secondText : m.belowSection} summary={style.belowScale.toLocaleString(m.langTag, percent)} folded>
+        <Section
+          id="below"
+          icon={TranslateIcon}
+          title={bilingual ? m.secondText : hasSecondMeaning ? m.mainMeaningSection : m.belowSection}
+          summary={style.belowScale.toLocaleString(m.langTag, percent)}
+          folded
+        >
           <NumberField id="belowScale" label={m.arabicScaleLabel} min={0.55} max={1.3} step={0.05} fine={0.01} value={style.belowScale} onChange={(belowScale) => setStyle({ belowScale })} format={percent} />
           {/* Apart from the verse, it is where it was put. */}
-          {((!versePlace && (!referencePlace || hasMeaning)) || bilingual) && (
+          {((!versePlace && (!referencePlace || hasMeaning || hasSecondMeaning)) || bilingual) && (
             <NumberField
               id="belowGap"
               label={bilingual ? m.secondGapLabel : m.belowGapLabel}
@@ -123,6 +130,44 @@ export function LookPanel() {
             />
           )}
           <OwnColor id="belowColor" value={style.belowColor} usual="#f3ead2" onChange={(belowColor) => setStyle({ belowColor })} />
+        </Section>
+      )}
+
+      {hasSecondMeaning && (
+        <Section
+          id="secondBelow"
+          icon={TranslateIcon}
+          title={m.secondBelowSection}
+          summary={
+            style.secondBelowItalic
+              ? `${style.secondBelowScale.toLocaleString(m.langTag, percent)} · ${m.italicLabel}`
+              : style.secondBelowScale.toLocaleString(m.langTag, percent)
+          }
+          folded
+        >
+          <NumberField
+            id="secondBelowScale"
+            label={m.secondBelowScaleLabel}
+            min={0.5}
+            max={1.2}
+            step={0.05}
+            fine={0.01}
+            value={style.secondBelowScale}
+            onChange={(secondBelowScale) => setStyle({ secondBelowScale })}
+            format={percent}
+          />
+          <NumberField
+            id="secondBelowGap"
+            label={m.secondBelowGapLabel}
+            min={0}
+            max={200}
+            step={5}
+            fine={1}
+            value={Math.round(secondBelowGap(style) * 100)}
+            onChange={(secondBelowGap) => setStyle({ secondBelowGap })}
+          />
+          <Toggle id="secondBelowItalic" label={m.italicLabel} checked={style.secondBelowItalic} onChange={(secondBelowItalic) => setStyle({ secondBelowItalic })} />
+          <OwnColor id="secondBelowColor" value={style.secondBelowColor} usual="#f0c84b" onChange={(secondBelowColor) => setStyle({ secondBelowColor })} />
         </Section>
       )}
 
@@ -154,7 +199,7 @@ export function LookPanel() {
             <Segments label={m.videoShapeAria} options={SHAPE_NAMES} value={shape} onChange={setShape} />
           </Row>
         )}
-        {((verses && (!referencePlace || hasMeaning)) || versePlace) && (
+        {((verses && (!referencePlace || hasMeaning || hasSecondMeaning)) || versePlace) && (
           <Toggle id="versesApart" label={m.versesApart} checked={versePlace !== null} onChange={(apart) => setStyle(apart ? takenApart(style) : { versePlace: null })} />
         )}
         {(hasReferences || referencePlace) && (
@@ -171,7 +216,7 @@ export function LookPanel() {
                       ? m.ayahMeaning
                       : m.besidesVerses
                     : onlyBelow
-                      ? hasMeaning
+                      ? hasMeaning || hasSecondMeaning
                         ? m.ayahAndMeaning
                         : m.ayahLabel
                       : m.besidesReference,

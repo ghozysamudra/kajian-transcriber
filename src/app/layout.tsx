@@ -74,11 +74,15 @@ export function useFonts(): number {
 }
 
 /** Loads the parts of the style's fonts that these words need. */
-async function loadFonts(words: { text: string }[], style: SubtitleStyle): Promise<void> {
+async function loadFonts(words: { text: string; secondary?: boolean }[], style: SubtitleStyle): Promise<void> {
   const [latin, arabic] = [latinFont(style.font), arabicFont(style.arabicFont)];
   const letters = (wanted: boolean) => [...new Set(words.filter((w) => isArabic(w.text) === wanted).flatMap((w) => [...(wanted ? writtenIn(arabic, w.text) : w.text)]))].join("");
+  const italicLetters = style.secondBelowItalic
+    ? [...new Set(words.filter((w) => w.secondary && !isArabic(w.text)).flatMap((w) => [...w.text]))].join("")
+    : "";
   await Promise.all([
     document.fonts.load(`${nearestWeight(latin, style.weight)} 20px "${latin.css}"`, `A0${letters(false)}`),
+    ...(italicLetters ? [document.fonts.load(`italic ${nearestWeight(latin, style.weight)} 20px "${latin.css}"`, `A0${italicLetters}`)] : []),
     document.fonts.load(`${nearestWeight(arabic, style.weight)} 20px "${arabic.css}"`, `ب0${letters(true)}`),
   ]);
 }
@@ -197,7 +201,7 @@ async function layOutAll(shown: Part<Item>[][], style: SubtitleStyle, frame: Fra
     };
 
     /** A word letter by letter, in the lines that it's on: one that is longer than a line goes on in the next. */
-    const brokenUp = (word: Element): { text: string; rects: DOMRect[]; letters: PlacedPiece[] }[] => {
+    const brokenUp = (word: Element, step: number): { text: string; rects: DOMRect[]; letters: PlacedPiece[] }[] => {
       const lines: { text: string; rects: DOMRect[]; letters: PlacedPiece[] }[] = [];
       const node = word.lastElementChild?.firstChild;
       let end = 0;
@@ -207,7 +211,7 @@ async function layOutAll(shown: Part<Item>[][], style: SubtitleStyle, frame: Fra
         const rect = [...range.getClientRects()].findLast(({ width }) => width > 0);
         if (!rect) continue;
         let line = lines.at(-1);
-        if (!line || Math.abs(line.rects[0].top - rect.top) > em / 2) lines.push((line = { text: "", rects: [], letters: [] }));
+        if (!line || Math.abs(line.rects[0].top - rect.top) > step) lines.push((line = { text: "", rects: [], letters: [] }));
         line.text += text;
         line.rects.push(rect);
         line.letters.push({ text, x: rect.left - origin.left, rtl: false, isWord: true });
@@ -225,7 +229,9 @@ async function layOutAll(shown: Part<Item>[][], style: SubtitleStyle, frame: Fra
           const rects = rectsOf(word);
           const at = next++;
           if (rects.length === 0) continue;
-          const { index, text, numbered, below } = inOrder[at];
+          const { index, text, numbered, below, secondary } = inOrder[at];
+          const scale = secondary ? style.belowScale * style.secondBelowScale : below ? style.belowScale : 1;
+          const step = (em * Math.min(1, scale)) / 2;
           // Punctuation can stand apart from its word where the direction of the text changes. The brackets around the
           // reference of a verse and around its number do so too, but are drawn together with the rest.
           const isOne = numbered || inOrder[at].reference || isReference(inOrder[at]);
@@ -233,17 +239,19 @@ async function layOutAll(shown: Part<Item>[][], style: SubtitleStyle, frame: Fra
           const rtl = (part as HTMLElement).dir === "rtl";
           const pieces = rtl && !arabic && !isOne ? piecesIn(word) : undefined;
           const put = (text: string, rect: DOMRect, all: readonly DOMRect[], pieces?: PlacedPiece[]) => {
-            const baseline = rect.top - origin.top + (arabic ? arabicAscent : latinAscent) * (below ? style.belowScale : 1);
-            let line = lines.find((l) => Math.abs(l.baseline - baseline) < em / 2);
+            const baseline = rect.top - origin.top + (arabic ? arabicAscent : latinAscent) * scale;
+            let line = lines.find(
+              (l) => Math.abs(l.baseline - baseline) < step && l.words[0]?.below === below && l.words[0]?.secondary === secondary,
+            );
             if (!line) lines.push((line = { left: Infinity, right: -Infinity, baseline, rtl, align, words: [] }));
             line.left = Math.min(line.left, ...all.map((r) => r.left - origin.left));
             line.right = Math.max(line.right, ...all.map((r) => r.right - origin.left));
             const placed: PlacedWord = { index, at, text, arabic, rect: { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height } };
-            line.words.push({ ...placed, ...(below && { below }), ...(pieces && { pieces }) });
+            line.words.push({ ...placed, ...(below && { below }), ...(secondary && { secondary }), ...(pieces && { pieces }) });
           };
           const isSpaced = !arabic && !isOne && Boolean(style.letterSpacing);
-          const isBroken = !isOne && rects.some(({ top }) => Math.abs(top - main.top) > em / 2);
-          const broken = isSpaced || isBroken ? brokenUp(word) : [];
+          const isBroken = !isOne && rects.some(({ top }) => Math.abs(top - main.top) > step);
+          const broken = isSpaced || isBroken ? brokenUp(word, step) : [];
           if (broken.length === 0) put(arabic ? writtenIn(font, text) : text, main, rects, pieces);
           // What is around the word, if that has pieces, is where it starts.
           broken.forEach(({ text, rects, letters }, i) => {

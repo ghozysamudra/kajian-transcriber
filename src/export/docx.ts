@@ -22,7 +22,7 @@ interface Run {
 }
 
 export interface Paragraph {
-  style?: "Title" | "Heading1" | "Ayah" | "Meaning" | "Translation" | "Note";
+  style?: "Title" | "Heading1" | "Ayah" | "Meaning" | "SecondMeaning" | "Translation" | "Note";
   /** It reads from right to left. */
   rtl: boolean;
   runs: Run[];
@@ -107,7 +107,7 @@ export function manuscript({ title, words: heard, second = [], options, commenta
   const alone = ayahs.map(({ from, to }) => ({ from, to, start: words[from].start, end: words[to - 1].end }));
   // References are added here, as a surah is in the heading already.
   const verses = withAyahs(words, alone, ayahs, { ...options, references: false }, commentary).map(({ verse }) => verse);
-  const isTranslated = verses.some((verse) => verse?.below);
+  const isTranslated = verses.some((verse) => verse?.below || verse?.secondMeaning);
   rows.forEach((row, i) => {
     const heading = headings.get(row);
     if (heading) list.push(plainly("Heading1", heading, "id"));
@@ -122,13 +122,15 @@ export function manuscript({ title, words: heard, second = [], options, commenta
     }
     const reference = !options.references ? said.find(isReference)?.text : ayah && !recited ? citation({ surah, ayah, last: ayah }, verse.lang) : undefined;
     const below = [verse.below, reference].filter(Boolean).join(" ");
+    const secondMeaning = verse.secondMeaning ?? "";
     const text = asWritten(said.filter((w) => !isReference(w))).map((w) => w.text).join(" ");
     // The number never starts a line.
     const numbered = [text, ...verse.numbers.map((number) => number.text)].join("\u00A0");
     // A basmalah in front of a surah belongs to the verse after it.
-    const goesOn = below !== "" || ayah === 0;
+    const goesOn = below !== "" || secondMeaning !== "" || ayah === 0;
     list.push({ style: "Ayah", rtl: true, runs: [{ text: numbered, lang: "ar", rtl: true, quran: true }], ...(goesOn && { goesOn }) });
-    if (below) list.push(plainly("Meaning", below, verse.lang));
+    if (below) list.push({ ...plainly("Meaning", below, verse.lang), ...(secondMeaning && { goesOn: true }) });
+    if (secondMeaning) list.push(plainly("SecondMeaning", secondMeaning, verse.secondLang ?? (verse.lang === "id" ? "en" : "id")));
   });
   if (isTranslated) list.push(plainly("Note", credit, main));
   const font = quranFont(options);
@@ -192,6 +194,7 @@ ${style("Title", "Title", false, `<w:keepNext/>${space(0, 18, 1)}`, `<w:b/><w:bC
 ${style("Heading1", "heading 1", false, `<w:keepNext/><w:keepLines/>${space(20, 8, 1)}<w:outlineLvl w:val="0"/>`, `<w:b/><w:bCs/>${size(14, 18)}`)}
 ${style("Ayah", "Quran Verse", true, `<w:bidi/>${space(6, 4)}`, size(26, 26))}
 ${style("Meaning", "Quran Translation", true, space(0, 14), "")}
+${style("SecondMeaning", "Quran Second Translation", true, space(0, 14), `<w:i/>${QUIET}`)}
 ${style("Translation", "Translation", true, space(0, 14), QUIET)}
 ${style("Note", "Credit", true, space(18, 0), `${QUIET}${size(9, 12)}`)}
 ${style("Footer", "footer", false, `${space(0, 0, 1)}<w:jc w:val="center"/>`, `${QUIET}${size(9, 12)}`)}

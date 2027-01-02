@@ -124,21 +124,23 @@ onChange();
 
 // What the verses mean
 
-let looked: { words?: Word[]; cues?: Project["cues"]; lang?: string; loading: Promise<void> } = { loading: Promise.resolve() };
+let looked: { words?: Word[]; cues?: Project["cues"]; langs?: string; loading: Promise<void> } = { loading: Promise.resolve() };
 
 /** Looks up the verses in the transcript, and what they mean and how else they are written if that is wanted, unless it is known. */
 function lookUp(project: Project): Promise<void> {
   const { words, cues } = project;
-  const { lang, translated, facts: known } = commentaryOf(project);
-  if (looked.words === words && looked.cues === cues && looked.lang === lang) return looked.loading;
+  const { lang, secondLang, translated, facts: known } = commentaryOf(project);
+  const langs: ("id" | "en")[] = translated ? (secondLang ? [lang, secondLang] : [lang]) : [];
+  const key = langs.join("+");
+  if (looked.words === words && looked.cues === cues && looked.langs === key) return looked.loading;
   const writing = writingOf(cues);
   const isKnown = (ref: string) => {
     const found = known.get(ref);
-    return found !== undefined && (!translated || found.meaning[lang] !== undefined) && (writing === null || found.written?.[writing] !== undefined);
+    return found !== undefined && langs.every((l) => found.meaning[l] !== undefined) && (writing === null || found.written?.[writing] !== undefined);
   };
   const refs = [...new Set(words.flatMap((w) => (w.quran && !isKnown(w.quran) ? [w.quran] : [])))];
   const load = async () => {
-    const reply = await ask({ refs, lang: translated ? lang : undefined, writing: cues });
+    const reply = await ask({ refs, langs, writing: cues });
     if (!("facts" in reply)) return;
     const next = new Map(facts.get().ayahs);
     for (const [ref, found] of reply.facts) {
@@ -148,7 +150,7 @@ function lookUp(project: Project): Promise<void> {
     facts.set({ ayahs: next });
   };
   const loading = refs.length ? load() : Promise.resolve();
-  looked = { words, cues, lang, loading };
+  looked = { words, cues, langs: key, loading };
   // The next change to the text tries again, and so does an export.
   loading.catch(() => {
     if (looked.loading === loading) looked = { loading: Promise.resolve() };

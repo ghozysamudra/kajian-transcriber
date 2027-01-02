@@ -331,17 +331,25 @@
   line-height: calc(var(--verse-line, 1.45) * var(--line-height, 1.2) / 1.2);
 }
 /* and so does the box around the word being said, which the translation would hide. Arabic letters reach further down than others. */
-.subtitle > :has(+ .below) {
+.subtitle > :not(.below):has(+ .below) {
   margin-bottom: var(--line-gap);
 }
-.subtitle > :has([lang="ar"]):has(+ .below) {
+.subtitle > :not(.below):has([lang="ar"]):has(+ .below) {
   margin-bottom: var(--verse-gap);
+}
+.subtitle > .below:has(+ .secondary) {
+  margin-bottom: var(--second-below-gap);
 }
 /* The translation below; its outline is as thin as its letters are small. */
 .subtitle > .below {
   font-size: var(--below-scale);
   color: var(--below-color);
   -webkit-text-stroke: var(--outline, 0) var(--outline-color, #000);
+}
+.subtitle > .below.secondary {
+  font-size: var(--second-below-scale);
+  color: var(--second-below-color);
+  font-style: var(--second-below-style);
 }
 .subtitle > .below [lang="ar"] {
   color: var(--below-arabic-color);

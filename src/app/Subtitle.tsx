@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { isArabic, isReference, readsRightToLeft, scriptRuns } from "../pipeline/text.ts";
 import type { Lang } from "../pipeline/types.ts";
 import { arabicFont, latinFont, nearestWeight, writtenIn } from "../style/fonts.ts";
-import { colorOf, lineGap, readableOn, type SubtitleStyle, verseGap } from "../style/style.ts";
+import { colorOf, lineGap, readableOn, secondBelowGap, type SubtitleStyle, verseGap } from "../style/style.ts";
 
 export interface Shown {
   text: string;
@@ -12,6 +12,8 @@ export interface Shown {
   index?: number;
   /** It stands below a verse, or below another language. */
   below?: boolean;
+  /** It is the second translation below the main one, when both Indonesian and English are shown. */
+  secondary?: boolean;
   /** It is the reference to a verse, shown in a place of its own when detached. */
   reference?: boolean;
 }
@@ -43,7 +45,8 @@ const piecesOf = (text: string, isApart: boolean) => (isApart && AROUND.exec(tex
  */
 const isVerse = ({ text, quran, below }: Shown, isAdded: boolean) => isArabic(text) && (isAdded || below ? /\p{M}/u.test(text) : Boolean(quran));
 
-const kindOf = (line: Shown[], isAdded: boolean) => [line[0]?.below && "below", line.some((w) => isVerse(w, isAdded)) && "verse"].filter(Boolean).join(" ") || undefined;
+const kindOf = (line: Shown[], isAdded: boolean) =>
+  [line[0]?.below && "below", line[0]?.secondary && "secondary", line.some((w) => isVerse(w, isAdded)) && "verse"].filter(Boolean).join(" ") || undefined;
 
 /** What a verse means is one text: a sign in it such as "ﷺ" is as large as its letters. */
 const runsOf = (line: Shown[]) => (line[0]?.below && line.every((w) => w.lang !== "ar") ? [{ arabic: false, words: line }] : scriptRuns(line));
@@ -66,6 +69,10 @@ export function Subtitle({ lines, style, spoken }: { lines: Shown[][]; style: Su
     "--below-scale": `${style.belowScale}em`,
     "--below-color": colorOf(style, { arabic: false, below: true }),
     "--below-arabic-color": colorOf(style, { arabic: true, below: true }),
+    "--second-below-scale": `${style.belowScale * style.secondBelowScale}em`,
+    "--second-below-color": colorOf(style, { arabic: false, below: true, secondary: true }),
+    "--second-below-style": style.secondBelowItalic ? "italic" : "normal",
+    "--second-below-gap": `calc(var(--size) * ${secondBelowGap(style)} * 1cqmin)`,
     "--line-gap": `${lineGap(style)}em`,
     "--verse-gap": `${verseGap(style)}em`,
     "--mark-color": style.highlight === "box" ? readableOn(style.highlightColor) : style.highlightColor,

@@ -27,10 +27,12 @@ export interface Facts {
 
 /** What subtitles say about verses. */
 export interface Commentary {
-  /** The language of the references, and of the translation. */
+  /** The language of the references, and of the main translation. */
   lang: "id" | "en";
   /** Whether a translation is wanted. */
   translated: boolean;
+  /** A second translation shown below the main one, when both Indonesian and English are wanted. */
+  secondLang?: "id" | "en";
   /** By the surah and the verse, as far as they are known. */
   facts: ReadonlyMap<string, Facts>;
 }
@@ -157,19 +159,24 @@ const WHOLE = 0.9;
 const lettersOf = (texts: string[]) => texts.reduce((sum, text) => sum + lengthOf(text), 0);
 
 /** What a recited verse is known to say. */
-function knownOf(words: Word[], { ref, from, to }: Ayah, { lang, translated, facts }: Commentary) {
+function knownOf(words: Word[], { ref, from, to }: Ayah, { lang, secondLang, translated, facts }: Commentary) {
   const said = lettersIn(words, from, to);
   const known = facts.get(ref);
   const text = translated ? known?.meaning[lang] : undefined;
+  const secondText = translated && secondLang ? known?.meaning[secondLang] : undefined;
   const isWhole = !known || said >= WHOLE * known.letters;
   const [first, last] = isWhole ? [0, 0] : partOf(known.words, words.slice(from, to).map((w) => w.text));
   const [start, end] = isWhole ? [0, 1] : [lettersOf(known.words.slice(0, first)) / known.letters, lettersOf(known.words.slice(0, last)) / known.letters];
+  const divide = (value: string | undefined) =>
+    value === undefined ? undefined : (cuts: number[]) => divideMeaning(value, cuts.map((n) => start + (n / said) * (end - start)), start, end);
   return {
     said,
     /** Its end is recited. */
     isOver: isWhole || last === known.words.length,
     /** What it means, divided after so many of the letters that are recited; undefined: that isn't known, or not wanted. */
-    meaning: text === undefined ? undefined : (cuts: number[]) => divideMeaning(text, cuts.map((n) => start + (n / said) * (end - start)), start, end),
+    meaning: divide(text),
+    /** The same in the second language, when both are shown. */
+    secondMeaning: divide(secondText),
   };
 }
 
@@ -180,8 +187,9 @@ const LONG_MEANING = 240;
 
 /** How many letters of a verse go with one part of its translation, with the spaces between its words. */
 export function limitOf(words: Word[], ayah: Ayah, commentary: Commentary, /** They are also shown together. */ isShown: boolean): number {
-  const { said, meaning } = knownOf(words, ayah, commentary);
-  const parts = Math.ceil((meaning?.([])[0].length ?? 0) / LONG_MEANING);
+  const { said, meaning, secondMeaning } = knownOf(words, ayah, commentary);
+  const longest = Math.max(meaning?.([])[0].length ?? 0, secondMeaning?.([])[0].length ?? 0);
+  const parts = Math.ceil(longest / LONG_MEANING);
   const most = isShown ? LONG_VERSE : Infinity;
   // The parts are not equally long, as they end where a word does, and best where the reciter breathes.
   return parts > 1 ? Math.min(most, (1.2 * (said + ayah.to - ayah.from)) / parts) : most;
@@ -191,6 +199,8 @@ export function limitOf(words: Word[], ayah: Ayah, commentary: Commentary, /** T
 interface Piece {
   /** What this part means; empty: that is not shown. */
   meaning: string;
+  /** What it means in the second language; empty: that is not shown. */
+  secondMeaning: string;
   /** Which verse this part belongs to, except a basmalah in front of a surah, which has no number or reference. */
   verse?: { surah: number; ayah: number };
   /** Set on the last part, except that of a basmalah in front of a surah, which has no number. */
@@ -208,20 +218,22 @@ export function withAyahs(words: Word[], cues: Cue[], ayahs: Ayah[], options: Cu
     /** After which letters the verse is divided. */
     const cuts: number[] = [];
     for (; cues[last].to < to; last++) cuts.push(lettersIn(words, from, cues[last].to));
-    const { isOver, meaning } = knownOf(words, recited, commentary);
+    const { isOver, meaning, secondMeaning } = knownOf(words, recited, commentary);
     const parts = meaning?.(cuts) ?? [];
+    const secondParts = secondMeaning?.(cuts) ?? [];
     const [surah, ayah] = ref.split(":").map(Number);
     const end = { surah, ayah, word: to - 1, complete: isOver };
     for (let c = first; c <= last; c++) {
       pieces[c].push({
         meaning: parts[c - first] ?? "",
+        secondMeaning: secondParts[c - first] ?? "",
         ...(ayah > 0 && { verse: { surah, ayah } }),
         ...(c === last && ayah > 0 && { end }),
       });
     }
     first = last;
   }
-  return cues.map((cue, c) => (pieces[c].length ? { ...cue, verse: quoted(pieces[c], options, commentary.lang) } : cue));
+  return cues.map((cue, c) => (pieces[c].length ? { ...cue, verse: quoted(pieces[c], options, commentary.lang, commentary.secondLang) } : cue));
 }
 
 function referencesOf(verses: { surah: number; ayah: number }[]): Reference[] {
@@ -234,19 +246,21 @@ function referencesOf(verses: { surah: number; ayah: number }[]): Reference[] {
   return list;
 }
 
-function quoted(pieces: Piece[], { numbers, references }: CueOptions, lang: "id" | "en"): NonNullable<Cue["verse"]> {
+function quoted(pieces: Piece[], { numbers, references }: CueOptions, lang: "id" | "en", secondLang?: "id" | "en"): NonNullable<Cue["verse"]> {
   // Verses that follow each other have one reference, after the last of them.
-  const passages: { meanings: string[]; cited?: Reference }[] = [];
-  for (const { meaning, end } of pieces) {
+  const passages: { meanings: string[]; secondMeanings: string[]; cited?: Reference }[] = [];
+  for (const { meaning, secondMeaning, end } of pieces) {
     const last = passages.at(-1);
     const cited = last?.cited;
     const goesOn = cited && end?.surah === cited.surah && end.ayah === cited.last + 1;
-    const passage = last && goesOn ? last : { meanings: [] };
+    const passage = last && goesOn ? last : { meanings: [], secondMeanings: [] };
     if (passage !== last) passages.push(passage);
     if (meaning) passage.meanings.push(meaning);
+    if (secondMeaning) passage.secondMeanings.push(secondMeaning);
     if (end) passage.cited = { surah: end.surah, ayah: goesOn ? cited.ayah : end.ayah, last: end.ayah };
   }
   const meaning = passages.flatMap(({ meanings }) => meanings).join(" ");
+  const secondMeaning = passages.flatMap(({ secondMeanings }) => secondMeanings).join(" ");
   const reference = references
     ? referencesOf(pieces.flatMap(({ verse }) => (verse ? [verse] : [])))
         .map((r) => citation(r, lang))
@@ -256,6 +270,7 @@ function quoted(pieces: Piece[], { numbers, references }: CueOptions, lang: "id"
     numbers: numbers ? pieces.flatMap(({ end }) => (end?.complete ? [{ word: end.word, text: numberOf(end.ayah) }] : [])) : [],
     below: passages.flatMap(({ meanings, cited }) => [...meanings, ...(references && cited ? [citation(cited, lang)] : [])]).join(" "),
     meaning,
+    ...(secondMeaning && secondLang && { secondMeaning, secondLang }),
     reference,
     lang,
   };

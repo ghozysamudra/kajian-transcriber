@@ -57,7 +57,7 @@ repositori ini: yang menemukan waktu ayat (7 MB, di `public/quran`) dan yang men
   (Kemenag RI), dengan atau tanpa tanda waqaf; teks Uthmani dan tanda waqaf memakai font Mushaf Madinah (KFGQPC Hafs V3),
   teks IndoPak memakai LPMQ Isep Misbah, dan font lain yang mendukung semua tandanya (seperti DigitalKhatt IndoPak) juga
   bisa dipilih. Setiap ayat
-  mendapat satu subtitle dengan nomornya, terjemahan Indonesia atau Inggris, dan rujukannya; masing-masing bisa dimatikan.
+  mendapat satu subtitle dengan nomornya, terjemahan Indonesia, Inggris, atau keduanya sekaligus (dengan salah satunya sebagai terjemahan utama), dan rujukannya; masing-masing bisa dimatikan.
   Waktu setiap katanya dicari langsung dalam suara bacaan, sehingga subtitle muncul begitu suara qari terdengar, tidak
   terpotong jeda napas, dan tampil sampai suaranya berhenti. Jika hanya sebagian ayat yang dibaca, misalnya karena
   rekamannya dimulai di tengah ayat, terjemahan yang tampil adalah terjemahan bagian itu. Ayat juga bisa dibagi menjadi

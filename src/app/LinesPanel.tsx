@@ -127,9 +127,17 @@ function WordSections({ options, verses }: { options: CueOptions; verses: boolea
 function AyahSection({ options }: { options: CueOptions }) {
   const lang = useSession((s) => (s.project ? commentaryOf(s.project).lang : "id"));
   const recited = useSession((s) => s.project?.murottal !== undefined);
-  const meaning = options.meaning === "none" ? "none" : lang;
+  const isBoth = options.meaning === "id+en" || options.meaning === "en+id";
+  const meaningChoice = options.meaning === "none" ? "none" : isBoth ? "both" : lang;
+  const secondLang = lang === "id" ? "en" : "id";
   const m = useT();
   const quranHint = `${m.quranTextHints[options.quranText]}${options.quranText !== "simple" ? ` ${m.quranTextKept}` : ""}`;
+  const meaningHint =
+    meaningChoice === "none"
+      ? undefined
+      : isBoth
+        ? m.meaningBothSource(EDITIONS[lang].name, EDITIONS[lang].version, EDITIONS[secondLang].name, EDITIONS[secondLang].version)
+        : m.meaningSource(EDITIONS[lang].name, EDITIONS[lang].version);
   return (
     <Section id="ayahs" icon={BookIcon} title={m.ayahSection}>
       <Toggle
@@ -152,16 +160,35 @@ function AyahSection({ options }: { options: CueOptions }) {
       <Toggle id="pauseMarks" label={m.pauseMarks} checked={options.pauseMarks} onChange={(pauseMarks) => setCueOptions({ pauseMarks })} />
       <Toggle id="numbers" label={m.ayahNumbers} checked={options.numbers} onChange={(numbers) => setCueOptions({ numbers })} />
       <Toggle id="references" label={m.ayahReferences} checked={options.references} onChange={(references) => setCueOptions({ references })} />
-      <Row id="meaning" label={m.ayahMeaning} hint={meaning !== "none" ? m.meaningSource(EDITIONS[meaning].name, EDITIONS[meaning].version) : undefined}>
-        <Select
-          aria-label={m.ayahMeaning}
-          size="sm"
-          className={`w-40 ${FOR_FINGERS}`}
-          items={m.ayahMeanings}
-          value={meaning}
-          onValueChange={(value) => value && setCueOptions({ meaning: value as CueOptions["meaning"] })}
-        />
-      </Row>
+      <Setting id="meaning" label={m.ayahMeaning} also={`${Object.values(m.ayahMeanings).join(" ")} ${m.ayahMainMeaning} ${m.langs.id} ${m.langs.en}`}>
+        <Row label={m.ayahMeaning} hint={meaningHint}>
+          <Select
+            aria-label={m.ayahMeaning}
+            size="sm"
+            className={`w-40 ${FOR_FINGERS}`}
+            items={m.ayahMeanings}
+            value={meaningChoice}
+            onValueChange={(value) => {
+              if (!value) return;
+              if (value === "both") setCueOptions({ meaning: lang === "en" ? "en+id" : "id+en" });
+              else setCueOptions({ meaning: value as "none" | "id" | "en" });
+            }}
+          />
+        </Row>
+        {isBoth && (
+          <Row label={m.ayahMainMeaning} hint={m.ayahMainMeaningHint}>
+            <Segments
+              label={m.ayahMainMeaning}
+              options={[
+                ["id", m.langs.id],
+                ["en", m.langs.en],
+              ]}
+              value={lang}
+              onChange={(main) => setCueOptions({ meaning: main === "en" ? "en+id" : "id+en" })}
+            />
+          </Row>
+        )}
+      </Setting>
     </Section>
   );
 }

@@ -16,6 +16,20 @@ export interface Release {
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.4.4",
+    date: "2027-01-02",
+    changes: {
+      id: [
+        "Tampilkan terjemahan Al-Qur’an dalam bahasa Indonesia dan Inggris sekaligus, dengan pilihan mana yang menjadi terjemahan utama (di atas dan dipakai untuk rujukan ayat) dan mana yang tampil di bawahnya.",
+        "Terjemahan kedua punya pengaturan tampilannya sendiri: ukuran relatif terhadap terjemahan utama, jarak, miring (italic bawaan), dan warna (kuning keemasan bawaan), lengkap dengan font miring asli dan dukungan penuh di pratinjau, daftar subtitle/ayat, ekspor MP4, ASS, SRT, VTT, Word, serta cadangan .kajian.",
+      ],
+      en: [
+        "Display both Indonesian and English Qur’an verse translations at once, choosing which language is the main translation (shown on top and used for verse references) and which appears below it.",
+        "The second translation has its own look settings: size relative to the main translation, spacing, italic (on by default), and color (warm gold by default), with true italic fonts and full support across the preview, subtitle/ayah lists, MP4, ASS, SRT, VTT, Word exports, and .kajian backups.",
+      ],
+    },
+  },
+  {
     version: "1.4.3",
     date: "2027-01-02",
     changes: {

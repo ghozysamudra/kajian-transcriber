@@ -29,8 +29,8 @@ export interface TextRequest {
 export interface FactsRequest {
   /** Verses, as "2:183". */
   refs: string[];
-  /** The language in which their meaning is wanted, if at all. */
-  lang?: "id" | "en";
+  /** The languages in which their meaning is wanted, if at all. */
+  langs?: ("id" | "en")[];
   /** How they are to be written. */
   writing?: Writing;
 }
@@ -79,15 +79,22 @@ async function writerOf(writing: Writing): Promise<(ref: string, simple: string[
   };
 }
 
-async function lookUp({ refs, lang, writing }: FactsRequest): Promise<[string, Facts][]> {
+async function lookUp({ refs, langs = [], writing }: FactsRequest): Promise<[string, Facts][]> {
   const facts = (all ??= factsOf(corpus));
-  if (lang) read[lang] ??= readTranslation((await TRANSLATIONS[lang]()).default);
+  await Promise.all(
+    langs.map(async (lang) => {
+      read[lang] ??= readTranslation((await TRANSLATIONS[lang]()).default);
+    }),
+  );
   const write = writing && (await writerOf(writing));
   return refs.flatMap((ref) => {
     // The basmalah in front of a surah is written like the first verse of the Qur'an, and means the same.
     const own = ref.endsWith(":0") ? BASMALAH : ref;
     const found = facts.get(own);
-    return found ? [[ref, { ...found, meaning: lang ? { [lang]: read[lang]?.get(own) } : {}, written: write?.(own, found.words) }]] : [];
+    if (!found) return [];
+    const meaning: Facts["meaning"] = {};
+    for (const lang of langs) meaning[lang] = read[lang]?.get(own);
+    return [[ref, { ...found, meaning, written: write?.(own, found.words) }]];
   });
 }
 const BASMALAH = "1:1";

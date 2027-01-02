@@ -45,7 +45,10 @@ export function SubtitleList({ found, editing, onEdit }: { found: Found | null; 
 
 /** Whether two subtitles say the same about a verse. */
 const sameVerse = ({ verse: a }: Cue, { verse: b }: Cue) =>
-  a?.below === b?.below && a?.reference === b?.reference && a?.numbers.map((n) => n.text).join() === b?.numbers.map((n) => n.text).join();
+  a?.below === b?.below &&
+  a?.secondMeaning === b?.secondMeaning &&
+  a?.reference === b?.reference &&
+  a?.numbers.map((n) => n.text).join() === b?.numbers.map((n) => n.text).join();
 
 /** Whether two subtitles have the same below them in the second language. */
 const sameSecond = ({ second: a }: Cue, { second: b }: Cue) => a?.from === b?.from && sameWords(a?.words ?? [], b?.words ?? []);
@@ -127,7 +130,16 @@ const Row = memo(
                   </>
                 )}
               </p>
-              {cue.verse?.below && <p className={`text-xs text-kumo-subtle ${goesOn ? "truncate" : "text-pretty"}`}>{cue.verse.below}</p>}
+              {cue.verse?.below && (
+                <p lang={cue.verse.lang} className={`text-xs text-kumo-subtle ${goesOn ? "truncate" : "text-pretty"}`}>
+                  {cue.verse.below}
+                </p>
+              )}
+              {cue.verse?.secondMeaning && (
+                <p lang={cue.verse.secondLang} className={`text-xs italic text-kumo-subtle/80 ${goesOn ? "truncate" : "text-pretty"}`}>
+                  {cue.verse.secondMeaning}
+                </p>
+              )}
             </>
           )}
           {cue.second && second && <SecondText key={`${second} ${cue.second.from}`} number={number} track={second} {...cue.second} locked={locked} />}

@@ -50,9 +50,10 @@ async function save(kind: Kind) {
     times: () => toText(words, { times: true, second }),
     docx: () => {
       const commentary = commentaryOf(project);
-      const { name: source, version } = EDITIONS[commentary.lang];
+      const langs = commentary.secondLang ? [commentary.lang, commentary.secondLang] : [commentary.lang];
+      const credit = langs.map((l) => m.meaningCredit(EDITIONS[l].name, EDITIONS[l].version)).join(" ");
       const recited = project.murottal !== undefined && track === "original";
-      return toDocx({ title: name, words, second, options: project.cues, commentary, recited, credit: m.meaningCredit(source, version) });
+      return toDocx({ title: name, words, second, options: project.cues, commentary, recited, credit });
     },
     ass: async () => {
       const frame = project.picture ?? SHAPE_SIZES[project.shape]["1080p"];

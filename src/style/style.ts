@@ -47,6 +47,15 @@ export interface SubtitleStyle extends Place {
   /** How far it is from what is above it, in percent of the font size. null: as far as the letters need it, and what marks them. */
   belowGap: number | null;
 
+  /** Size of the second translation below the main one (when both Indonesian and English are shown), relative to the main translation. */
+  secondBelowScale: number;
+  /** null: like the main translation. */
+  secondBelowColor: string | null;
+  /** Whether the second translation is shown in italic. */
+  secondBelowItalic: boolean;
+  /** How far it is from the main translation above it, in percent of the font size. null: close enough to read together. */
+  secondBelowGap: number | null;
+
   /** What marks the word being spoken. */
   highlight: "none" | "color" | "box";
   highlightColor: string;
@@ -86,6 +95,10 @@ export const STYLE_DEFAULTS: SubtitleStyle = {
   belowScale: 0.75,
   belowColor: null,
   belowGap: null,
+  secondBelowScale: 0.75,
+  secondBelowColor: "#f0c84b",
+  secondBelowItalic: true,
+  secondBelowGap: null,
   highlight: "none",
   highlightColor: "#ffd23f",
   outline: 7,
@@ -202,8 +215,10 @@ export function partsOf<W extends { quran?: string; reference?: boolean }>(lines
 }
 
 /** The color of a word, by its script and by whether it stands below something else. */
-export const colorOf = ({ color, arabicColor, belowColor }: SubtitleStyle, { arabic, below }: { arabic: boolean; below?: boolean }) =>
-  (below ? belowColor : null) ?? (arabic ? arabicColor : null) ?? color;
+export const colorOf = (
+  { color, arabicColor, belowColor, secondBelowColor }: SubtitleStyle,
+  { arabic, below, secondary }: { arabic: boolean; below?: boolean; secondary?: boolean },
+) => (secondary ? secondBelowColor : null) ?? (below ? belowColor : null) ?? (arabic ? arabicColor : null) ?? color;
 
 /** How far a verse has to be from what is below it, next to the font size. The box around a word needs more. */
 export const leastGap = ({ arabicScale, highlight }: SubtitleStyle) => arabicScale * (highlight === "box" ? 0.3 : 0.12);
@@ -212,6 +227,9 @@ export const leastGap = ({ arabicScale, highlight }: SubtitleStyle) => arabicSca
 export const verseGap = (style: SubtitleStyle) => (style.belowGap === null ? leastGap(style) : style.belowGap / 100);
 /** The same for a line without Arabic: its letters don't reach as far down. */
 export const lineGap = (style: SubtitleStyle) => verseGap({ ...style, arabicScale: 1 });
+/** How far a second translation is from the main translation above it, next to the font size. */
+export const secondBelowGap = ({ belowScale, secondBelowGap }: SubtitleStyle) =>
+  secondBelowGap === null ? belowScale * 0.12 : secondBelowGap / 100;
 
 /** How far two overlapping boxes move so that `first` gives way to `second`, and `second` moves only when `first` is at the edge. */
 function pairRoom(first: Box, second: Box, frame: Pick<Box, "width" | "height">, gap: number): [first: number, second: number] {

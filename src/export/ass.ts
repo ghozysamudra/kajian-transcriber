@@ -38,6 +38,8 @@ export interface PlacedWord {
   arabic: boolean;
   /** It stands below a verse of the Qur'an, or below another language. */
   below?: boolean;
+  /** It is the second translation below the main one, when both Indonesian and English are shown. */
+  secondary?: boolean;
   rect: Rect;
   /** A Latin word and what is around it, in a line that reads from right to left: what ends a phrase is on the other side of it. */
   pieces?: PlacedPiece[];
@@ -63,7 +65,7 @@ export interface Placed {
   lines: PlacedLine[];
 }
 
-type Script = "Latin" | "Arabic" | "Below" | "Below Arabic";
+type Script = "Latin" | "Arabic" | "Below" | "Below Arabic" | "Below Secondary";
 
 const ALIGNMENTS = { left: 1, center: 2, right: 3 } as const;
 const RIGHT_TO_LEFT = ["\u202B", "\u202C"] as const;
@@ -106,15 +108,26 @@ function drawing({ x, y, width, height }: Rect, radius: number, tags: string): s
 
 export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: SubtitleStyle, frame: Frame, title: string): string {
   const px = (style.size / 100) * Math.min(frame.width, frame.height);
-  const lookOf = (arabic: boolean, below: boolean) => ({
-    font: arabic ? arabicFont(style.arabicFont) : latinFont(style.font),
-    size: px * (arabic ? style.arabicScale : 1) * (below ? style.belowScale : 1),
-    color: colorOf(style, { arabic, below }),
-    /** Of letters that are smaller, the outline is thinner. */
-    edge: below ? style.belowScale : 1,
-  });
-  const look: Record<Script, ReturnType<typeof lookOf>> = { Latin: lookOf(false, false), Arabic: lookOf(true, false), Below: lookOf(false, true), "Below Arabic": lookOf(true, true) };
-  const scriptOf = ({ arabic, below }: PlacedWord): Script => (below ? (arabic ? "Below Arabic" : "Below") : arabic ? "Arabic" : "Latin");
+  const lookOf = (arabic: boolean, below: boolean, secondary = false) => {
+    const scale = secondary ? style.belowScale * style.secondBelowScale : below ? style.belowScale : 1;
+    return {
+      font: arabic ? arabicFont(style.arabicFont) : latinFont(style.font),
+      size: px * (arabic ? style.arabicScale : 1) * scale,
+      color: colorOf(style, { arabic, below, secondary }),
+      /** Of letters that are smaller, the outline is thinner. */
+      edge: scale,
+      italic: secondary && style.secondBelowItalic,
+    };
+  };
+  const look: Record<Script, ReturnType<typeof lookOf>> = {
+    Latin: lookOf(false, false),
+    Arabic: lookOf(true, false),
+    Below: lookOf(false, true),
+    "Below Arabic": lookOf(true, true),
+    "Below Secondary": lookOf(false, true, true),
+  };
+  const scriptOf = ({ arabic, below, secondary }: PlacedWord): Script =>
+    secondary ? "Below Secondary" : below ? (arabic ? "Below Arabic" : "Below") : arabic ? "Arabic" : "Latin";
   const used = new Set(placed.flatMap(({ lines }) => lines.flatMap(({ words }) => words.map(scriptOf))));
   const outline = style.box ? 0 : (px * style.outline) / 200;
   const shadow = style.box ? 0 : style.shadow / 100;
@@ -126,19 +139,19 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
   };
 
   const styles: string[] = [];
-  const define = (name: string, font: Font, size: number, colors: [fill: string, outline: string, shadow: string], outline: number, alignment: number) => {
+  const define = (name: string, font: Font, size: number, colors: [fill: string, outline: string, shadow: string], outline: number, alignment: number, italic = false) => {
     const bold = nearestWeight(font, style.weight) < 600 ? 0 : -1;
     const [main, edge, back] = colors;
-    styles.push(`Style: ${name},${font.name},${num(size * (font.win[0] + font.win[1]))},${main},${main},${edge},${back},${bold},0,0,0,100,100,0,0,1,${num(outline)},0,${alignment},0,0,0,1`);
+    styles.push(`Style: ${name},${font.name},${num(size * (font.win[0] + font.win[1]))},${main},${main},${edge},${back},${bold},${italic ? -1 : 0},0,0,100,100,0,0,1,${num(outline)},0,${alignment},0,0,0,1`);
   };
   const alignment = ALIGNMENTS[style.align];
   const hidden = assColor("#000000", 0);
-  for (const [name, { font, size, color, edge: share }] of Object.entries(look)) {
+  for (const [name, { font, size, color, edge: share, italic }] of Object.entries(look)) {
     if (name.startsWith("Below") && !used.has(name as Script)) continue;
     const edge = outline * share;
-    define(name, font, size, [assColor(color), assColor(style.outlineColor), hidden], edge, alignment);
+    define(name, font, size, [assColor(color), assColor(style.outlineColor), hidden], edge, alignment, italic);
     // The shadow is a text of its own, as blurring it would otherwise blur the letters too.
-    if (shadow > 0) define(`${name} shadow`, font, size, [hidden, hidden, assColor("#000000", shadow)], Math.max(0.1, edge), alignment);
+    if (shadow > 0) define(`${name} shadow`, font, size, [hidden, hidden, assColor("#000000", shadow)], Math.max(0.1, edge), alignment, italic);
   }
   if (style.box) define("Box", look.Latin.font, px, [assColor(style.boxColor, style.boxOpacity), hidden, hidden], 0, 7);
   if (style.highlight === "box") define("Spoken", look.Latin.font, px, [assColor(style.highlightColor), hidden, hidden], 0, 7);

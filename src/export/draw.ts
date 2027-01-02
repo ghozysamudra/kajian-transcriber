@@ -149,9 +149,11 @@ interface DrawMetrics {
   em: number;
   arabicEm: number;
   belowEm: number;
+  secondBelowEm: number;
   latinCss: string;
   arabicCss: string;
   belowCss: string;
+  secondBelowCss: string;
   belowArabicCss: string;
   useOutline: boolean;
   useShadow: boolean;
@@ -162,17 +164,21 @@ function drawMetrics(style: SubtitleStyle, frame: Frame): DrawMetrics {
   const em = (style.size / 100) * Math.min(frame.width, frame.height);
   const latin = latinFont(style.font);
   const arabic = arabicFont(style.arabicFont);
-  const latinAt = (size: number) => `${nearestWeight(latin, style.weight)} ${size}px "${latin.css}", "${latin.name}", sans-serif`;
+  const latinAt = (size: number, italic = false) =>
+    `${italic ? "italic " : ""}${nearestWeight(latin, style.weight)} ${size}px "${latin.css}", "${latin.name}", sans-serif`;
   const belowEm = em * style.belowScale;
+  const secondBelowEm = belowEm * style.secondBelowScale;
   const arabicEm = em * style.arabicScale;
   const arabicAt = (size: number) => `${nearestWeight(arabic, style.weight)} ${size}px "${arabic.css}", "${arabic.name}", serif`;
   return {
     em,
     arabicEm,
     belowEm,
+    secondBelowEm,
     latinCss: latinAt(em),
     arabicCss: arabicAt(arabicEm),
     belowCss: latinAt(belowEm),
+    secondBelowCss: latinAt(secondBelowEm, style.secondBelowItalic),
     belowArabicCss: arabicAt(arabicEm * style.belowScale),
     useOutline: !style.box && style.outline > 0,
     useShadow: !style.box && style.shadow > 0,
@@ -195,7 +201,7 @@ export function castShadow(ctx: Canvas2D, { size, shadow }: Pick<SubtitleStyle, 
  */
 export function cueBounds(placed: Placed, style: SubtitleStyle, frame: Frame): Rect {
   const em = (style.size / 100) * Math.min(frame.width, frame.height);
-  const maxEm = em * Math.max(1, style.arabicScale) * Math.max(1, style.belowScale);
+  const maxEm = em * Math.max(1, style.arabicScale) * Math.max(1, style.belowScale, style.belowScale * style.secondBelowScale);
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const r of [...placed.boxes, ...placed.lines.flatMap(({ words }) => words.map(({ rect }) => rect))]) {
     left = Math.min(left, r.x);
@@ -252,7 +258,7 @@ export function drawSubtitle(
   spokenIndex: number,
   metrics: DrawMetrics = drawMetrics(style, frame),
 ): void {
-  const { em, arabicEm, belowEm, latinCss, arabicCss, belowCss, belowArabicCss, useOutline, useShadow, spokenBoxText } = metrics;
+  const { em, arabicEm, belowEm, secondBelowEm, latinCss, arabicCss, belowCss, secondBelowCss, belowArabicCss, useOutline, useShadow, spokenBoxText } = metrics;
 
   ctx.save();
   ctx.textBaseline = "alphabetic";
@@ -310,7 +316,7 @@ export function drawSubtitle(
     for (const word of line.words) {
       const isSpoken = spokenIndex >= 0 && word.index === spokenIndex && style.highlight !== "none";
       const color = colorOf(style, word);
-      ctx.font = word.arabic ? (word.below ? belowArabicCss : arabicCss) : word.below ? belowCss : latinCss;
+      ctx.font = word.arabic ? (word.below ? belowArabicCss : arabicCss) : word.secondary ? secondBelowCss : word.below ? belowCss : latinCss;
       // Otherwise that of the page, for which Scheherazade New puts the vowel signs of a lam-alif in the wrong place.
       ctx.lang = word.arabic ? "ar" : "inherit";
 
@@ -330,7 +336,7 @@ export function drawSubtitle(
       // The outlines first: that of a letter is behind the one before it, however close they are.
       if (useOutline) {
         ctx.strokeStyle = style.outlineColor;
-        ctx.lineWidth = (style.outline / 100) * (word.below ? belowEm : em);
+        ctx.lineWidth = (style.outline / 100) * (word.secondary ? secondBelowEm : word.below ? belowEm : em);
         setShadow(useShadow);
         for (const { text, x, direction, isBoxed } of pieces) {
           if (isBoxed) continue;
