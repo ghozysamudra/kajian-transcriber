@@ -167,7 +167,7 @@ export function SplitHandle({
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute rounded-full transition-colors duration-150",
+          "pointer-events-none absolute rounded-full",
           vertical ? "inset-y-0 left-1/2 w-[3px] -translate-x-1/2" : "inset-x-0 top-1/2 h-[3px] -translate-y-1/2",
           dragging
             ? "bg-kumo-brand"

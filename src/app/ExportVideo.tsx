@@ -1,5 +1,5 @@
 import { Banner, Button, Dialog, Input, Meter } from "@cloudflare/kumo";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { bitrateOf, largestSize, roomInMemory, type VideoExportQuality } from "../export/bitrate.ts";
 import { type ExportResolution, outputDimensions, parseClock, resolutionsFor, usualResolution } from "../export/draw.ts";
 import { clock } from "../export/plain.ts";
@@ -41,6 +41,7 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
   const hasSource = useSession((s) => s.source !== null);
   const transcribing = useSession((s) => s.progress !== null && !s.progress.again);
   const m = useT();
+  const rangeErrorId = useId();
 
   const [resolution, setResolution] = useState<ExportResolution>("original");
   const [quality, setQuality] = useState<VideoExportQuality>("high");
@@ -131,6 +132,12 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
 
   const parsedFrom = mode === "clip" ? parseClock(fromText) : 0;
   const parsedTo = mode === "clip" ? parseClock(toText) : duration;
+  const fromInvalid =
+    mode === "clip" &&
+    (parsedFrom === null || parsedFrom >= duration || (parsedTo !== null && parsedTo <= parsedFrom + 0.1));
+  const toInvalid =
+    mode === "clip" &&
+    (parsedTo === null || (parsedFrom !== null && parsedFrom < duration && parsedTo <= parsedFrom + 0.1));
   const rangeError =
     mode === "clip"
       ? parsedFrom === null || parsedTo === null
@@ -239,115 +246,147 @@ export function ExportVideoDialog({ open, onOpenChange }: { open: boolean; onOpe
         if (!busy) onOpenChange(next);
       }}
     >
-      <Dialog size="sm" className="p-6">
-        <Dialog.Title className="text-lg font-semibold">{m.videoExportTitle}</Dialog.Title>
-        <Dialog.Description className="mt-1 text-sm text-kumo-subtle">{m.videoExportDesc}</Dialog.Description>
+      <Dialog size="sm" className="flex max-h-[90dvh] flex-col overflow-hidden p-0">
+        <div className="shrink-0 px-6 pt-6 pb-3">
+          <Dialog.Title className="text-lg font-semibold">{m.videoExportTitle}</Dialog.Title>
+          <Dialog.Description className="mt-1 text-sm text-kumo-subtle">{m.videoExportDesc}</Dialog.Description>
+        </div>
 
-        {!supported ? (
-          <div className="mt-4">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-2">
+          {!supported ? (
             <Banner
               variant="error"
               icon={<WarningIcon filled />}
               title={m.videoUnsupportedTitle}
               description={m.videoUnsupportedDesc}
             />
-          </div>
-        ) : !hasSource ? (
-          <div className="mt-4 flex flex-col items-start gap-3 rounded-lg bg-kumo-tint p-4 text-sm text-kumo-subtle">
-            <Relink note={m.videoChooseAgainNote} className="text-pretty" />
-          </div>
-        ) : busy ? (
-          <div className="mt-5 flex flex-col gap-3">
-            <Meter label={progressLabel} value={(progress?.done ?? 0) * 100} max={100} customValue={progressDetail} />
-            <p className="text-xs text-kumo-subtle">{m.videoKeepTabOpen(frame.width, frame.height)}</p>
-          </div>
-        ) : (
-          <div className="mt-4 flex flex-col gap-4">
-            {tracks && <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-strong">{tracks}</p>}
-            {transcribing && (
-              <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-subtle">{m.videoTranscribingNote(clock(heardOf(project)))}</p>
-            )}
+          ) : !hasSource ? (
+            <div className="flex flex-col items-start gap-3 rounded-lg bg-kumo-tint p-4 text-sm text-kumo-subtle">
+              <Relink note={m.videoChooseAgainNote} className="text-pretty" />
+            </div>
+          ) : busy ? (
+            <div className="flex flex-col gap-3 py-1">
+              <Meter label={progressLabel} value={(progress?.done ?? 0) * 100} max={100} customValue={progressDetail} />
+              <p className="text-xs text-kumo-subtle">{m.videoKeepTabOpen(frame.width, frame.height)}</p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {tracks && <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-strong">{tracks}</p>}
+              {transcribing && (
+                <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-subtle">{m.videoTranscribingNote(clock(heardOf(project)))}</p>
+              )}
 
-            {missing.length > 0 && <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-strong">{m.videoWithoutLayers(missing.join(", "))}</p>}
+              {missing.length > 0 && <p className="rounded-md bg-kumo-tint px-3 py-2 text-xs text-kumo-strong">{m.videoWithoutLayers(missing.join(", "))}</p>}
 
-            <Row label={m.rangeLabel}>
-              <Segments
-                label={m.rangeAria}
-                options={[
-                  ["full", m.rangeFull],
-                  ["clip", m.rangeClip],
-                ]}
-                value={mode}
-                onChange={setMode}
-              />
-            </Row>
-
-            {mode === "clip" && (
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-2">
-                  <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-kumo-subtle">
-                    {m.fromLabel}
-                    <Input size="sm" value={fromText} onChange={(e) => setFromText(e.target.value)} placeholder="0:00" />
-                  </label>
-                  <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-kumo-subtle">
-                    {m.toLabel}
-                    <Input size="sm" value={toText} onChange={(e) => setToText(e.target.value)} placeholder={clock(duration)} />
-                  </label>
-                </div>
-                {rangeError && <p className="text-xs text-kumo-danger">{rangeError}</p>}
-              </div>
-            )}
-
-            {sizes.length > 1 && (
-              <Row label={m.sizeLabel}>
+              <Row label={m.rangeLabel}>
                 <Segments
-                  label={m.resSizeAria}
-                  options={sizes.map((size) => [size, size === "original" ? m.resOriginal : size === "2160p" ? "4K" : size])}
-                  value={effectiveRes}
-                  onChange={setResolution}
-                />
-              </Row>
-            )}
-
-            {moves && (
-              <Row label={m.fpsLabel}>
-                <Segments
-                  label={m.fpsAria}
+                  label={m.rangeAria}
                   options={[
-                    ["original", m.fpsOriginal],
-                    ["30", m.fps30],
+                    ["full", m.rangeFull],
+                    ["clip", m.rangeClip],
                   ]}
-                  value={fpsCap}
-                  onChange={setFpsCap}
+                  value={mode}
+                  onChange={setMode}
                 />
               </Row>
-            )}
 
-            <Row label={m.qualityLabel}>
-              <Segments
-                label={m.qualityAria}
-                options={[
-                  ["medium", m.qualityStandard],
-                  ["high", m.qualityHigh],
-                ]}
-                value={quality}
-                onChange={setQuality}
-              />
-            </Row>
+              {mode === "clip" && (
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center gap-2">
+                    <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-kumo-subtle">
+                      {m.fromLabel}
+                      <Input
+                        size="sm"
+                        aria-label={m.fromLabel}
+                        aria-invalid={fromInvalid || undefined}
+                        aria-describedby={fromInvalid && rangeError ? rangeErrorId : undefined}
+                        className={fromInvalid ? "ring-kumo-danger focus-visible:outline-kumo-danger" : undefined}
+                        value={fromText}
+                        onChange={(e) => setFromText(e.target.value)}
+                        placeholder="0:00"
+                      />
+                    </label>
+                    <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-kumo-subtle">
+                      {m.toLabel}
+                      <Input
+                        size="sm"
+                        aria-label={m.toLabel}
+                        aria-invalid={toInvalid || undefined}
+                        aria-describedby={toInvalid && rangeError ? rangeErrorId : undefined}
+                        className={toInvalid ? "ring-kumo-danger focus-visible:outline-kumo-danger" : undefined}
+                        value={toText}
+                        onChange={(e) => setToText(e.target.value)}
+                        placeholder={clock(duration)}
+                      />
+                    </label>
+                  </div>
+                  {rangeError && (
+                    <p id={rangeErrorId} role="alert" className="text-xs text-kumo-danger">
+                      {rangeError}
+                    </p>
+                  )}
+                </div>
+              )}
 
-            <p className="text-xs tabular-nums text-kumo-subtle">
-              {m.videoOutputSummary(frame.width, frame.height, clock(clipLength), picture ? undefined : shape, size > 0 ? aboutSize(size) : undefined)}
-            </p>
+              {sizes.length > 1 && (
+                <Row label={m.sizeLabel}>
+                  <Segments
+                    label={m.resSizeAria}
+                    options={sizes.map((size) => [size, size === "original" ? m.resOriginal : size === "2160p" ? "4K" : size])}
+                    value={effectiveRes}
+                    onChange={setResolution}
+                  />
+                </Row>
+              )}
 
-            {picture && frame.width > picture.width * 1.05 && <p className="text-xs text-kumo-subtle">{m.videoEnlarged}</p>}
-            {isHeavy && <p className="text-xs text-kumo-subtle">{m.videoMemoryWarning(bitrate < wanted)}</p>}
-            {tooLarge && <p className="text-xs text-kumo-danger">{m.videoTooLarge}</p>}
+              {moves && (
+                <Row label={m.fpsLabel}>
+                  <Segments
+                    label={m.fpsAria}
+                    options={[
+                      ["original", m.fpsOriginal],
+                      ["30", m.fps30],
+                    ]}
+                    value={fpsCap}
+                    onChange={setFpsCap}
+                  />
+                </Row>
+              )}
 
-            {error && <p className="text-xs text-kumo-danger">{error}</p>}
-          </div>
-        )}
+              <Row label={m.qualityLabel}>
+                <Segments
+                  label={m.qualityAria}
+                  options={[
+                    ["medium", m.qualityStandard],
+                    ["high", m.qualityHigh],
+                  ]}
+                  value={quality}
+                  onChange={setQuality}
+                />
+              </Row>
 
-        <div className="mt-6 flex justify-end gap-2">
+              <p className="text-xs tabular-nums text-kumo-subtle">
+                {m.videoOutputSummary(frame.width, frame.height, clock(clipLength), picture ? undefined : shape, size > 0 ? aboutSize(size) : undefined)}
+              </p>
+
+              {picture && frame.width > picture.width * 1.05 && <p className="text-xs text-kumo-subtle">{m.videoEnlarged}</p>}
+              {isHeavy && <p className="text-xs text-kumo-subtle">{m.videoMemoryWarning(bitrate < wanted)}</p>}
+              {tooLarge && (
+                <p role="alert" className="text-xs text-kumo-danger">
+                  {m.videoTooLarge}
+                </p>
+              )}
+
+              {error && (
+                <p role="alert" className="text-xs text-kumo-danger">
+                  {error}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex shrink-0 justify-end gap-2 border-t border-kumo-hairline px-6 py-4">
           {busy ? (
             <Button variant="secondary" onClick={cancel}>
               {m.cancelExport}

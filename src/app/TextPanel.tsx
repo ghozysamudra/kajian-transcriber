@@ -122,7 +122,12 @@ export function TextPanel({
             onChange={onView}
           />
         ) : null}
-        <span className={cn("flex-1 text-xs text-kumo-subtle", onView && "text-end")}>{words.length > 0 && !recited && m.selectWordsHint}</span>
+        <span
+          title={words.length > 0 && !recited ? m.selectWordsHint : undefined}
+          className={cn("min-w-0 flex-1 truncate text-xs text-kumo-subtle", onView && "text-end")}
+        >
+          {words.length > 0 && !recited && m.selectWordsHint}
+        </span>
         <IconButton
           ref={searchButton}
           size="sm"

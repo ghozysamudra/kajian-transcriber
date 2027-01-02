@@ -137,12 +137,9 @@ export function TextPlacement(props: Props) {
         </Setting>
       </Section>
       <Section icon={GridIcon} title={m.positionSection}>
-        <Setting id="layerPlace" label={m.positionSection}>
-          <div className="flex items-start gap-4">
-            <PlaceGrid isOn={(column, row) => isPlacedAt(layer, frame, column, row)} onPick={(column, row) => setLayer(layer.id, placedAt(layer, frame, column, row), "x,y")} />
-            <p className="text-sm text-pretty text-kumo-subtle">{m.textPlaceHint}</p>
-          </div>
-        </Setting>
+        <Row id="layerPlace" label={m.positionSection} hint={m.textPlaceHint}>
+          <PlaceGrid isOn={(column, row) => isPlacedAt(layer, frame, column, row)} onPick={(column, row) => setLayer(layer.id, placedAt(layer, frame, column, row), "x,y")} />
+        </Row>
         <Setting id="textWidth" label={m.widthFollows} also={m.textWidthLabel}>
           <Toggle label={m.widthFollows} checked={text.width === null} onChange={(follows) => set({ width: follows ? null : width })} />
           {text.width !== null && (

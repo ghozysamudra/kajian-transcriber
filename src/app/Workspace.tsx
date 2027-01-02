@@ -7,7 +7,7 @@ import { useStore } from "../state/store.ts";
 import { arranged, BACKDROP, choose } from "./arranged.ts";
 import { addText, copyChosen, removeChosen, splitChosen } from "./arranging.ts";
 import { usePlacementToast } from "./AyahList.tsx";
-import { removeCurrent, splitNow } from "./cutting.ts";
+import { removeCurrent, splitNow, trimCurrent } from "./cutting.ts";
 import { CutTools } from "./CutTools.tsx";
 import { closeDialogs, openDialog, useDialog } from "./dialogs.ts";
 import { findInText } from "./FindBar.tsx";
@@ -328,6 +328,8 @@ function useKeys({ arranging, onFind }: { arranging: boolean; onFind: () => void
       // In a list to choose from, letters go to what starts with them.
       const isLetter = !e.repeat && !target.closest("[role=combobox]");
       if (e.key === "s" && isLetter) return void ((arranging && splitChosen()) || splitNow());
+      if (e.key === "[" && isLetter && !arranging) return void trimCurrent(-1);
+      if (e.key === "]" && isLetter && !arranging) return void trimCurrent(1);
       if (e.key === "t" && isLetter) {
         // Or it would be the first letter of the text.
         e.preventDefault();

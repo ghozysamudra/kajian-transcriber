@@ -20,6 +20,8 @@ export function ShortcutsDialog() {
       m.shortcutGroups.edit,
       [
         [m.splitHere, ["S"]],
+        [m.trimStart, ["["]],
+        [m.trimEnd, ["]"]],
         [m.shortcutDelete, ["Delete"]],
         [m.addText, ["T"]],
         [m.shortcutWrite, ["Enter"]],

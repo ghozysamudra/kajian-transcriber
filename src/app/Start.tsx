@@ -31,7 +31,7 @@ export function Start() {
       <main data-new={isNew || undefined} className="mx-auto flex max-w-152 flex-col gap-10 px-4 pt-[clamp(1.5rem,8vh,5rem)] pb-16">
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2 in-data-new:arrive">
-            <h1 className="text-2xl font-semibold tracking-tight text-balance">{mode === "murottal" ? m.murottalTitle : m.startTitle}</h1>
+            <h1 className="text-2xl font-semibold text-balance">{mode === "murottal" ? m.murottalTitle : m.startTitle}</h1>
             <p className="text-lg text-pretty text-kumo-subtle">{mode === "murottal" ? m.murottalLead : m.startLead}</p>
           </div>
           <NewTranscript

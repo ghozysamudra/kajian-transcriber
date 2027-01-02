@@ -1,9 +1,9 @@
 import { Button, type ButtonProps, cn, createKumoToastManager, Switch, Tabs, Tooltip } from "@cloudflare/kumo";
-import { type ReactNode, type Ref, useSyncExternalStore } from "react";
+import { type ReactNode, type Ref, useRef, useState, useSyncExternalStore } from "react";
 import { session, undoFrom } from "../state/session.ts";
 import { Marked } from "./find.tsx";
 import { type SettingId, setLocale, t, useLocale, useT } from "./i18n.ts";
-import { GlobeIcon, IconSwap, MoonIcon, SunIcon } from "./icons.tsx";
+import { GlobeIcon, IconSwap, InfoIcon, MoonIcon, SunIcon } from "./icons.tsx";
 import { Setting } from "./settings.tsx";
 import { setMode, useMode } from "./theme.ts";
 
@@ -103,19 +103,61 @@ export function useMedia(query: string): boolean {
   );
 }
 
+/** An info button that shows a brief explanation on hover, focus, or tap. */
+export function InfoTip({ text, label }: { text: ReactNode; label: string }) {
+  const [open, setOpen] = useState(false);
+  const fromHover = useRef(false);
+  return (
+    <Tooltip
+      open={open}
+      onOpenChange={(next, details) => {
+        fromHover.current = next && details.reason === "trigger-hover";
+        setOpen(next);
+      }}
+      content={<span className="block max-w-64 text-sm font-normal text-pretty">{text}</span>}
+      render={
+        <button
+          type="button"
+          aria-label={label}
+          aria-expanded={open}
+          className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-kumo-subtle outline-kumo-focus hover:text-kumo-default focus-visible:outline-2 pointer-coarse:size-7"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (fromHover.current) fromHover.current = false;
+            else setOpen((was) => !was);
+          }}
+        />
+      }
+    >
+      <InfoIcon size={14} />
+    </Tooltip>
+  );
+}
+
 interface Named {
   label: string;
   /** With it, this is a setting: it can be found, and be a favorite. */
   id?: SettingId;
   /** Other words for the setting, besides its name. */
   also?: string;
+  /** Supplemental explanation shown in an info tooltip beside the label. */
+  hint?: ReactNode;
 }
 
 /** A label on the left, a control on the right; or below it, where there isn't room for both. */
-export function Row({ id, also, label, children }: Omit<Named, "label"> & { label: ReactNode; children: ReactNode }) {
+export function Row({ id, also, label, hint, hintLabel, children }: Omit<Named, "label"> & { label: ReactNode; hintLabel?: string; children: ReactNode }) {
+  const m = useT();
+  const title = hintLabel ?? (typeof label === "string" ? label : "");
   const row = (
     <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1.5 pointer-coarse:min-h-9">
-      <span className="min-w-0 flex-[1_1_4.5rem] text-kumo-strong">{typeof label === "string" ? <Marked>{label}</Marked> : label}</span>
+      <span className="flex min-w-0 flex-[1_1_4.5rem] items-start gap-1 text-kumo-strong">
+        <span className="min-w-0">{typeof label === "string" ? <Marked>{label}</Marked> : label}</span>
+        {hint && (
+          <span className="flex h-lh shrink-0 items-center">
+            <InfoTip text={hint} label={m.moreInfo(title)} />
+          </span>
+        )}
+      </span>
       {children}
     </div>
   );

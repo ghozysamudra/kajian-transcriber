@@ -9,7 +9,7 @@ import { attach, attachSound, currentTime, seek, setMuted, setRate, togglePlay, 
 import { ratioOf, RECORDING } from "../state/scene.ts";
 import { decodeSound, useSession } from "../state/session.ts";
 import { useTiming, versesTimed } from "../state/timing.ts";
-import { STYLE_DEFAULTS } from "../style/style.ts";
+import { STYLE_DEFAULTS, type SubtitleStyle } from "../style/style.ts";
 import { BACKDROP, choose } from "./arranged.ts";
 import { useRowCount } from "./bars.ts";
 import { DropArea } from "./DropArea.tsx";
@@ -60,7 +60,7 @@ export function Stage({ arranging, onArrange }: StageProps) {
           {(failed || silent) && !unusable ? <OwnSound /> : null}
           <Timing />
         </div>
-        {!source && <ChooseAgain below={style.y < 50} />}
+        {!source && <ChooseAgain place={chooseAgainPlace(style)} />}
         <DropArea onArrange={onArrange} />
       </div>
     </div>
@@ -123,14 +123,26 @@ function Timing() {
   );
 }
 
+type PromptPlace = "top" | "upper" | "bottom";
+
+/** Picks a vertical band for the relink card that stays clear of subtitles and detached references. */
+function chooseAgainPlace({ y, versePlace, referencePlace }: SubtitleStyle): PromptPlace {
+  const ys = [y, versePlace?.y, referencePlace?.y].filter((n): n is number => n !== undefined);
+  const topBusy = ys.some((n) => n < 35);
+  const bottomBusy = ys.some((n) => n > 65);
+  if (!topBusy) return "top";
+  if (!bottomBusy) return "bottom";
+  return "upper";
+}
+
 /** A saved transcript is there, its recording is not: the app keeps no copies of recordings. */
-function ChooseAgain({ below }: { /** The subtitle is above it. */ below: boolean }) {
+function ChooseAgain({ place }: { place: PromptPlace }) {
   const m = useT();
   return (
     <div
       className={cn(
         "pointer-events-none absolute inset-0 flex justify-center p-4 text-center text-sm text-white/80",
-        below ? "items-end" : "items-start",
+        place === "bottom" ? "items-end" : place === "upper" ? "items-start pt-16" : "items-start",
       )}
     >
       <div className="pointer-events-auto grid justify-items-center gap-3 rounded-lg bg-black/70 p-3">

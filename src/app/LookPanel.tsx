@@ -1,4 +1,4 @@
-import { cn } from "@cloudflare/kumo";
+import { Button, cn } from "@cloudflare/kumo";
 import { useMemo } from "react";
 import { styleOf, useActiveTrack, useArabicFonts, useSubtitles } from "../state/cues.ts";
 import { SHAPE_NAMES } from "../state/scene.ts";
@@ -9,12 +9,11 @@ import { EffectSection } from "./EffectSection.tsx";
 import { type SettingId, useT } from "./i18n.ts";
 import { FadeIcon, GridIcon, HighlightIcon, PaletteIcon, RightToLeftIcon, TextBoxIcon, TextIcon, TranslateIcon } from "./icons.tsx";
 import { NumberField, Pair } from "./NumberField.tsx";
-import { ColorRow, percent, PlaceGrid, Row, Segments, type Side, sideName, Toggle } from "./parts.tsx";
+import { ColorRow, InfoTip, percent, PlaceGrid, Row, Segments, type Side, sideName, Toggle } from "./parts.tsx";
 import { Section, Setting, useIsGathered } from "./settings.tsx";
 import { Subtitle } from "./Subtitle.tsx";
 import { BackingSettings, FontRow, USUAL_SIZES, WeightSelect } from "./TextParts.tsx";
 
-const SAMPLE = [[{ text: "الحمد لله" }], [{ text: "segala", index: 1 }, { text: "puji" }]];
 const SECONDS = { style: "unit", unit: "second", unitDisplay: "narrow", maximumFractionDigits: 2 } as const;
 
 /** How the subtitles look and where they are, and what a recitation sounds like. */
@@ -41,6 +40,14 @@ export function LookPanel() {
   // The layers have it too.
   const hasShape = !picture && !isGathered;
   const m = useT();
+  const sample = useMemo(() => [[{ text: "الحمد لله" }], [{ text: m.presetSample[0], index: 1 }, { text: m.presetSample[1] }]], [m]);
+  const isMoved =
+    style.x !== STYLE_DEFAULTS.x ||
+    style.y !== STYLE_DEFAULTS.y ||
+    style.align !== STYLE_DEFAULTS.align ||
+    style.width !== STYLE_DEFAULTS.width ||
+    versePlace !== null ||
+    referencePlace !== null;
   const preset = PRESETS.find(({ look }) => matchesPreset(style, look))?.name;
   const marks = [
     ["none", m.notMarked],
@@ -65,7 +72,7 @@ export function LookPanel() {
                 onClick={() => setStyle(look)}
               >
                 <span className="frame grid h-12 place-items-center">
-                  <Subtitle lines={SAMPLE} style={{ ...STYLE_DEFAULTS, ...look, arabicFont: arabicFonts.includes(arabicFont(look.arabicFont)) ? look.arabicFont : arabicFonts[0].name, size: look.size * 4.2 }} spoken={1} />
+                  <Subtitle lines={sample} style={{ ...STYLE_DEFAULTS, ...look, arabicFont: arabicFonts.includes(arabicFont(look.arabicFont)) ? look.arabicFont : arabicFonts[0].name, size: look.size * 4.2 }} spoken={1} />
                 </span>
                 <span className="block bg-kumo-base px-1.5 py-1 text-xs">{m.presets[name] ?? name}</span>
               </button>
@@ -85,10 +92,16 @@ export function LookPanel() {
       </Section>
 
       <Section id="arabic" icon={RightToLeftIcon} title={m.arabicSection} summary={arabicFont(written).name} folded={!recited}>
-        <Setting id="arabicFont" label={m.fontLabel} also={ARABIC_FONTS.map(({ name }) => name).join(" ")}>
-          <FontRow fonts={arabicFonts} label={m.fontLabel} value={written} onChange={(name) => setStyle({ arabicFont: name })} arabic />
-          {arabicFonts.length < ARABIC_FONTS.length && <p className="text-sm text-pretty text-kumo-subtle">{m.quranFontsHint}</p>}
-        </Setting>
+        <FontRow
+          id="arabicFont"
+          fonts={arabicFonts}
+          label={m.fontLabel}
+          also={ARABIC_FONTS.map(({ name }) => name).join(" ")}
+          hint={arabicFonts.length < ARABIC_FONTS.length ? m.quranFontsHint : undefined}
+          value={written}
+          onChange={(name) => setStyle({ arabicFont: name })}
+          arabic
+        />
         <NumberField id="arabicScale" label={m.arabicScaleLabel} min={0.8} max={2.6} step={0.05} fine={0.01} value={style.arabicScale} onChange={(arabicScale) => setStyle({ arabicScale })} format={percent} />
         <OwnColor id="arabicColor" value={style.arabicColor} usual="#f0cf7a" onChange={(arabicColor) => setStyle({ arabicColor })} />
       </Section>
@@ -115,13 +128,13 @@ export function LookPanel() {
 
       <Section id="spoken" icon={HighlightIcon} title={m.spokenWordSection} summary={marks.find(([mark]) => mark === style.highlight)?.[1]} folded>
         <Setting id="highlight" label={m.spokenWordAria} also={marks.join(" ")}>
-          <Segments isAlone label={m.spokenWordAria} options={marks} value={style.highlight} onChange={(highlight) => setStyle({ highlight })} />
-          {style.highlight !== "none" && (
-            <>
-              <ColorRow label={m.colorLabel} value={style.highlightColor} onChange={(highlightColor) => setStyle({ highlightColor })} />
-              {track !== "original" && <p className="text-xs text-pretty text-kumo-subtle">{m.translatedTimingHint}</p>}
-            </>
-          )}
+          <div className="flex items-center gap-1.5">
+            <div className="min-w-0 flex-1">
+              <Segments isAlone label={m.spokenWordAria} options={marks} value={style.highlight} onChange={(highlight) => setStyle({ highlight })} />
+            </div>
+            {style.highlight !== "none" && track !== "original" && <InfoTip text={m.translatedTimingHint} label={m.moreInfo(m.spokenWordSection)} />}
+          </div>
+          {style.highlight !== "none" && <ColorRow label={m.colorLabel} value={style.highlightColor} onChange={(highlightColor) => setStyle({ highlightColor })} />}
         </Setting>
       </Section>
 
@@ -134,7 +147,7 @@ export function LookPanel() {
         icon={GridIcon}
         title={m.positionSection}
         summary={[referencePlace, versePlace, style].filter((p): p is Place => p !== null).map(nameOf).join(" · ")}
-        folded
+        folded={!versePlace && !referencePlace}
       >
         {hasShape && (
           <Row id="shape" label={m.videoShapeLabel}>
@@ -147,7 +160,7 @@ export function LookPanel() {
         {(hasReferences || referencePlace) && (
           <Toggle id="referencesApart" label={m.referencesApart} checked={referencePlace !== null} onChange={(apart) => setStyle(apart ? referenceApart(style) : { referencePlace: null })} />
         )}
-        <Setting id="place" label={m.positionSection} also={m.widestLineLabel}>
+        <Setting id="place" label={m.positionSection} also={`${m.widestLineLabel} ${m.resetPosition}`}>
           {referencePlace && <PlaceSettings name={m.referenceLabel} hint={m.positionHint} place={referencePlace} onChange={(part) => setPlace("reference", part)} />}
           {versePlace && <PlaceSettings name={m.ayahLabel} hint={!referencePlace ? m.positionHint : undefined} place={versePlace} onChange={(part) => setPlace("verse", part)} />}
           <PlaceSettings
@@ -167,6 +180,24 @@ export function LookPanel() {
             place={style}
             onChange={(part) => setPlace("rest", part)}
           />
+          {isMoved && (
+            <Button
+              size="sm"
+              className="self-start"
+              onClick={() =>
+                setStyle({
+                  x: STYLE_DEFAULTS.x,
+                  y: STYLE_DEFAULTS.y,
+                  align: STYLE_DEFAULTS.align,
+                  width: STYLE_DEFAULTS.width,
+                  versePlace: null,
+                  referencePlace: null,
+                })
+              }
+            >
+              {m.resetPosition}
+            </Button>
+          )}
         </Setting>
       </Section>
 
@@ -215,13 +246,9 @@ function PlaceSettings({ name, hint, place, onChange }: { name?: string; hint?: 
   const m = useT();
   return (
     <div role="group" aria-label={name ?? m.positionSection} className="flex flex-col gap-3">
-      <div className="flex items-start gap-4">
+      <Row label={name ?? m.positionSection} hint={hint}>
         <PlaceGrid isOn={(column, row) => columnOf(place) === column && rowOf(place) === row} onPick={(column, row) => onChange({ ...COLUMNS[column], y: ROWS[row] })} />
-        <div className="text-sm text-pretty">
-          {name && <p>{name}</p>}
-          {hint && <p className="text-kumo-subtle">{hint}</p>}
-        </div>
-      </div>
+      </Row>
       <NumberField label={m.widestLineLabel} min={0.3} max={1} step={0.05} fine={0.01} value={place.width / 100} onChange={(width) => onChange({ width: Math.round(width * 100) })} format={percent} />
     </div>
   );

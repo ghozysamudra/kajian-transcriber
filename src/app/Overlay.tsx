@@ -9,13 +9,7 @@ import { Guides } from "./Layers.tsx";
 import { settle, useFonts } from "./layout.tsx";
 import { type Shown, Subtitle } from "./Subtitle.tsx";
 
-/** Shown until there is a transcript, so that the look can be set up in the meantime. */
-const SAMPLE: Shown[][] = [
-  [
-    ..."مَنْ خَرَجَ فِي طَلَبِ الْعِلْمِ".split(" "),
-    ..."siapa yang keluar menuntut ilmu".split(" "),
-  ].map((text) => ({ text })),
-];
+const SAMPLE_ARABIC = "مَنْ خَرَجَ فِي طَلَبِ الْعِلْمِ".split(" ");
 
 const SNAP = 1.6;
 const clamp = (n: number) => Math.min(100, Math.max(0, n));
@@ -30,12 +24,14 @@ const REST = 300;
 /** The subtitle of the moment on the picture, which is this wide next to its height. */
 export function Overlay({ style, ratio }: { style: SubtitleStyle; ratio: number }) {
   const { words, cues } = useSubtitles();
+  const m = useT();
+  const sample = useMemo<Shown[][]>(() => [[...SAMPLE_ARABIC, ...m.overlaySample.split(" ")].map((text) => ({ text }))], [m]);
   const playing = usePlayback((s) => s.playing);
   // While paused, the nearest subtitle stays so there is something to look at.
   const at = useTime((time) => cueAt(cues, time, !playing));
   const cue = cues[at] ?? (playing ? undefined : cues[0]);
   const spoken = useTime((time) => (cue && style.highlight !== "none" ? spokenAt(words, cue, time) : -1));
-  const parts = useMemo(() => partsOf<Shown>(cue ? cueLines(words, cue, style.referencePlace !== null) : SAMPLE, style), [words, cue, style]);
+  const parts = useMemo(() => partsOf<Shown>(cue ? cueLines(words, cue, style.referencePlace !== null) : sample, style), [words, cue, style, sample]);
 
   // Text that wraps leaves its box too wide; fonts that arrive later change where it wraps.
   const box = useRef<HTMLDivElement>(null);

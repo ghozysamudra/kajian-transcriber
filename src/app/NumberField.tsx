@@ -17,6 +17,8 @@ interface Props extends Scale {
   id?: SettingId;
   /** Other words for the setting, besides its name. */
   also?: string;
+  /** Supplemental explanation shown in an info tooltip beside the label. */
+  hint?: ReactNode;
   /** Its name is above it, as another one is beside it. */
   isAbove?: boolean;
   /** Its name isn't shown, as it's plain what the number is. */
@@ -36,7 +38,7 @@ type List = "closed" | "mouse" | "touch" | "keys";
  * sum; its name can be dragged to the side, as a slider would be; and the arrow keys change it, by more with Shift and by
  * less with Alt.
  */
-export function NumberField({ id, also, label, fullLabel = label, isAbove = false, isBare = false, value, format, usual, onChange, ...scale }: Props) {
+export function NumberField({ id, also, label, fullLabel = label, hint, isAbove = false, isBare = false, value, format, usual, onChange, ...scale }: Props) {
   const fieldId = useId();
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -161,7 +163,9 @@ export function NumberField({ id, also, label, fullLabel = label, isAbove = fals
       {number}
     </div>
   ) : (
-    <Row label={name}>{number}</Row>
+    <Row label={name} hint={hint} hintLabel={label}>
+      {number}
+    </Row>
   );
   return id ? (
     <Setting id={id} label={label} also={also}>
@@ -251,7 +255,7 @@ function StepButton({ icon: Icon, label, disabled, onStep }: { icon: AppIcon; la
       tabIndex={-1}
       aria-label={label}
       disabled={disabled}
-      className="grid w-6.5 shrink-0 cursor-pointer place-items-center rounded-md text-kumo-subtle transition-colors duration-100 hover:bg-kumo-tint hover:text-kumo-default active:bg-kumo-line disabled:cursor-default disabled:bg-transparent disabled:opacity-40 pointer-coarse:w-10"
+      className="grid w-6.5 shrink-0 cursor-pointer place-items-center rounded-md text-kumo-subtle hover:bg-kumo-tint hover:text-kumo-default active:bg-kumo-line disabled:cursor-default disabled:bg-transparent disabled:opacity-40 pointer-coarse:w-10"
       // The focus stays where it is: what is typed next is for the field, or for the player.
       onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => {

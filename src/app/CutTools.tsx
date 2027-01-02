@@ -8,10 +8,10 @@ import { useTime } from "../state/playback.ts";
 import { timingOf } from "../state/scene.ts";
 import { canCut, session, useSession } from "../state/session.ts";
 import { nameOf, removeChosen, splitChosen, useChosenLayer } from "./arranging.ts";
-import { removeCurrent, restore, splitNow } from "./cutting.ts";
+import { removeCurrent, restore, splitNow, trimCurrent } from "./cutting.ts";
 import { openDialog } from "./dialogs.ts";
 import { useT } from "./i18n.ts";
-import { type AppIcon, CaretDownIcon, HistoryIcon, RefreshIcon, ScissorsIcon, TrashIcon } from "./icons.tsx";
+import { type AppIcon, CaretDownIcon, HistoryIcon, RefreshIcon, ScissorsIcon, TrashIcon, TrimEndIcon, TrimStartIcon } from "./icons.tsx";
 import { toasts } from "./parts.tsx";
 
 /** Cuts at the playhead, and has what is left of the recording heard again. `arranging`: a layer can be chosen, which is cut instead. */
@@ -37,18 +37,22 @@ export function CutTools({ arranging }: { arranging: boolean }) {
       ) : (
         <>
           <Tool icon={ScissorsIcon} label={m.splitHere} hint={m.splitHereHint} problem={wait ?? nowhere} onClick={splitNow} />
+          <Tool priority="compact" icon={TrimStartIcon} label={m.trimStart} hint={m.trimStartHint} problem={wait ?? nowhere} onClick={() => trimCurrent(-1)} />
+          <Tool priority="compact" icon={TrimEndIcon} label={m.trimEnd} hint={m.trimEndHint} problem={wait ?? nowhere} onClick={() => trimCurrent(1)} />
           <Tool icon={TrashIcon} label={m.removePart} hint={m.removePartHint} problem={wait ?? (parts > 1 ? undefined : m.removeNothing)} onClick={removeCurrent} />
         </>
       )}
       <Restore problem={wait} />
       <span className="flex-1" />
-      <Tool main icon={RefreshIcon} label={m.regenerate} hint={m.regenerateHint} problem={wait} onClick={() => openDialog("again")} />
+      <Tool priority="main" icon={RefreshIcon} label={m.regenerate} hint={m.regenerateHint} problem={wait} onClick={() => openDialog("again")} />
     </div>
   );
 }
 
-/** The name of a button; where there is little room, only its icon is seen. `main`: that is the last one to go. */
-const Name = ({ main = false, children }: { main?: boolean; children: ReactNode }) => <span className={main ? "@max-xs:sr-only" : "@max-xl:sr-only"}>{children}</span>;
+/** The name of a button; where there is little room, only its icon is seen. `main` stays longest; `compact` collapses first. */
+const Name = ({ priority = "normal", children }: { priority?: "main" | "normal" | "compact"; children: ReactNode }) => (
+  <span className={priority === "main" ? "@max-xs:sr-only" : priority === "compact" ? "@max-3xl:sr-only" : "@max-xl:sr-only"}>{children}</span>
+);
 
 interface ToolProps {
   icon: AppIcon;
@@ -56,18 +60,18 @@ interface ToolProps {
   hint: string;
   /** Why it can't be used now. */
   problem?: string;
-  main?: boolean;
+  priority?: "main" | "normal" | "compact";
   onClick: () => void;
 }
 
 /** It can always be reached, and says why it does nothing now: below the pointer, and when it's pressed, as on a phone. */
-function Tool({ icon, label, hint, problem, main, onClick }: ToolProps) {
+function Tool({ icon, label, hint, problem, priority, onClick }: ToolProps) {
   return (
     <Tooltip
       content={problem ?? hint}
       render={
         <Button size="sm" icon={icon} aria-disabled={problem !== undefined} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50" onClick={() => (problem ? toasts.add({ title: problem }) : onClick())}>
-          <Name main={main}>{label}</Name>
+          <Name priority={priority}>{label}</Name>
         </Button>
       }
     />

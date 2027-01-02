@@ -57,9 +57,14 @@ export function LayersPanel() {
   const isGathered = useIsGathered();
   const m = useT();
   const add = (kind: "image" | "video") => chooseAdded(kind, (chosen) => void addFiles(chosen));
+  const layersHint = (
+    <>
+      {added ? m.layersKept : m.layersHint} {!added && <span className="pointer-coarse:hidden">{m.layersDropHint}</span>}
+    </>
+  );
   return (
     <>
-      <Section icon={LayersIcon} title={m.layersSection} action={reading && <Loader size={14} />}>
+      <Section icon={LayersIcon} title={m.layersSection} hint={layersHint} action={reading && <Loader size={14} />}>
         <Setting id="layers" label={m.layersSection} also={`${m.addText} ${m.addImage} ${m.addVideo} ${m.addShade}`}>
           <div className="grid grid-cols-4 gap-2">
             <AddButton kind="text" label={m.addText} keys={["T"]} onAdd={addText} />
@@ -68,9 +73,6 @@ export function LayersPanel() {
             <AddButton kind="shade" label={m.addShade} onAdd={addShade} />
           </div>
           <LayerList layers={layers} chosen={layer?.id ?? BACKDROP} />
-          <p className="text-xs text-pretty text-kumo-subtle">
-            {added ? m.layersKept : m.layersHint} {!added && <span className="pointer-coarse:hidden">{m.layersDropHint}</span>}
-          </p>
         </Setting>
       </Section>
       {layer && <LayerSettings key={layer.id} layer={layer} />}
@@ -338,6 +340,7 @@ function LayerSettings({ layer }: { layer: Layer }) {
       <Section
         icon={KIND_ICONS[layer.kind]}
         title={nameOf(layer)}
+        hint={layer.shade ? m.shadeHint : undefined}
         action={
           <div className="flex shrink-0">
             <IconButton size="sm" label={m.layerForward} icon={CaretUpIcon} disabled={!canMove(1)} onClick={() => move(1)} />
@@ -403,12 +406,9 @@ function PlaceSettings({ layer, set }: { layer: Layer; set: (part: Partial<Layer
           </Button>
         </div>
       </Setting>
-      <Setting id="layerPlace" label={m.positionSection}>
-        <div className="flex items-start gap-4">
-          <PlaceGrid isOn={(column, row) => isPlacedAt(layer, frame, column, row)} onPick={(column, row) => set(placedAt(layer, frame, column, row))} />
-          <p className="text-sm text-pretty text-kumo-subtle">{m.layerPlaceHint}</p>
-        </div>
-      </Setting>
+      <Row id="layerPlace" label={m.positionSection} hint={m.layerPlaceHint}>
+        <PlaceGrid isOn={(column, row) => isPlacedAt(layer, frame, column, row)} onPick={(column, row) => set(placedAt(layer, frame, column, row))} />
+      </Row>
     </>
   );
 }
@@ -419,7 +419,6 @@ function ShadeSettings({ id, shade }: { id: string; shade: Shade }) {
   const set = (part: Partial<Shade>) => setLayer(id, { shade: { ...shade, ...part } }, Object.keys(part).join());
   return (
     <Setting id="shade" label={m.layerShade} also={`${m.shadeReach} ${m.colorLabel}`}>
-      <p className="text-xs text-pretty text-kumo-subtle">{m.shadeHint}</p>
       <div role="group" aria-label={m.gradientAngle} className="grid grid-cols-6 gap-2">
         {SHADE_SIDES.map((from) => (
           <Swatch key={from} name={m.shadeSides[from]} isOn={shade.from === from} background={`${shadeCss({ ...shade, from, reach: 1 })}, #a3a3a3`} onPick={() => set({ from })} />

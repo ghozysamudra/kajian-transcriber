@@ -16,6 +16,26 @@ export interface Release {
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.4.2",
+    date: "2027-01-02",
+    changes: {
+      id: [
+        "Penjelasan panjang di panel pengaturan kini diringkas ke ikon info (i) agar panel lebih bersih dan mudah dipindai.",
+        "Pangkas awal atau akhir bagian rekaman langsung di posisi putar lewat tombol di bilah potong atau pintasan [ dan ], lengkap dengan Urungkan.",
+        "Bagian Posisi kini terbuka otomatis ketika ayat atau rujukan dipisahkan, dengan tombol Reset posisi untuk kembali ke posisi awal.",
+        "Perbaikan tata letak dan aksesibilitas: perataan kanan untuk baris Arab di daftar subtitle, tombol edit yang selalu mudah dijangkau di layar sentuh, fokus keyboard yang tetap terjaga pada peringatan kecepatan baca, dialog Ekspor Video dan Buat Ulang yang bisa digulir di layar pendek dengan validasi waktu klip yang jelas, serta kartu pilih-ulang rekaman yang tidak lagi menutupi rujukan di atas video.",
+        "Pratinjau gaya siap pakai dan contoh subtitle kini menyesuaikan bahasa antarmuka (Indonesia atau Inggris).",
+      ],
+      en: [
+        "Long helper notes across the settings panels are now tucked into info (i) tooltips for a cleaner, more scannable sidebar.",
+        "Trim the start or end of the current recording part to the playhead using toolbar buttons or the [ and ] keyboard shortcuts, with full Undo support.",
+        "The Position section now opens automatically when ayahs or references are detached, and includes a one-click Reset position button.",
+        "Layout and accessibility improvements: right-aligned Arabic lines in the subtitle list, touch-friendly row actions, preserved keyboard focus on fast-to-read warnings, scrollable Export Video and Regenerate dialogs on short screens with accessible clip-range validation, and a relink prompt that stays clear of detached top references.",
+        "Style preset thumbnails and empty-state preview samples now match the active UI language.",
+      ],
+    },
+  },
+  {
     version: "1.4.1",
     date: "2027-01-02",
     changes: {

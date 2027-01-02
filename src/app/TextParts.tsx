@@ -42,8 +42,8 @@ export function FontSelect({ label, fonts, value, arabic, className, onChange }:
   );
 }
 
-export const FontRow = ({ id, ...font }: FontProps & { id?: SettingId }) => (
-  <Row id={id} label={font.label} also={font.fonts.map(({ name }) => name).join(" ")}>
+export const FontRow = ({ id, also, hint, ...font }: FontProps & { id?: SettingId; also?: string; hint?: ReactNode }) => (
+  <Row id={id} label={font.label} also={also ?? font.fonts.map(({ name }) => name).join(" ")} hint={hint}>
     <FontSelect {...font} className="w-40" />
   </Row>
 );

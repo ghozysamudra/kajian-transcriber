@@ -45,25 +45,24 @@ function LanguagesSection({ verses }: { verses: boolean }) {
   const m = useT();
   const others = (["original", ...LANGS] as const).filter((track) => track !== active && (track === "original" || translations?.[track]));
   if (!translations) return null;
+  const secondHint = second ? (
+    <>
+      {m.secondTextHint(trackName(active, m), trackName(second, m))}
+      {verses && ` ${m.secondTextVerses}`}
+    </>
+  ) : undefined;
   return (
     <Section id="languages" icon={TranslateIcon} title={m.languagesSection} summary={[active, ...(second ? [second] : [])].map((track) => trackName(track, m)).join(" + ")}>
-      <Setting id="bilingual" label={m.secondText}>
-        <Row label={m.secondText}>
-          <Select
-            aria-label={m.secondText}
-            size="sm"
-            className={`w-40 ${FOR_FINGERS}`}
-            items={{ none: m.none, ...Object.fromEntries(others.map((track) => [track, trackName(track, m)])) }}
-            value={second ?? "none"}
-            onValueChange={(value) => value && setSecondTrack(value === "none" ? null : (value as TrackId))}
-          />
-        </Row>
-        {second && (
-          <p className="text-sm text-pretty text-kumo-subtle">
-            {m.secondTextHint(trackName(active, m), trackName(second, m))} {verses && m.secondTextVerses}
-          </p>
-        )}
-      </Setting>
+      <Row id="bilingual" label={m.secondText} hint={secondHint}>
+        <Select
+          aria-label={m.secondText}
+          size="sm"
+          className={`w-40 ${FOR_FINGERS}`}
+          items={{ none: m.none, ...Object.fromEntries(others.map((track) => [track, trackName(track, m)])) }}
+          value={second ?? "none"}
+          onValueChange={(value) => value && setSecondTrack(value === "none" ? null : (value as TrackId))}
+        />
+      </Row>
     </Section>
   );
 }
@@ -107,10 +106,18 @@ function WordSections({ options, verses }: { options: CueOptions; verses: boolea
       <Section id="breaks" icon={RowsIcon} title={m.newSubtitle}>
         <Toggle id="sentences" label={m.afterEverySentence} checked={options.sentences} onChange={(sentences) => setCueOptions({ sentences })} />
         <Toggle id="arabicPhrases" label={m.forArabicPhrases} checked={options.arabic} onChange={(arabic) => setCueOptions({ arabic })} />
-        <Setting id="pause" label={m.afterPauseOf}>
-          <NumberField label={m.afterPauseOf} fullLabel={m.afterPauseAria} min={0.2} max={3} step={0.1} value={options.pause} format={SECONDS} onChange={(pause) => setCueOptions({ pause })} />
-          {verses && !options.ayahs && <p className="text-sm text-pretty text-kumo-subtle">{m.pauseInVerse}</p>}
-        </Setting>
+        <NumberField
+          id="pause"
+          label={m.afterPauseOf}
+          fullLabel={m.afterPauseAria}
+          hint={verses && !options.ayahs ? m.pauseInVerse : undefined}
+          min={0.2}
+          max={3}
+          step={0.1}
+          value={options.pause}
+          format={SECONDS}
+          onChange={(pause) => setCueOptions({ pause })}
+        />
       </Section>
     </>
   );
@@ -122,43 +129,39 @@ function AyahSection({ options }: { options: CueOptions }) {
   const recited = useSession((s) => s.project?.murottal !== undefined);
   const meaning = options.meaning === "none" ? "none" : lang;
   const m = useT();
+  const quranHint = `${m.quranTextHints[options.quranText]}${options.quranText !== "simple" ? ` ${m.quranTextKept}` : ""}`;
   return (
     <Section id="ayahs" icon={BookIcon} title={m.ayahSection}>
-      <Setting id="ayahs" label={m.onePerAyah}>
-        <Toggle label={m.onePerAyah} checked={options.ayahs} onChange={(ayahs) => setCueOptions({ ayahs })} />
-        <p className="text-sm text-pretty text-kumo-subtle">{!options.ayahs ? m.dividedAyahs : recited ? m.longAyahs : m.ayahLimits}</p>
-      </Setting>
-      <Setting id="quranText" label={m.quranTextLabel} also={Object.values(m.quranTexts).join(" ")}>
-        <Row label={m.quranTextLabel}>
-          <Select
-            aria-label={m.quranTextLabel}
-            size="sm"
-            className={`w-40 ${FOR_FINGERS}`}
-            items={m.quranTexts}
-            value={options.quranText}
-            onValueChange={(value) => value && setCueOptions({ quranText: value as QuranText })}
-          />
-        </Row>
-        <p className="text-sm text-pretty text-kumo-subtle">
-          {m.quranTextHints[options.quranText]} {options.quranText !== "simple" && m.quranTextKept}
-        </p>
-      </Setting>
+      <Toggle
+        id="ayahs"
+        label={m.onePerAyah}
+        hint={!options.ayahs ? m.dividedAyahs : recited ? m.longAyahs : m.ayahLimits}
+        checked={options.ayahs}
+        onChange={(ayahs) => setCueOptions({ ayahs })}
+      />
+      <Row id="quranText" label={m.quranTextLabel} also={Object.values(m.quranTexts).join(" ")} hint={quranHint}>
+        <Select
+          aria-label={m.quranTextLabel}
+          size="sm"
+          className={`w-40 ${FOR_FINGERS}`}
+          items={m.quranTexts}
+          value={options.quranText}
+          onValueChange={(value) => value && setCueOptions({ quranText: value as QuranText })}
+        />
+      </Row>
       <Toggle id="pauseMarks" label={m.pauseMarks} checked={options.pauseMarks} onChange={(pauseMarks) => setCueOptions({ pauseMarks })} />
       <Toggle id="numbers" label={m.ayahNumbers} checked={options.numbers} onChange={(numbers) => setCueOptions({ numbers })} />
       <Toggle id="references" label={m.ayahReferences} checked={options.references} onChange={(references) => setCueOptions({ references })} />
-      <Setting id="meaning" label={m.ayahMeaning}>
-        <Row label={m.ayahMeaning}>
-          <Select
-            aria-label={m.ayahMeaning}
-            size="sm"
-            className={`w-40 ${FOR_FINGERS}`}
-            items={m.ayahMeanings}
-            value={meaning}
-            onValueChange={(value) => value && setCueOptions({ meaning: value as CueOptions["meaning"] })}
-          />
-        </Row>
-        {meaning !== "none" && <p className="text-sm text-pretty text-kumo-subtle">{m.meaningSource(EDITIONS[meaning].name, EDITIONS[meaning].version)}</p>}
-      </Setting>
+      <Row id="meaning" label={m.ayahMeaning} hint={meaning !== "none" ? m.meaningSource(EDITIONS[meaning].name, EDITIONS[meaning].version) : undefined}>
+        <Select
+          aria-label={m.ayahMeaning}
+          size="sm"
+          className={`w-40 ${FOR_FINGERS}`}
+          items={m.ayahMeanings}
+          value={meaning}
+          onValueChange={(value) => value && setCueOptions({ meaning: value as CueOptions["meaning"] })}
+        />
+      </Row>
     </Section>
   );
 }

@@ -1,8 +1,8 @@
-import { clipAt, fromFile } from "../pipeline/clips.ts";
+import { clipAt, fromFile, splitAt } from "../pipeline/clips.ts";
 import type { Stretch } from "../pipeline/types.ts";
 import { clipsOf, lengthOf, partAt } from "../state/cut.ts";
 import { currentTime, seek } from "../state/playback.ts";
-import { canCut, removePart, restorePart, session, splitHere } from "../state/session.ts";
+import { canCut, removePart, restorePart, session, splitHere, trimPart } from "../state/session.ts";
 import { clock } from "../export/plain.ts";
 import { t } from "./i18n.ts";
 import { toasts, undoable } from "./parts.tsx";
@@ -17,6 +17,25 @@ export function currentPart(): number {
 
 export function splitNow() {
   if (canCut()) splitHere(currentTime());
+}
+
+/** Trims the start (-1) or end (1) of the current part to the playhead. */
+export function trimCurrent(side: -1 | 1): boolean {
+  const { project } = session.get();
+  if (!project || !canCut()) return false;
+  const time = currentTime();
+  const clips = clipsOf(project);
+  if (splitAt(clips, time) === null) return false;
+  const part = clipAt(clips, time);
+  const { start, end } = partAt(project, part);
+  const by = side < 0 ? time - start : time - end;
+  const before = project.clips;
+  trimPart(part, side, by);
+  const { project: shorter } = session.get();
+  if (!shorter || shorter.clips === before) return false;
+  seek(Math.min(side < 0 ? start : time, lengthOf(shorter)));
+  undoable(side < 0 ? t().trimmedStart(clock(start), clock(time)) : t().trimmedEnd(clock(time), clock(end)));
+  return true;
 }
 
 /** Cuts the part away. What comes after it is heard next. */

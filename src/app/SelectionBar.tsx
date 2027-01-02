@@ -97,7 +97,7 @@ export function SelectionBar({ list, onEdit, onFindVerse }: { list: RefObject<HT
       data-selection-bar
       role="toolbar"
       aria-label={to - from === 1 ? m.selectedOneWord : m.selectedWords(to - from)}
-      className="appear fixed z-20 flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-1 rounded-lg bg-kumo-base p-1 shadow-lg ring ring-kumo-line"
+      className="appear fixed z-20 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1 rounded-lg bg-kumo-base p-1 shadow-lg ring ring-kumo-line"
       onPointerDown={(e) => e.preventDefault()}
     >
       <Button

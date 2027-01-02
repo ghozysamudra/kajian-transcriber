@@ -12,6 +12,7 @@ import { editText, isLocked, joinSubtitles, useSession } from "../state/session.
 import { Editor } from "./Editor.tsx";
 import { useT } from "./i18n.ts";
 import { EditIcon, GaugeIcon, MergeIcon } from "./icons.tsx";
+import { useMedia } from "./parts.tsx";
 import type { Editing } from "./Transcript.tsx";
 import { directionOf, follow, type Found, foundIn, sameFound, sameWords, Words } from "./Words.tsx";
 
@@ -22,6 +23,7 @@ export function SubtitleList({ found, editing, onEdit }: { found: Found | null; 
   const list = useMemo(() => withoutReturns(cues), [cues]);
   const locked = useSession((s) => isLocked(s.project));
   const second = useSecondTrack();
+  const coarse = useMedia("(pointer: coarse)");
   return list.map((cue, i) => (
     <Row
       key={i}
@@ -36,6 +38,7 @@ export function SubtitleList({ found, editing, onEdit }: { found: Found | null; 
       onEdit={onEdit}
       locked={locked}
       second={second}
+      coarse={coarse}
     />
   ));
 }
@@ -63,10 +66,12 @@ interface RowProps {
   locked: boolean;
   /** The track that the second language is in. */
   second: TrackId | null;
+  /** Touch devices keep row actions visible without hover. */
+  coarse: boolean;
 }
 
 const Row = memo(
-  function Row({ number, cue, next, goesOn, speed, words, found, editing, onEdit, locked, second }: RowProps) {
+  function Row({ number, cue, next, goesOn, speed, words, found, editing, onEdit, locked, second, coarse }: RowProps) {
     const line2 = cue.line2 === undefined ? undefined : cue.line2 - cue.from;
     // The subtitle of a verse has a reference of its own, not that of the transcript.
     const shown = cue.verse && isReference(words[words.length - 1]) ? words.slice(0, -1) : words;
@@ -111,7 +116,7 @@ const Row = memo(
             </>
           ) : (
             <>
-              <p dir={directionOf(words)} className="text-left leading-6">
+              <p dir={directionOf(words)} className="text-start leading-6">
                 {line2 === undefined ? (
                   <Words words={shown} from={cue.from} found={found} numbers={cue.verse?.numbers} />
                 ) : (
@@ -128,19 +133,27 @@ const Row = memo(
           {cue.second && second && <SecondText key={`${second} ${cue.second.from}`} number={number} track={second} {...cue.second} locked={locked} />}
         </div>
         {!editing && (
-          <div className="flex h-6 shrink-0 items-center">
+          <>
             {speed > FAST && (
-              <Tooltip
-                content={m.fastToRead(Math.round(speed))}
-                render={
-                  <button type="button" aria-label={m.fastToRead(Math.round(speed))} className="p-1 text-kumo-warning group-focus-within:hidden group-hover:hidden">
-                    <GaugeIcon size={14} />
-                  </button>
-                }
-              />
+              <div className="flex h-6 shrink-0 items-center">
+                <Tooltip
+                  content={m.fastToRead(Math.round(speed))}
+                  render={
+                    <button
+                      type="button"
+                      aria-label={m.fastToRead(Math.round(speed))}
+                      className="rounded p-1 text-kumo-warning outline-kumo-focus focus-visible:outline-2"
+                    >
+                      <GaugeIcon size={14} />
+                    </button>
+                  }
+                />
+              </div>
             )}
-            {near && !locked && (
-              <div className="absolute end-3 flex rounded-md bg-kumo-tint opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:group-has-data-on:opacity-100 pointer-coarse:*:size-8">
+            {(near || coarse) && !locked && (
+              <div
+                className={`absolute top-1.5 flex rounded-md bg-kumo-base/95 opacity-0 shadow-xs backdrop-blur-xs group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:static pointer-coarse:h-8 pointer-coarse:shrink-0 pointer-coarse:items-center pointer-coarse:bg-transparent pointer-coarse:opacity-100 pointer-coarse:shadow-none pointer-coarse:backdrop-blur-none pointer-coarse:*:size-8 ${speed > FAST ? "end-10" : "end-2"}`}
+              >
                 <Tooltip
                   content={m.edit}
                   render={
@@ -164,7 +177,7 @@ const Row = memo(
                 )}
               </div>
             )}
-          </div>
+          </>
         )}
       </div>
     );
@@ -182,6 +195,7 @@ const Row = memo(
     a.onEdit === b.onEdit &&
     a.locked === b.locked &&
     a.second === b.second &&
+    a.coarse === b.coarse &&
     sameSecond(a.cue, b.cue) &&
     sameFound(a.found, b.found) &&
     sameWords(a.words, b.words),
@@ -209,7 +223,7 @@ function SecondText({ number, track, from, words, locked }: Second & { number: n
       disabled={locked}
       title={m.edit}
       style={{ fontFamily: "var(--font-sans), var(--font-arabic)" }}
-      className="-mx-1 block w-[calc(100%+0.5rem)] cursor-text rounded px-1 text-left text-sm text-pretty text-kumo-subtle outline-kumo-focus hover:bg-kumo-fill hover:text-kumo-default focus-visible:outline-2"
+      className="-mx-1 block w-[calc(100%+0.5rem)] cursor-text rounded px-1 text-start text-sm text-pretty text-kumo-subtle outline-kumo-focus hover:bg-kumo-fill hover:text-kumo-default focus-visible:outline-2"
       onClick={() => setEditing(true)}
     >
       {asWritten(words).map((w) => w.text).join(" ")}

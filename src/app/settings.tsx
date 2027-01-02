@@ -5,6 +5,7 @@ import { setOpen, toggleFavorite, useIsFavorite, useIsOpen } from "./favorites.t
 import { isFound, Marked, SoughtContext } from "./find.tsx";
 import { inBoth, type SettingId, useT, wordsFor } from "./i18n.ts";
 import { type AppIcon, CaretDownIcon, IconSwap, StarIcon } from "./icons.tsx";
+import { InfoTip } from "./parts.tsx";
 
 /**
  * What of the settings is shown. Every panel always says all it has, and each setting decides by itself whether it's among
@@ -103,6 +104,8 @@ interface SectionProps {
   folded?: boolean;
   /** Buttons beside the title, for a section that can't be folded. */
   action?: ReactNode;
+  /** Supplemental explanation shown in an info tooltip beside a non-folding section title. */
+  hint?: ReactNode;
   children: ReactNode;
 }
 
@@ -110,10 +113,11 @@ const SECTION = "-mt-px border-t border-kumo-hairline";
 const CONTENT = "flex flex-col gap-2.5 px-4 pt-1 pb-4 pointer-coarse:gap-3";
 
 /** A group of settings with a heading. */
-export function Section({ id, icon: Icon, title, summary, folded = false, action, children }: SectionProps) {
+export function Section({ id, icon: Icon, title, summary, folded = false, action, hint, children }: SectionProps) {
   const { shown } = useContext(ShownContext);
   const category = useContext(CategoryContext);
   const isOpen = useIsOpen(id ?? "", !folded);
+  const m = useT();
   const name = (
     <>
       {Icon && <Icon size={16} className="text-kumo-subtle" />}
@@ -130,6 +134,7 @@ export function Section({ id, icon: Icon, title, summary, folded = false, action
       <section className={cn(SECTION, "not-has-data-setting:hidden")}>
         <h3 className="flex h-11 items-center gap-2 px-4 font-medium">
           {name}
+          {hint && <InfoTip text={hint} label={m.moreInfo(title)} />}
           {shown === "found" && category && category !== title && (
             <span className="ms-auto shrink-0 text-xs font-normal text-kumo-subtle">
               <Marked>{category}</Marked>
@@ -144,7 +149,10 @@ export function Section({ id, icon: Icon, title, summary, folded = false, action
     return (
       <section className={SECTION}>
         <div className="flex h-11 items-center justify-between gap-2 px-4">
-          <h3 className="flex min-w-0 items-center gap-2 font-medium">{name}</h3>
+          <h3 className="flex min-w-0 items-center gap-2 font-medium">
+            {name}
+            {hint && <InfoTip text={hint} label={m.moreInfo(title)} />}
+          </h3>
           {action}
         </div>
         <div className={CONTENT}>{settings}</div>
