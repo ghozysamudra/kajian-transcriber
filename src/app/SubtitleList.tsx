@@ -41,7 +41,8 @@ export function SubtitleList({ found, editing, onEdit }: { found: Found | null; 
 }
 
 /** Whether two subtitles say the same about a verse. */
-const sameVerse = ({ verse: a }: Cue, { verse: b }: Cue) => a?.below === b?.below && a?.numbers.map((n) => n.text).join() === b?.numbers.map((n) => n.text).join();
+const sameVerse = ({ verse: a }: Cue, { verse: b }: Cue) =>
+  a?.below === b?.below && a?.reference === b?.reference && a?.numbers.map((n) => n.text).join() === b?.numbers.map((n) => n.text).join();
 
 /** Whether two subtitles have the same below them in the second language. */
 const sameSecond = ({ second: a }: Cue, { second: b }: Cue) => a?.from === b?.from && sameWords(a?.words ?? [], b?.words ?? []);

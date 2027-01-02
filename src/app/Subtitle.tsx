@@ -12,6 +12,8 @@ export interface Shown {
   index?: number;
   /** It stands below a verse, or below another language. */
   below?: boolean;
+  /** It is the reference to a verse, shown in a place of its own when detached. */
+  reference?: boolean;
 }
 
 /**

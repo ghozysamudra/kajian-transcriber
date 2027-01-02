@@ -15,7 +15,7 @@ import { readCorpus } from "./corpus.ts";
 import { findVerses, findVersesIn, type Verse } from "./find.ts";
 import { EDITIONS, factsOf, readTranslation } from "./meaning.ts";
 import { citationLang, quote } from "./quote.ts";
-import { citation, nameOf, SURAH_NAMES } from "./surahs.ts";
+import { citation, nameOf, SURAH_NAMES, surahName } from "./surahs.ts";
 
 const source = readFileSync(new URL("./quran-simple.txt", import.meta.url));
 const corpus = readCorpus(source.toString("utf8"));
@@ -147,7 +147,10 @@ describe("putting a verse in place", () => {
     expect(reference.text).toBe("(QS\u00a0Yusuf:\u00a038).");
     expect(isReference(reference)).toBe(true);
     expect(reference.end - reference.start).toBeCloseTo(1.5);
-    expect(citation({ surah: 2, ayah: 183, last: 185 }, "en")).toBe("(Qur’an\u00a02:183–185)");
+    expect(citation({ surah: 2, ayah: 183, last: 185 }, "en")).toBe("(Qur’an\u00a0Al-Baqarah:\u00a0183–185)");
+    expect(citation({ surah: 91, ayah: 1, last: 1 }, "id")).toBe("(QS\u00a0Asy-Syams:\u00a01)");
+    expect(citation({ surah: 91, ayah: 1, last: 1 }, "en")).toBe("(Qur’an\u00a0Ash-Shams:\u00a01)");
+    expect([surahName(40, "id"), surahName(40, "en"), surahName(108, "en")]).toEqual(["Gafir", "Ghafir", "Al-Kawthar"]);
   });
 
   test("a paragraph or subtitle that started there still does", () => {
@@ -454,6 +457,48 @@ describe("one subtitle for every verse", () => {
   test("verses that are joined by hand share a reference", () => {
     const joined = words.map((w, i) => (i > 0 ? { ...w, cue: "same" as const } : w));
     expect(linesOf(joined)).toEqual([[`${first}\u00A0﴿١٢٥﴾ ${second}\u00A0﴿١٢٦﴾`, `${meanings.get("20:125")} ${meanings.get("20:126")} (QS\u00A0Taha:\u00A0125–126)`]]);
+  });
+
+  test("a detached reference stands in a line of its own, also on every part of a long verse", () => {
+    const enMeanings = readTranslation(readFileSync(new URL("./english_saheeh_v1.1.2.csv", import.meta.url), "utf8"));
+    const enFacts = factsOf(corpus);
+    for (const [ref, entry] of enFacts) entry.meaning = { en: enMeanings.get(ref) };
+    const enKnown: Commentary = { lang: "en", translated: true, facts: enFacts };
+
+    const separated = (w: Word[], o: Partial<typeof CUE_DEFAULTS> = {}, commentary = known) =>
+      cuesOf(w, o, commentary).map((cue) => cueLines(w, cue, true));
+
+    const [firstCue] = separated(words);
+    expect(firstCue.map(texts)).toEqual([`${first}\u00A0﴿١٢٥﴾`, meanings.get("20:125"), "(QS\u00A0Taha:\u00A0125)"]);
+    expect(firstCue[1].every((w) => w.below && !w.reference)).toBe(true);
+    expect(firstCue[2].every((w) => w.below && w.reference)).toBe(true);
+
+    // English translation shows the surah name in the reference too.
+    const [enCue] = separated(words, {}, enKnown);
+    expect(enCue.map(texts)).toEqual([`${first}\u00A0﴿١٢٥﴾`, enMeanings.get("20:125"), "(Qur’an\u00A0Taha:\u00A0125)"]);
+
+    // Without a translation, only the verse and its detached reference remain.
+    expect(separated(words, {}, { ...known, translated: false })[0].map(texts)).toEqual([`${first}\u00A0﴿١٢٥﴾`, "(QS\u00A0Taha:\u00A0125)"]);
+    // With references turned off, no detached reference line is added.
+    expect(separated(words, { references: false })[0].map(texts)).toEqual([`${first}\u00A0﴿١٢٥﴾`, meanings.get("20:125")]);
+
+    // A very long verse divided into parts shows its detached reference on every part, without repeating it inline.
+    const throne = recited([2, 255]);
+    const parts = separated(throne);
+    expect(parts).toHaveLength(3);
+    for (const part of parts) {
+      expect(part.at(-1)?.map((w) => w.text)).toEqual(["(QS\u00A0Al-Baqarah:\u00A0255)"]);
+      expect(part[1].map((w) => w.text).join(" ")).not.toContain("(QS");
+    }
+    expect(parts.map((part) => texts(part[1])).join(" ")).toBe(meanings.get("2:255"));
+
+    // Verses joined by hand share one detached reference range.
+    const joined = words.map((w, i) => (i > 0 ? { ...w, cue: "same" as const } : w));
+    expect(separated(joined)[0].map(texts)).toEqual([
+      `${first}\u00A0﴿١٢٥﴾ ${second}\u00A0﴿١٢٦﴾`,
+      `${meanings.get("20:125")} ${meanings.get("20:126")}`,
+      "(QS\u00A0Taha:\u00A0125–126)",
+    ]);
   });
 
   test("a verse that is recited again has another one", () => {

@@ -66,6 +66,8 @@ export interface SubtitleStyle extends Place {
 
   /** Where the verses of the Qur'an are, while their translation stays with the other subtitles. null: they are there too. */
   versePlace: Place | null;
+  /** Where the references to verses of the Qur'an are, apart from the verse and its translation. null: they stay below the verse. */
+  referencePlace: Place | null;
 
   /** How long a subtitle takes to appear, and to go (s). 0: it does so at once. */
   fadeIn: number;
@@ -100,12 +102,13 @@ export const STYLE_DEFAULTS: SubtitleStyle = {
   y: 92,
   width: 84,
   versePlace: null,
+  referencePlace: null,
   fadeIn: 0,
   fadeOut: 0,
 };
 
-type Look = Omit<SubtitleStyle, keyof Place | "versePlace" | "fadeIn" | "fadeOut">;
-const { x: _x, y: _y, align: _align, width: _width, versePlace: _versePlace, fadeIn: _fadeIn, fadeOut: _fadeOut, ...LOOK } = STYLE_DEFAULTS;
+type Look = Omit<SubtitleStyle, keyof Place | "versePlace" | "referencePlace" | "fadeIn" | "fadeOut">;
+const { x: _x, y: _y, align: _align, width: _width, versePlace: _versePlace, referencePlace: _referencePlace, fadeIn: _fadeIn, fadeOut: _fadeOut, ...LOOK } = STYLE_DEFAULTS;
 
 /** Presets change the look, and neither where the subtitles are nor how they come and go. */
 export const PRESETS: readonly { name: string; look: Look }[] = [
@@ -174,21 +177,26 @@ export const placeOf = ({ align, x, y, width, isFixed, isAnchored }: Place) =>
     translate: `${isAnchored ? `clamp(0px, ${x}cqw - ${ANCHORS[align] * 100}%, 100cqw - 100%)` : `${-x}%`} ${-y}%`,
   }) as const;
 
+/** Which part of a subtitle has a place of its own. */
+export type PartKind = "reference" | "verse" | "rest";
+
 /** What a subtitle shows in one place, with the style that puts it there. */
 export interface Part<W> {
-  isVerse: boolean;
+  kind: PartKind;
   lines: W[][];
   style: SubtitleStyle;
 }
 
-/** A subtitle in one part, or in two if the verses of the Qur'an have a place of their own. */
-export function partsOf<W extends { quran?: string }>(lines: W[][], style: SubtitleStyle): Part<W>[] {
-  const { versePlace } = style;
+/** A subtitle in one part, or in more if the verses of the Qur'an or their references have places of their own. */
+export function partsOf<W extends { quran?: string; reference?: boolean }>(lines: W[][], style: SubtitleStyle): Part<W>[] {
+  const { versePlace, referencePlace } = style;
+  const isReference = (line: W[]) => referencePlace !== null && line.length > 0 && line.every((w) => w.reference);
   /** A few other words can be among those of a verse, if somebody put them there. */
-  const isVerse = (line: W[]) => versePlace !== null && line.filter((w) => w.quran).length * 2 > line.length;
-  const parts = [
-    { isVerse: true, lines: lines.filter(isVerse), style: { ...style, ...versePlace } },
-    { isVerse: false, lines: lines.filter((line) => !isVerse(line)), style },
+  const isVerse = (line: W[]) => versePlace !== null && !isReference(line) && line.filter((w) => w.quran).length * 2 > line.length;
+  const parts: Part<W>[] = [
+    { kind: "reference", lines: lines.filter(isReference), style: { ...style, ...referencePlace } },
+    { kind: "verse", lines: lines.filter(isVerse), style: { ...style, ...versePlace } },
+    { kind: "rest", lines: lines.filter((line) => !isReference(line) && !isVerse(line)), style },
   ];
   return parts.filter(({ lines }) => lines.length > 0);
 }
@@ -205,26 +213,69 @@ export const verseGap = (style: SubtitleStyle) => (style.belowGap === null ? lea
 /** The same for a line without Arabic: its letters don't reach as far down. */
 export const lineGap = (style: SubtitleStyle) => verseGap({ ...style, arabicScale: 1 });
 
-/**
- * How far the parts of a subtitle go down, or up (negative), so that they don't cover each other. The verse makes room, as
- * its translation is where all other subtitles are. That moves only when the verse is at the edge of the frame. What is too
- * much for the frame is cut off there.
- */
-export function makeRoom([verse, rest]: readonly Box[], frame: Pick<Box, "width" | "height">, gap: number): [verse: number, rest: number] {
-  if (!rest || verse.x >= rest.x + rest.width || rest.x >= verse.x + verse.width) return [0, 0];
-  const isAbove = verse.y + verse.height / 2 <= rest.y + rest.height / 2;
-  const [upper, lower] = isAbove ? [verse, rest] : [rest, verse];
+/** How far two overlapping boxes move so that `first` gives way to `second`, and `second` moves only when `first` is at the edge. */
+function pairRoom(first: Box, second: Box, frame: Pick<Box, "width" | "height">, gap: number): [first: number, second: number] {
+  if (first.x >= second.x + second.width || second.x >= first.x + first.width) return [0, 0];
+  const isAbove = first.y + first.height / 2 <= second.y + second.height / 2;
+  const [upper, lower] = isAbove ? [first, second] : [second, first];
   const missing = Math.max(0, upper.y + upper.height + gap - lower.y);
+  if (missing === 0) return [0, 0];
   const above = Math.max(0, upper.y);
   const below = Math.max(0, frame.height - lower.y - lower.height);
   const then = Math.min(Math.max(0, missing - (isAbove ? above : below)), isAbove ? below : above);
   return isAbove ? [then - missing, then] : [missing - then, -then];
 }
 
+/**
+ * How far the parts of a subtitle go down, or up (negative), so that they don't cover each other. Earlier parts make room
+ * first, as the last one is where all other subtitles are. That moves only when another is at the edge of the frame. What
+ * is too much for the frame is cut off there.
+ */
+export function makeRoom(boxes: readonly Box[], frame: Pick<Box, "width" | "height">, gap: number): number[] {
+  const shifts = boxes.map(() => 0);
+  if (boxes.length < 2) return shifts;
+  if (boxes.length === 2) return pairRoom(boxes[0], boxes[1], frame, gap);
+  const at = (i: number): Box => ({ ...boxes[i], y: boxes[i].y + shifts[i] });
+  // Resolve later (higher-priority) pairs first, e.g. verse vs rest, then earlier parts (reference) against each.
+  const [bShift, cShift] = pairRoom(at(1), at(2), frame, gap);
+  shifts[1] += bShift;
+  shifts[2] += cShift;
+  const [aShift, bShift2] = pairRoom(at(0), at(1), frame, gap);
+  shifts[0] += aShift;
+  shifts[1] += bShift2;
+  // If resolving (0, 1) pushed box 1 into box 2, push box 2 away; if box 2 hits the edge, push 0 and 1 back together.
+  if (bShift2 !== 0) {
+    const [one, two] = [at(1), at(2)];
+    if (one.x < two.x + two.width && two.x < one.x + one.width) {
+      const isAbove = one.y + one.height / 2 <= two.y + two.height / 2;
+      const [upper, lower] = isAbove ? [one, two] : [two, one];
+      const missing = Math.max(0, upper.y + upper.height + gap - lower.y);
+      if (missing > 0) {
+        const room = Math.max(0, isAbove ? frame.height - lower.y - lower.height : upper.y);
+        const moved = Math.min(missing, room);
+        const back = missing - moved;
+        shifts[2] += isAbove ? moved : -moved;
+        shifts[1] += isAbove ? -back : back;
+        shifts[0] += isAbove ? -back : back;
+      }
+    }
+  }
+  // Also resolve (0, 2) if they overlap directly without box 1 between them.
+  const [aShift2, cShift2] = pairRoom(at(0), at(2), frame, gap);
+  shifts[0] += aShift2;
+  shifts[2] += cShift2;
+  return shifts;
+}
+
 /** Takes the verses apart from the rest: they go to the middle. If the rest is there, that goes to the bottom. */
 export const takenApart = ({ y, width }: Place): Pick<SubtitleStyle, "versePlace" | "y"> => ({
   versePlace: { align: "center", x: 50, y: 50, width },
   y: Math.abs(y - 50) < 25 ? STYLE_DEFAULTS.y : y,
+});
+
+/** Takes the reference apart from the rest: it goes to the top, or to the bottom if the rest is already at the top. */
+export const referenceApart = ({ y, width }: Place): Pick<SubtitleStyle, "referencePlace"> => ({
+  referencePlace: { align: "center", x: 50, y: y < 25 ? STYLE_DEFAULTS.y : 8, width },
 });
 
 type Fades = Pick<SubtitleStyle, "fadeIn" | "fadeOut">;

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CUE_DEFAULTS } from "../pipeline/cues.ts";
 import type { Word } from "../pipeline/types.ts";
-import { PRESETS, STYLE_DEFAULTS, takenApart } from "../style/style.ts";
+import { PRESETS, referenceApart, STYLE_DEFAULTS, takenApart } from "../style/style.ts";
 import { activeWordsOf } from "./cues.ts";
 import { loadSettings, type Project, saveSettings } from "./library.ts";
 import {
@@ -72,8 +72,10 @@ describe("undoing", () => {
       [() => setStyle(PRESETS[3].look), () => now().style],
       [() => setStyle({ belowGap: 80 }), () => now().style.belowGap],
       [() => setStyle(takenApart(now().style)), () => now().style.versePlace],
-      [() => setPlace(true, { y: 20 }), () => now().style.versePlace?.y],
-      [() => setPlace(false, { align: "left", x: 0 }), () => now().style.align],
+      [() => setPlace("verse", { y: 20 }), () => now().style.versePlace?.y],
+      [() => setStyle(referenceApart(now().style)), () => now().style.referencePlace],
+      [() => setPlace("reference", { y: 12 }), () => now().style.referencePlace?.y],
+      [() => setPlace("rest", { align: "left", x: 0 }), () => now().style.align],
       [() => setCueOptions({ limit: "characters" }), () => now().cues.limit],
       [() => setShape("9:16"), () => now().shape],
       [() => setBackground({ kind: "linear" }), () => now().background?.kind],
@@ -182,14 +184,22 @@ describe("one step", () => {
   test("is a subtitle that is dragged, however long that takes", () => {
     setStyle(takenApart(now().style));
     for (const y of [45, 40, 30]) {
-      setPlace(true, { x: 50, y }, "drag 1", Infinity);
+      setPlace("verse", { x: 50, y }, "drag 1", Infinity);
       vi.advanceTimersByTime(5000);
     }
-    setPlace(true, { x: 50, y: 10 }, "drag 2", Infinity);
+    setPlace("verse", { x: 50, y: 10 }, "drag 2", Infinity);
     undo();
     expect(now().style.versePlace?.y).toBe(30);
     undo();
     expect(now().style.versePlace?.y).toBe(50);
+
+    setStyle(referenceApart(now().style));
+    for (const y of [12, 16, 20]) {
+      setPlace("reference", { x: 50, y }, "drag ref", Infinity);
+      vi.advanceTimersByTime(5000);
+    }
+    undo();
+    expect(now().style.referencePlace?.y).toBe(8);
   });
 
   test("isn't made where nothing is different in the end", () => {

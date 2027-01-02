@@ -191,6 +191,8 @@ export function limitOf(words: Word[], ayah: Ayah, commentary: Commentary, /** T
 interface Piece {
   /** What this part means; empty: that is not shown. */
   meaning: string;
+  /** Which verse this part belongs to, except a basmalah in front of a surah, which has no number or reference. */
+  verse?: { surah: number; ayah: number };
   /** Set on the last part, except that of a basmalah in front of a surah, which has no number. */
   end?: { surah: number; ayah: number; word: number; /** The verse itself ends there too. */ complete: boolean };
 }
@@ -210,10 +212,26 @@ export function withAyahs(words: Word[], cues: Cue[], ayahs: Ayah[], options: Cu
     const parts = meaning?.(cuts) ?? [];
     const [surah, ayah] = ref.split(":").map(Number);
     const end = { surah, ayah, word: to - 1, complete: isOver };
-    for (let c = first; c <= last; c++) pieces[c].push({ meaning: parts[c - first] ?? "", ...(c === last && ayah > 0 && { end }) });
+    for (let c = first; c <= last; c++) {
+      pieces[c].push({
+        meaning: parts[c - first] ?? "",
+        ...(ayah > 0 && { verse: { surah, ayah } }),
+        ...(c === last && ayah > 0 && { end }),
+      });
+    }
     first = last;
   }
   return cues.map((cue, c) => (pieces[c].length ? { ...cue, verse: quoted(pieces[c], options, commentary.lang) } : cue));
+}
+
+function referencesOf(verses: { surah: number; ayah: number }[]): Reference[] {
+  const list: Reference[] = [];
+  for (const { surah, ayah } of verses) {
+    const last = list.at(-1);
+    if (last?.surah === surah && ayah >= last.ayah && ayah <= last.last + 1) last.last = Math.max(last.last, ayah);
+    else list.push({ surah, ayah, last: ayah });
+  }
+  return list;
 }
 
 function quoted(pieces: Piece[], { numbers, references }: CueOptions, lang: "id" | "en"): NonNullable<Cue["verse"]> {
@@ -228,9 +246,17 @@ function quoted(pieces: Piece[], { numbers, references }: CueOptions, lang: "id"
     if (meaning) passage.meanings.push(meaning);
     if (end) passage.cited = { surah: end.surah, ayah: goesOn ? cited.ayah : end.ayah, last: end.ayah };
   }
+  const meaning = passages.flatMap(({ meanings }) => meanings).join(" ");
+  const reference = references
+    ? referencesOf(pieces.flatMap(({ verse }) => (verse ? [verse] : [])))
+        .map((r) => citation(r, lang))
+        .join(" ")
+    : "";
   return {
     numbers: numbers ? pieces.flatMap(({ end }) => (end?.complete ? [{ word: end.word, text: numberOf(end.ayah) }] : [])) : [],
     below: passages.flatMap(({ meanings, cited }) => [...meanings, ...(references && cited ? [citation(cited, lang)] : [])]).join(" "),
+    meaning,
+    reference,
     lang,
   };
 }

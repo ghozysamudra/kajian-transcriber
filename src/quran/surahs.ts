@@ -11,6 +11,27 @@ export const SURAH_NAMES: readonly string[] = `
   .split("|")
   .map((name) => name.trim());
 
+/** Spellings of surah names in English where they differ from the Indonesian Ministry of Religious Affairs. */
+const ENGLISH_NAMES: Readonly<Record<number, string>> = {
+  9: "At-Tawbah",
+  26: "Ash-Shu‘ara’",
+  40: "Ghafir",
+  42: "Ash-Shura",
+  45: "Al-Jathiyah",
+  51: "Adh-Dhariyat",
+  59: "Al-Hashr",
+  64: "At-Taghabun",
+  74: "Al-Muddaththir",
+  84: "Al-Inshiqaq",
+  88: "Al-Ghashiyah",
+  91: "Ash-Shams",
+  92: "Al-Layl",
+  94: "Ash-Sharh",
+  102: "At-Takathur",
+  106: "Quraysh",
+  108: "Al-Kawthar",
+};
+
 /** How many verses each of them has. */
 export const SURAH_LENGTHS: readonly number[] = [
   ...[7, 286, 200, 176, 120, 165, 206, 75, 129, 109, 123, 111, 43, 52, 99, 128, 111, 110, 98, 135, 112, 78, 118, 64, 77, 227, 93, 88, 69],
@@ -28,6 +49,9 @@ export interface Reference {
 
 const verses = ({ ayah, last }: Reference) => (last > ayah ? `${ayah}–${last}` : `${ayah}`);
 
+/** The name of surah `surah` (1-indexed), in Indonesian or English spelling. */
+export const surahName = (surah: number, lang: "id" | "en" = "id") => (lang === "en" && ENGLISH_NAMES[surah]) || SURAH_NAMES[surah - 1];
+
 /** "Al-Baqarah: 183" */
 export const nameOf = (r: Reference) => `${SURAH_NAMES[r.surah - 1]}: ${verses(r)}`;
 
@@ -36,4 +60,4 @@ export const nameOf = (r: Reference) => `${SURAH_NAMES[r.surah - 1]}: ${verses(r
  * the transcript, and never torn apart by the end of a line. There is no full stop in "QS", which would end a sentence.
  */
 export const citation = (r: Reference, lang: "id" | "en") =>
-  (lang === "id" ? `(QS ${nameOf(r)})` : `(Qur’an ${r.surah}:${verses(r)})`).replace(/ /g, "\u00A0");
+  (lang === "id" ? `(QS ${nameOf(r)})` : `(Qur’an ${surahName(r.surah, "en")}: ${verses(r)})`).replace(/ /g, "\u00A0");

@@ -56,8 +56,10 @@ export interface PlacedLine {
 
 /** Where the preview draws a subtitle, in pixels of the frame. */
 export interface Placed {
-  /** Around the lines. There are two if a verse is apart from its translation. */
+  /** Around the lines. There is one per part when a verse or its reference is apart from the rest. */
   boxes: Rect[];
+  /** Which boxes hold lines that stay while a verse changes (contain a `below` line). */
+  boxStays?: boolean[];
   lines: PlacedLine[];
 }
 
@@ -201,7 +203,7 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
   };
 
   cues.forEach((cue, n) => {
-    const { boxes, lines } = placed[n];
+    const { boxes, boxStays, lines } = placed[n];
     /** When each word is the one being spoken: more than once if a reciter goes back to it. */
     const spoken = new Map<number, Stretch[]>();
     spokenIn(words, cue).forEach(({ index, start }, i, all) => {
@@ -236,8 +238,8 @@ export function toAss(words: Word[], cues: Cue[], placed: Placed[], style: Subti
     };
     const [faded, fadedBelow] = [fade(cue.start, cue.end), fade(cue.start, cue.end, cue.stays)];
 
-    // The last box is the one around what stands below a verse.
-    if (style.box) boxes.forEach((box, i) => event(0, cue.start, cue.end, "Box", drawing(box, (px * style.boxRadius) / 100, i === boxes.length - 1 ? fadedBelow : faded)));
+    const stays = (i: number) => (boxStays ? boxStays[i] : i === boxes.length - 1);
+    if (style.box) boxes.forEach((box, i) => event(0, cue.start, cue.end, "Box", drawing(box, (px * style.boxRadius) / 100, stays(i) ? fadedBelow : faded)));
     for (const line of lines) {
       const x = { left: line.left, center: (line.left + line.right) / 2, right: line.right }[line.align];
       const below = Math.max(...line.words.map((w) => look[scriptOf(w)].size * look[scriptOf(w)].font.win[1]));

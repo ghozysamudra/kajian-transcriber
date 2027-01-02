@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { ARABIC_FONTS, arabicFont, canWrite, HAFS_FONT, QURAN_FONT, quranFont, SPARE_FONT, writtenIn } from "./fonts.ts";
-import { fadesOf, leastGap, makeRoom, matchesPreset, type Part, partsOf, PRESETS, presenceAt, STYLE_DEFAULTS, takenApart, upToDate, verseGap } from "./style.ts";
+import { fadesOf, leastGap, makeRoom, matchesPreset, type Part, partsOf, PRESETS, presenceAt, referenceApart, STYLE_DEFAULTS, takenApart, upToDate, verseGap } from "./style.ts";
 
 const css = readFileSync(new URL("../fonts.css", import.meta.url), "utf8");
 /** The rules that load a font of our own, each with what is in it. */
@@ -98,36 +98,52 @@ test("a preset that was chosen in an earlier version gets the new font, but no o
 });
 
 describe("a verse apart from its translation", () => {
-  const verse: { text: string; quran?: string }[] = [{ text: "قُلْ", quran: "112:1:1" }, { text: "هُوَ", quran: "112:1:2" }];
+  const verse: { text: string; quran?: string; reference?: boolean }[] = [{ text: "قُلْ", quran: "112:1:1" }, { text: "هُوَ", quran: "112:1:2" }];
   const below: typeof verse = [{ text: "Katakanlah" }, { text: "Dialah" }];
+  const ref: typeof verse = [{ text: "(QS\u00A0Al-Ikhlas:\u00A01)", reference: true }];
   const versePlace = { align: "center", x: 50, y: 40, width: 70 } as const;
-  const shown = (parts: Part<{ text: string }>[]) => parts.map(({ isVerse, lines, style: { y, width, size } }) => ({ isVerse, lines: lines.length, y, width, size }));
+  const referencePlace = { align: "center", x: 50, y: 8, width: 84 } as const;
+  const shown = (parts: Part<{ text: string }>[]) => parts.map(({ kind, lines, style: { y, width, size } }) => ({ kind, lines: lines.length, y, width, size }));
 
   test("is one part until it's taken apart", () => {
-    expect(shown(partsOf([verse, below], STYLE_DEFAULTS))).toEqual([{ isVerse: false, lines: 2, y: 92, width: 84, size: 5.4 }]);
+    expect(shown(partsOf([verse, below], STYLE_DEFAULTS))).toEqual([{ kind: "rest", lines: 2, y: 92, width: 84, size: 5.4 }]);
     expect(shown(partsOf([verse, below], { ...STYLE_DEFAULTS, versePlace }))).toEqual([
-      { isVerse: true, lines: 1, y: 40, width: 70, size: 5.4 },
-      { isVerse: false, lines: 1, y: 92, width: 84, size: 5.4 },
+      { kind: "verse", lines: 1, y: 40, width: 70, size: 5.4 },
+      { kind: "rest", lines: 1, y: 92, width: 84, size: 5.4 },
     ]);
   });
 
   test("leaves all that isn't a verse where it was", () => {
     const style = { ...STYLE_DEFAULTS, versePlace };
-    expect(shown(partsOf([below], style))).toEqual([{ isVerse: false, lines: 1, y: 92, width: 84, size: 5.4 }]);
-    expect(partsOf([verse], style).map(({ isVerse }) => isVerse)).toEqual([true]);
+    expect(shown(partsOf([below], style))).toEqual([{ kind: "rest", lines: 1, y: 92, width: 84, size: 5.4 }]);
+    expect(partsOf([verse], style).map(({ kind }) => kind)).toEqual(["verse"]);
     // "Allah berfirman: قُلْ" is something that is said, and a verse with a word of somebody in it is a verse.
-    expect(partsOf([[...below, verse[0]]], style)[0].isVerse).toBe(false);
-    expect(partsOf([[below[0], ...verse]], style)[0].isVerse).toBe(true);
+    expect(partsOf([[...below, verse[0]]], style)[0].kind).toBe("rest");
+    expect(partsOf([[below[0], ...verse]], style)[0].kind).toBe("verse");
+  });
+
+  test("can detach the reference on its own, or together with the verse", () => {
+    expect(shown(partsOf([verse, below, ref], { ...STYLE_DEFAULTS, referencePlace }))).toEqual([
+      { kind: "reference", lines: 1, y: 8, width: 84, size: 5.4 },
+      { kind: "rest", lines: 2, y: 92, width: 84, size: 5.4 },
+    ]);
+    expect(shown(partsOf([verse, below, ref], { ...STYLE_DEFAULTS, versePlace, referencePlace }))).toEqual([
+      { kind: "reference", lines: 1, y: 8, width: 84, size: 5.4 },
+      { kind: "verse", lines: 1, y: 40, width: 70, size: 5.4 },
+      { kind: "rest", lines: 1, y: 92, width: 84, size: 5.4 },
+    ]);
   });
 
   test("stays there when another look is chosen", () => {
-    for (const { look } of PRESETS) expect(Object.keys(look)).not.toEqual(expect.arrayContaining(["versePlace"]));
-    expect(matchesPreset({ ...STYLE_DEFAULTS, versePlace, x: 5 }, PRESETS[0].look)).toBe(true);
+    for (const { look } of PRESETS) expect(Object.keys(look)).not.toEqual(expect.arrayContaining(["versePlace", "referencePlace"]));
+    expect(matchesPreset({ ...STYLE_DEFAULTS, versePlace, referencePlace, x: 5 }, PRESETS[0].look)).toBe(true);
   });
 
-  test("goes to the middle, and the rest away from there", () => {
+  test("goes to the middle, and the rest away from there; a detached reference goes to the top", () => {
     expect(takenApart(STYLE_DEFAULTS)).toEqual({ versePlace: { align: "center", x: 50, y: 50, width: 84 }, y: 92 });
     expect([8, 50, 70, 80].map((y) => takenApart({ ...STYLE_DEFAULTS, y }).y)).toEqual([8, 92, 92, 80]);
+    expect(referenceApart(STYLE_DEFAULTS)).toEqual({ referencePlace: { align: "center", x: 50, y: 8, width: 84 } });
+    expect([8, 20, 50, 92].map((y) => referenceApart({ ...STYLE_DEFAULTS, y }).referencePlace?.y)).toEqual([92, 92, 8, 8]);
   });
 });
 
@@ -176,7 +192,7 @@ describe("parts of a subtitle that would cover each other", () => {
   test("stay where they are if they don't", () => {
     expect(room(box(100, 100), box(400, 80))).toEqual([0, 0]);
     expect(room(box(100, 100, 0), box(150, 80, 500))).toEqual([0, 0]);
-    expect(makeRoom([box(100, 100)], frame, 10)).toEqual([0, 0]);
+    expect(makeRoom([box(100, 100)], frame, 10)).toEqual([0]);
   });
 
   test("the verse gives way, up or down, as its translation is where the other subtitles are", () => {
@@ -194,5 +210,17 @@ describe("parts of a subtitle that would cover each other", () => {
     expect([verse, rest]).toEqual([-130, 20]);
     // There is still the gap of 10 between the two.
     expect(280 + rest - (20 + verse + 400)).toBe(10);
+  });
+
+  test("three parts make room without overlapping each other", () => {
+    const three = (ref: ReturnType<typeof box>, verse: ReturnType<typeof box>, rest: ReturnType<typeof box>) =>
+      makeRoom([ref, verse, rest], frame, 10).map((by) => by + 0);
+    // Non-overlapping stays untouched.
+    expect(three(box(20, 40), box(150, 100), box(380, 80))).toEqual([0, 0, 0]);
+    // Verse moves up away from rest; ref moves up slightly to keep the gap.
+    expect(three(box(20, 40), box(150, 280), box(350, 130))).toEqual([-10, -90, 0]);
+    // Tight frame: ref hits the top edge, verse settles below it, rest moves to the bottom edge.
+    const [r, v, t] = three(box(10, 40), box(150, 310), box(350, 130));
+    expect([10 + r, 150 + v, 350 + t]).toEqual([0, 50, 370]);
   });
 });

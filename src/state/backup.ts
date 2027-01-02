@@ -149,6 +149,7 @@ const style = object<SubtitleStyle>(
     boxPadX: number,
     boxPadY: number,
     versePlace: orNull(object<Place>(place)),
+    referencePlace: orNull(object<Place>(place)),
     fadeIn: number,
     fadeOut: number,
   },

@@ -104,13 +104,13 @@ const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 /** Where the preview puts every subtitle and its words, for a picture of this size: lays them all out, out of sight. */
 export const layOut = (words: Word[], cues: Cue[], style: SubtitleStyle, frame: Frame, options?: LayOutOptions): Promise<Placed[]> =>
-  layOutAll(cues.map((cue) => partsOf(cueLines(words, cue), style)), style, frame, options);
+  layOutAll(cues.map((cue) => partsOf(cueLines(words, cue, style.referencePlace !== null), style)), style, frame, options);
 
 /** Where the preview puts a text that was added to the picture, and its words. */
 export async function layOutText(layer: { x: number; y: number; text: Lettering }, frame: Frame): Promise<Placed> {
   const style = styleOf(layer);
   const lines = linesOf(layer.text).map((line) => line.map(({ text }) => ({ text, index: -1 })));
-  const [placed] = await layOutAll([[{ isVerse: false, lines, style }]], style, frame);
+  const [placed] = await layOutAll([[{ kind: "rest", lines, style }]], style, frame);
   return placed;
 }
 
@@ -228,7 +228,7 @@ async function layOutAll(shown: Part<Item>[][], style: SubtitleStyle, frame: Fra
           const { index, text, numbered, below } = inOrder[at];
           // Punctuation can stand apart from its word where the direction of the text changes. The brackets around the
           // reference of a verse and around its number do so too, but are drawn together with the rest.
-          const isOne = numbered || isReference(inOrder[at]);
+          const isOne = numbered || inOrder[at].reference || isReference(inOrder[at]);
           const main = isOne ? around(rects) : rects.reduce((a, r) => (r.width > a.width ? r : a));
           const rtl = (part as HTMLElement).dir === "rtl";
           const pieces = rtl && !arabic && !isOne ? piecesIn(word) : undefined;
@@ -263,8 +263,8 @@ async function layOutAll(shown: Part<Item>[][], style: SubtitleStyle, frame: Fra
       flushSync(() =>
         root.render(
           shown.slice(start, end).flatMap((parts, b) =>
-            parts.map(({ isVerse, lines, style }) => (
-              <div key={`${start + b} ${isVerse}`} style={placeOf(style)}>
+            parts.map(({ kind, lines, style }) => (
+              <div key={`${start + b} ${kind}`} style={placeOf(style)}>
                 <Subtitle lines={lines} style={style} />
               </div>
             )),
@@ -281,8 +281,10 @@ async function layOutAll(shown: Part<Item>[][], style: SubtitleStyle, frame: Fra
           return { box: rectIn(origin, subtitle), lines: measured(subtitle, lines.flat(), style.align) };
         });
         const shifts = makeRoom(parts.map(({ box }) => box), frame, leastGap(style) * em);
+        const boxStays = shown[b].map(({ lines }) => lines.some((line) => line[0]?.below === true));
         placed[b] = {
           boxes: parts.map(({ box }, i) => lower(box, shifts[i])),
+          ...(boxStays.some(Boolean) && { boxStays }),
           lines: parts.flatMap(({ lines }, i) =>
             lines.map((line) => ({ ...line, baseline: line.baseline + shifts[i], words: line.words.map((word) => ({ ...word, rect: lower(word.rect, shifts[i]) })) })),
           ),

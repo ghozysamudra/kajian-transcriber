@@ -223,13 +223,13 @@ export function cueBounds(placed: Placed, style: SubtitleStyle, frame: Frame): R
   return { x, y, width: Math.max(0, x2 - x), height: Math.max(0, y2 - y) };
 }
 
-/** A subtitle in two: what stands below something else, with the box around it, and that. */
-function inTwo({ boxes, lines }: Placed): [below: Placed, verse: Placed] {
+/** A subtitle in two: what stands below something else, with the boxes around it, and the rest. */
+function inTwo({ boxes, boxStays, lines }: Placed): [below: Placed, verse: Placed] {
   const isBelow = (line: Placed["lines"][number]) => line.words[0].below === true;
-  // There are two boxes where these are apart, that of the verse first.
+  const stays = (i: number) => (boxStays ? boxStays[i] : i === boxes.length - 1);
   return [
-    { boxes: boxes.slice(-1), lines: lines.filter(isBelow) },
-    { boxes: boxes.slice(0, -1), lines: lines.filter((line) => !isBelow(line)) },
+    { boxes: boxes.filter((_, i) => stays(i)), lines: lines.filter(isBelow) },
+    { boxes: boxes.filter((_, i) => !stays(i)), lines: lines.filter((line) => !isBelow(line)) },
   ];
 }
 

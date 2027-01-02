@@ -35,7 +35,7 @@ export function Overlay({ style, ratio }: { style: SubtitleStyle; ratio: number 
   const at = useTime((time) => cueAt(cues, time, !playing));
   const cue = cues[at] ?? (playing ? undefined : cues[0]);
   const spoken = useTime((time) => (cue && style.highlight !== "none" ? spokenAt(words, cue, time) : -1));
-  const parts = useMemo(() => partsOf<Shown>(cue ? cueLines(words, cue) : SAMPLE, style), [words, cue, style]);
+  const parts = useMemo(() => partsOf<Shown>(cue ? cueLines(words, cue, style.referencePlace !== null) : SAMPLE, style), [words, cue, style]);
 
   // Text that wraps leaves its box too wide; fonts that arrive later change where it wraps.
   const box = useRef<HTMLDivElement>(null);
@@ -84,7 +84,7 @@ export function Overlay({ style, ratio }: { style: SubtitleStyle; ratio: number 
   return (
     <div ref={box} className="contents">
       {parts.map((part) => (
-        <Movable key={String(part.isVerse)} {...part} spoken={spoken < 0 ? undefined : spoken} />
+        <Movable key={part.kind} {...part} spoken={spoken < 0 ? undefined : spoken} />
       ))}
     </div>
   );
@@ -93,12 +93,12 @@ export function Overlay({ style, ratio }: { style: SubtitleStyle; ratio: number 
 let drags = 0;
 
 /** What a subtitle shows in one place. It can be dragged, or moved with the arrow keys. */
-function Movable({ isVerse, lines, style, spoken }: Part<Shown> & { spoken?: number }) {
+function Movable({ kind, lines, style, spoken }: Part<Shown> & { spoken?: number }) {
   const m = useT();
   const box = useRef<HTMLButtonElement>(null);
   const grab = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const [guides, setGuides] = useState<{ x: boolean; y: boolean } | null>(null);
-  const name = isVerse ? "verse" : style.versePlace && lines[0][0].below ? "below" : "all";
+  const name = kind === "verse" ? "verse" : kind === "reference" ? "reference" : style.versePlace && lines[0][0].below ? "below" : "all";
   const place = (left: number, top: number) => {
     const own = box.current;
     if (!own) return;
@@ -110,7 +110,7 @@ function Movable({ isVerse, lines, style, spoken }: Part<Shown> & { spoken?: num
     if (middle.x) x = 50;
     if (middle.y) y = 50;
     setGuides(middle);
-    setPlace(isVerse, { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }, `drag ${drags}`, Infinity);
+    setPlace(kind, { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }, `drag ${drags}`, Infinity);
   };
 
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
@@ -136,7 +136,7 @@ function Movable({ isVerse, lines, style, spoken }: Part<Shown> & { spoken?: num
     if (!by) return;
     e.preventDefault();
     e.stopPropagation();
-    setPlace(isVerse, { x: clamp(style.x + by[0]), y: clamp(style.y + by[1]) });
+    setPlace(kind, { x: clamp(style.x + by[0]), y: clamp(style.y + by[1]) });
   };
 
   return (
@@ -152,6 +152,7 @@ function Movable({ isVerse, lines, style, spoken }: Part<Shown> & { spoken?: num
         onPointerMove={onPointerMove}
         onPointerUp={drop}
         onPointerCancel={drop}
+        onLostPointerCapture={drop}
         onKeyDown={onKeyDown}
       >
         <Subtitle lines={lines} style={style} spoken={spoken} />

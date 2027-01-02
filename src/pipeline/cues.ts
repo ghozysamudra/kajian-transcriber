@@ -56,7 +56,15 @@ export interface Cue {
   start: number;
   end: number;
   /** In a subtitle of verses: their numbers, each after the word where the verse ends, and what stands below them. Those that share it are one object. */
-  verse?: { numbers: { word: number; text: string }[]; below: string; lang: "id" | "en" };
+  verse?: {
+    numbers: { word: number; text: string }[];
+    below: string;
+    /** What the verse means alone, without the reference. */
+    meaning?: string;
+    /** The reference(s) for the verse(s) in this subtitle, when references are shown. */
+    reference?: string;
+    lang: "id" | "en";
+  };
   /** When what stands below the verse is there, where it stays for several subtitles. */
   stays?: Stretch;
   /** It was there before: the reciter goes back to it. */
@@ -328,7 +336,7 @@ function goingBack(words: Word[], { sayings }: Timing, cues: Cue[]): Cue[] {
 }
 
 /** Whether the same stands below two subtitles that follow each other. */
-const sharesVerse = ({ verse }: Cue, next?: Cue) => Boolean(verse?.below) && verse === next?.verse;
+const sharesVerse = ({ verse }: Cue, next?: Cue) => Boolean(verse?.below || verse?.reference) && verse === next?.verse;
 
 /** Lets subtitles stay on screen a little longer than their words where there is room, and until the next within a verse. */
 function time({ verse }: Timing, cues: Cue[], o: CueOptions): Cue[] {
@@ -358,6 +366,8 @@ export interface Shown extends Word {
   numbered?: boolean;
   /** It stands below a verse, or below what is said in another language. */
   below?: boolean;
+  /** It is the reference to a verse, shown in a place of its own when detached. */
+  reference?: boolean;
 }
 
 /** The word that is shown for words[i]: some ways to write the Qur'an join words that are two in the transcript. */
@@ -367,7 +377,7 @@ export function hostOf(words: Word[], i: number): number {
 }
 
 /** What a subtitle shows, line by line. */
-export function cueLines(words: Word[], { from, to, line2, start, end, verse, second }: Cue): Shown[][] {
+export function cueLines(words: Word[], { from, to, line2, start, end, verse, second }: Cue, separateReference = false): Shown[][] {
   const line = (a: number, b: number) =>
     words.slice(a, b).flatMap((w, k): Shown[] => {
       if ((verse && isReference(w)) || w.written === "") return [];
@@ -377,8 +387,15 @@ export function cueLines(words: Word[], { from, to, line2, start, end, verse, se
       return [{ ...word, text, index: a + k, ...(number && { text: `${text}\u00A0${number.text}`, numbered: true }) }];
     });
   const lines = line2 === undefined ? [line(from, to)] : [line(from, line2), line(line2, to)];
-  const below = verse ? tokensOf(verse.below).map((text) => ({ text, lang: verse.lang })) : asWritten(second?.words ?? []);
+  const detached = separateReference && Boolean(verse?.reference);
+  const belowText = detached ? (verse?.meaning ?? "") : (verse?.below ?? "");
+  const below = verse ? tokensOf(belowText).map((text) => ({ text, lang: verse.lang })) : asWritten(second?.words ?? []);
   lines.push(below.map(({ text, lang }) => ({ text, start, end, lang, conf: 0, index: -1, below: true })));
+  if (detached && verse?.reference) {
+    lines.push(
+      tokensOf(verse.reference).map((text) => ({ text, start, end, lang: verse.lang, conf: 0, index: -1, below: true, reference: true })),
+    );
+  }
   return lines.filter((shown) => shown.length > 0);
 }
 

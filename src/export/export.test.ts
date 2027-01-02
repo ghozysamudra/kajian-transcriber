@@ -197,6 +197,16 @@ describe("styled subtitles", () => {
     expect(fades("Below")).toEqual(["0,500,3500,4000", "-2000,-1500,1500,2000"]);
     // The box is around both.
     expect(fades("Box")).toEqual(fades("Below"));
+
+    // With three detached boxes (reference, verse, translation), both reference and translation boxes stay while the verse fades.
+    const three = placed.map((p): Placed => ({
+      boxes: [{ x: 10, y: 10, width: 200, height: 30 }, p.boxes[0], { x: 10, y: 700, width: 200, height: 40 }],
+      boxStays: [true, false, true],
+      lines: p.lines,
+    }));
+    const assThree = toAss(words, cues, three, { ...STYLE_DEFAULTS, fadeIn: 0.5, fadeOut: 0.5, box: true }, frame, "t");
+    const boxFades = assThree.match(/^Dialogue: .*,Box,,.*/gm)?.map((l) => /\\fade\(255,0,255,([^)]*)\)/.exec(l)?.[1]);
+    expect(boxFades).toEqual(["0,500,3500,4000", "0,500,1500,2000", "0,500,3500,4000", "-2000,-1500,1500,2000", "0,500,1500,2000", "-2000,-1500,1500,2000"]);
   });
 
   test("text cannot turn into tags", () => {

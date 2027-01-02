@@ -233,7 +233,7 @@ const id = {
   // Overlay
   overlayPositionLabel: (part: string, x: number, y: number) =>
     `Posisi ${part}: ${x}% dari kiri, ${y}% dari atas. Geser dengan tombol panah.`,
-  overlayParts: { all: "subtitle", verse: "ayat", below: "terjemahan" },
+  overlayParts: { all: "subtitle", verse: "ayat", below: "terjemahan", reference: "rujukan" },
 
   // Text panel, Transcript, SubtitleList, FindBar, SelectionBar
   textRegion: "Teks",
@@ -392,6 +392,7 @@ const id = {
     outline: "stroke outline pinggiran tebal",
     shadow: "shadow",
     versesApart: "arti terpisah",
+    referencesApart: "rujukan surah terpisah atas pindah geser lepas",
     place: "letak tempat atas tengah bawah kiri kanan geser panjang baris margin",
     fade: "animasi durasi halus perlahan",
     effect: "audio echo reverb delay ruang murottal qari tilawah",
@@ -548,7 +549,11 @@ const id = {
   videoShapeLabel: "Rasio video",
   videoShapeAria: "Rasio video untuk subtitle",
   versesApart: "Pisahkan ayat dan terjemahannya",
+  referencesApart: "Pisahkan rujukan ayat",
+  referenceLabel: "Rujukan",
+  ayahAndMeaning: "Ayat dan terjemahan",
   besidesVerses: "Terjemahan dan subtitle lain",
+  besidesReference: "Ayat dan subtitle lain",
   positionHint: "Pilih posisi, atau seret langsung di pratinjau.",
   widestLineLabel: "Lebar maksimal",
   fadeSection: "Transisi",
@@ -1033,7 +1038,7 @@ const en: Messages = {
   // Overlay
   overlayPositionLabel: (part: string, x: number, y: number) =>
     `${part} position: ${x}% from the left, ${y}% from the top. Move it with the arrow keys.`,
-  overlayParts: { all: "Subtitle", verse: "Ayah", below: "Translation" },
+  overlayParts: { all: "Subtitle", verse: "Ayah", below: "Translation", reference: "Reference" },
 
   // Text panel, Transcript, SubtitleList, FindBar, SelectionBar
   textRegion: "Text",
@@ -1191,6 +1196,7 @@ const en: Messages = {
     outline: "stroke border edge thickness",
     shadow: "shadow",
     versesApart: "separate meaning",
+    referencesApart: "separate detach move top surah source citation",
     place: "location top middle bottom left right move length of a line margin",
     fade: "animation duration smooth",
     effect: "audio sound echo reverb delay room hall murottal reciter recitation",
@@ -1346,7 +1352,11 @@ const en: Messages = {
   videoShapeLabel: "Video shape",
   videoShapeAria: "Shape of the video the subtitles are for",
   versesApart: "Separate the ayah and its translation",
+  referencesApart: "Detach the reference",
+  referenceLabel: "Reference",
+  ayahAndMeaning: "Ayah and translation",
   besidesVerses: "Translation and other subtitles",
+  besidesReference: "Ayah and other subtitles",
   positionHint: "Pick a place, or drag it on the picture.",
   widestLineLabel: "Widest line",
   fadeSection: "Transition",

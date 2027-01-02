@@ -4,3 +4,5 @@ engine/target/
 engine/vendor/
 # fetched by `npm run models`
 public/models/
+.agents/*
+.claude/*

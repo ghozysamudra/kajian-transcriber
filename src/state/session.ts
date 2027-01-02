@@ -1076,11 +1076,13 @@ export function setStyle(part: Partial<SubtitleStyle>, key = keyOf("style", part
   if (project) revise({ style: { ...project.style, ...part } }, key, pause);
 }
 
-/** Changes where subtitles are; `isVerse`: the verses in them, which have a place of their own. */
-export function setPlace(isVerse: boolean, part: Partial<Spot>, key = keyOf(isVerse ? "verse" : "style", part), pause?: number) {
-  const place = session.get().project?.style.versePlace;
-  if (!isVerse) setStyle(part, key, pause);
-  else if (place) setStyle({ versePlace: { ...place, ...part } }, key, pause);
+/** Changes where subtitles are; verses and references have places of their own when taken apart. */
+export function setPlace(target: "rest" | "verse" | "reference", part: Partial<Spot>, key = keyOf(target === "rest" ? "style" : target, part), pause?: number) {
+  const style = session.get().project?.style;
+  if (!style) return;
+  if (target === "rest") setStyle(part, key, pause);
+  else if (target === "verse" && style.versePlace) setStyle({ versePlace: { ...style.versePlace, ...part } }, key, pause);
+  else if (target === "reference" && style.referencePlace) setStyle({ referencePlace: { ...style.referencePlace, ...part } }, key, pause);
 }
 
 /** What is behind the layers. Where there is no picture, the next recording starts with it too. */

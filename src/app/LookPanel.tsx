@@ -4,7 +4,7 @@ import { styleOf, useActiveTrack, useArabicFonts, useSubtitles } from "../state/
 import { SHAPE_NAMES } from "../state/scene.ts";
 import { setPlace, setShape, setStyle, useSession } from "../state/session.ts";
 import { ARABIC_FONTS, arabicFont, LATIN_FONTS, latinFont, nearestWeight } from "../style/fonts.ts";
-import { lineGap, matchesPreset, pixelsOf, type Place, PRESETS, sizeOf, STYLE_DEFAULTS, takenApart, verseGap } from "../style/style.ts";
+import { lineGap, matchesPreset, pixelsOf, type Place, PRESETS, referenceApart, sizeOf, STYLE_DEFAULTS, takenApart, verseGap } from "../style/style.ts";
 import { EffectSection } from "./EffectSection.tsx";
 import { type SettingId, useT } from "./i18n.ts";
 import { FadeIcon, GridIcon, HighlightIcon, PaletteIcon, RightToLeftIcon, TextBoxIcon, TextIcon, TranslateIcon } from "./icons.tsx";
@@ -28,10 +28,14 @@ export function LookPanel() {
   const shape = useSession((s) => s.project?.shape ?? "16:9");
   const track = useActiveTrack();
   const { cues } = useSubtitles();
-  const verses = useMemo(() => cues.some((cue) => cue.verse?.below), [cues]);
+  const hasVerses = useMemo(() => cues.some((cue) => cue.verse), [cues]);
+  const hasReferences = useMemo(() => cues.some((cue) => cue.verse?.reference), [cues]);
+  const hasMeaning = useMemo(() => cues.some((cue) => cue.verse?.meaning), [cues]);
+  const verses = useMemo(() => cues.some((cue) => cue.verse?.below || cue.verse?.reference), [cues]);
   const bilingual = useMemo(() => cues.some((cue) => cue.second), [cues]);
-  const versePlace = useMemo(() => cues.some((cue) => cue.verse), [cues]) ? style.versePlace : null;
-  /** Whether nothing but translations are in the other place. */
+  const versePlace = hasVerses ? style.versePlace : null;
+  const referencePlace = hasReferences ? style.referencePlace : null;
+  /** Whether nothing but verses are in the subtitles. */
   const onlyBelow = useMemo(() => cues.every((cue) => cue.verse), [cues]);
   const isGathered = useIsGathered();
   // The layers have it too.
@@ -93,7 +97,7 @@ export function LookPanel() {
         <Section id="below" icon={TranslateIcon} title={bilingual ? m.secondText : m.belowSection} summary={style.belowScale.toLocaleString(m.langTag, percent)} folded>
           <NumberField id="belowScale" label={m.arabicScaleLabel} min={0.55} max={1.3} step={0.05} fine={0.01} value={style.belowScale} onChange={(belowScale) => setStyle({ belowScale })} format={percent} />
           {/* Apart from the verse, it is where it was put. */}
-          {(!versePlace || bilingual) && (
+          {((!versePlace && (!referencePlace || hasMeaning)) || bilingual) && (
             <NumberField
               id="belowGap"
               label={bilingual ? m.secondGapLabel : m.belowGapLabel}
@@ -125,18 +129,44 @@ export function LookPanel() {
         <BackingSettings isApart look={style} onChange={(part) => setStyle(part)} />
       </Section>
 
-      <Section id="position" icon={GridIcon} title={m.positionSection} summary={(versePlace ? [versePlace, style] : [style]).map(nameOf).join(" · ")} folded>
+      <Section
+        id="position"
+        icon={GridIcon}
+        title={m.positionSection}
+        summary={[referencePlace, versePlace, style].filter((p): p is Place => p !== null).map(nameOf).join(" · ")}
+        folded
+      >
         {hasShape && (
           <Row id="shape" label={m.videoShapeLabel}>
             <Segments label={m.videoShapeAria} options={SHAPE_NAMES} value={shape} onChange={setShape} />
           </Row>
         )}
-        {(verses || versePlace) && (
+        {((verses && (!referencePlace || hasMeaning)) || versePlace) && (
           <Toggle id="versesApart" label={m.versesApart} checked={versePlace !== null} onChange={(apart) => setStyle(apart ? takenApart(style) : { versePlace: null })} />
         )}
+        {(hasReferences || referencePlace) && (
+          <Toggle id="referencesApart" label={m.referencesApart} checked={referencePlace !== null} onChange={(apart) => setStyle(apart ? referenceApart(style) : { referencePlace: null })} />
+        )}
         <Setting id="place" label={m.positionSection} also={m.widestLineLabel}>
-          {versePlace && <PlaceSettings name={m.ayahLabel} hint={m.positionHint} place={versePlace} onChange={(part) => setPlace(true, part)} />}
-          <PlaceSettings {...(versePlace ? { name: onlyBelow ? m.ayahMeaning : m.besidesVerses } : { hint: m.positionHint })} place={style} onChange={(part) => setPlace(false, part)} />
+          {referencePlace && <PlaceSettings name={m.referenceLabel} hint={m.positionHint} place={referencePlace} onChange={(part) => setPlace("reference", part)} />}
+          {versePlace && <PlaceSettings name={m.ayahLabel} hint={!referencePlace ? m.positionHint : undefined} place={versePlace} onChange={(part) => setPlace("verse", part)} />}
+          <PlaceSettings
+            {...(versePlace || referencePlace
+              ? {
+                  name: versePlace
+                    ? onlyBelow
+                      ? m.ayahMeaning
+                      : m.besidesVerses
+                    : onlyBelow
+                      ? hasMeaning
+                        ? m.ayahAndMeaning
+                        : m.ayahLabel
+                      : m.besidesReference,
+                }
+              : { hint: m.positionHint })}
+            place={style}
+            onChange={(part) => setPlace("rest", part)}
+          />
         </Setting>
       </Section>
 
