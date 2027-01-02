@@ -7,7 +7,7 @@ import type { Word } from "../pipeline/types.ts";
 import { currentTime, onTick, playback, usePlayback } from "../state/playback.ts";
 import { createStore, useStore } from "../state/store.ts";
 import { useQuranFont } from "../state/cues.ts";
-import { QURAN_FONT, writtenIn } from "../style/fonts.ts";
+import { HAFS_FONT, QURAN_FONT, writtenIn } from "../style/fonts.ts";
 import { useT } from "./i18n.ts";
 
 /** Ranges of words the search found; `current` is the one that is being looked at. */
@@ -23,7 +23,7 @@ export interface Found {
 export function Words({ words, from, found, numbers }: { words: Word[]; from: number; found?: Found; /** Of verses, each after the word at its place. */ numbers?: { word: number; text: string }[] }) {
   const m = useT();
   const font = useQuranFont();
-  const quran = font === QURAN_FONT ? "quran" : "quran-uthmani";
+  const quran = font === QURAN_FONT ? "quran" : font === HAFS_FONT ? "quran-uthmani" : "quran-indopak";
   const mark = (i: number, end: number) => {
     const at = found?.ranges.findIndex((r) => end > r.from && i < r.to) ?? -1;
     return at < 0 ? undefined : at === found?.current ? "bg-kumo-brand/45" : "bg-kumo-brand/20";

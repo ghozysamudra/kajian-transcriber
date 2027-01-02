@@ -16,6 +16,20 @@ export interface Release {
 /** Every version, newest first. The first one must be the version in package.json. */
 export const RELEASES: Release[] = [
   {
+    version: "1.4.3",
+    date: "2027-01-02",
+    changes: {
+      id: [
+        "Pilihan teks Al-Qur’an baru: IndoPak (Mushaf Standar Indonesia dari Kemenag RI), lengkap dengan harakat fathah/kasrah berdiri, dhammah terbalik, sukun jelas pada huruf mad dan idgham, serta tanda waqafnya sendiri.",
+        "Font Arab dan Al-Qur’an baru: DigitalKhatt IndoPak (OFL 1.1, dari DigitalKhatt / Tarteel QUL), lengkap dengan hiasan nomor ayat dan dukungan penuh untuk teks IndoPak, Uthmani, dan Simple.",
+      ],
+      en: [
+        "New Qur’an text option: IndoPak (Indonesian Standard Mushaf by Kemenag RI), complete with standing fatha/kasra, inverted damma, explicit sukun on madd and idgham letters, and its own pause marks.",
+        "New Arabic and Qur’an font: DigitalKhatt IndoPak (OFL 1.1, by DigitalKhatt / Tarteel QUL), complete with verse number ornaments and full support for IndoPak, Uthmani and Simple texts.",
+      ],
+    },
+  },
+  {
     version: "1.4.2",
     date: "2027-01-02",
     changes: {

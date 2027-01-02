@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { ARABIC_FONTS, arabicFont, canWrite, HAFS_FONT, QURAN_FONT, quranFont, SPARE_FONT, writtenIn } from "./fonts.ts";
+import { ARABIC_FONTS, arabicFont, canWrite, HAFS_FONT, MISBAH_FONT, QURAN_FONT, quranFont, SPARE_FONT, writtenIn } from "./fonts.ts";
 import { fadesOf, leastGap, makeRoom, matchesPreset, type Part, partsOf, PRESETS, presenceAt, referenceApart, STYLE_DEFAULTS, takenApart, upToDate, verseGap } from "./style.ts";
 
 const css = readFileSync(new URL("../fonts.css", import.meta.url), "utf8");
 /** The rules that load a font of our own, each with what is in it. */
 const facesOf = (name: string) => (css.match(/@font-face \{[^}]*\}/g) ?? []).filter((face) => face.includes(`font-family: "${name}"`));
-const MISBAH = arabicFont("LPMQ Isep Misbah");
+const MISBAH = MISBAH_FONT;
+const DIGITAL_KHATT = arabicFont("DigitalKhatt IndoPak");
 
 test("the Qur'an is written in the font of its own, unless somebody chooses another", () => {
   expect(QURAN_FONT.name).toBe("KFGQPC Uthman Taha Naskh");
@@ -24,11 +25,12 @@ test("every font that a preset uses can be chosen and loaded", () => {
   expect(own(QURAN_FONT.name).map((face) => Number(face.match(/font-weight: (\d+)/)?.[1]))).toEqual(QURAN_FONT.weights);
 });
 
-test("the fonts of the King Fahd Complex are as they came, as their license asks for", () => {
+test("the fonts of the King Fahd Complex and DigitalKhatt IndoPak are as they came", () => {
   const sum = (file: string) => createHash("sha256").update(readFileSync(new URL(`../fonts/${file}`, import.meta.url))).digest("hex");
   expect(sum("naskh-regular-2.0.ttf")).toBe("f4a2b776261e390089ee108029d9a5f1ee862435ea52f571af2c5e0817c361ba");
   expect(sum("naskh-bold-2.0.ttf")).toBe("c881678c4f9628e20ee7411652fb8c0db457e22ea4b279bcfdd0763312a5ee38");
   expect(sum("hafs-3.0.ttf")).toBe("c9dd7e71a454565b13d89e5e6f2663a918acb0a20a23eea31eccb32a3aeec47a");
+  expect(sum("digital-khatt-indopak.otf")).toBe("c846c9e9c9d84f2fb4b87b43fc6c2c343edece3697b3d48ea14fe093ba528329");
 });
 
 test("a font that draws its own ornament around the number of a verse gets no brackets", () => {
@@ -36,15 +38,26 @@ test("a font that draws its own ornament around the number of a verse gets no br
   expect(writtenIn(MISBAH, verse)).toBe("أَحَدٌ ١٢");
   expect(writtenIn(QURAN_FONT, verse)).toBe(verse);
   expect(writtenIn(HAFS_FONT, "ب \uFD3F١٢\uFD3E")).toBe("ب \u06DD١٢");
+  expect(writtenIn(DIGITAL_KHATT, "ب \uFD3F١٢\uFD3E")).toBe("ب \u06DD١٢");
 });
 
 test("verses are only written in fonts that have all of their signs", () => {
-  const able = (quranText: "simple" | "simple-min" | "uthmani" | "uthmani-min", pauseMarks: boolean) => ARABIC_FONTS.filter((font) => canWrite(font, { quranText, pauseMarks })).map(({ name }) => name);
-  const all = ["KFGQPC Hafs V3", "Noto Naskh Arabic", "Amiri", "Scheherazade New"];
+  const able = (quranText: "simple" | "simple-min" | "uthmani" | "uthmani-min" | "indopak", pauseMarks: boolean) =>
+    ARABIC_FONTS.filter((font) => canWrite(font, { quranText, pauseMarks })).map(({ name }) => name);
+  const all = ["KFGQPC Hafs V3", "DigitalKhatt IndoPak", "Noto Naskh Arabic", "Amiri", "Scheherazade New"];
   expect(able("simple", false)).toEqual(ARABIC_FONTS.map(({ name }) => name));
   expect(able("simple-min", true).sort()).toEqual([...all, MISBAH.name].sort());
-  for (const pauseMarks of [false, true]) for (const text of ["uthmani", "uthmani-min"] as const) expect(able(text, pauseMarks)).toEqual(all);
-  expect([quranFont({ quranText: "simple-clean", pauseMarks: false }), quranFont({ quranText: "simple", pauseMarks: true }), quranFont({ quranText: "uthmani", pauseMarks: false })]).toEqual([QURAN_FONT, HAFS_FONT, HAFS_FONT]);
+  for (const pauseMarks of [false, true]) {
+    expect(able("indopak", pauseMarks).sort()).toEqual([...all, MISBAH.name].sort());
+    for (const text of ["uthmani", "uthmani-min"] as const) expect(able(text, pauseMarks)).toEqual(all);
+  }
+  expect([
+    quranFont({ quranText: "simple-clean", pauseMarks: false }),
+    quranFont({ quranText: "simple", pauseMarks: true }),
+    quranFont({ quranText: "uthmani", pauseMarks: false }),
+    quranFont({ quranText: "indopak", pauseMarks: false }),
+    quranFont({ quranText: "indopak", pauseMarks: true }),
+  ]).toEqual([QURAN_FONT, HAFS_FONT, HAFS_FONT, MISBAH, MISBAH]);
 });
 
 test("the font of the Mushaf of Madinah gets its own signs", () => {
@@ -59,22 +72,52 @@ test("the font of the Mushaf of Madinah gets its own signs", () => {
     ["مَّرْقَدِنَا\u00A0\u06DC\u00A0\u06D7", "مَّرۡقَدِنَا\u06DC\u00A0\u06D7"],
     ["آ", "ا\u0653"],
   ]) expect(writtenIn(HAFS_FONT, tanzil)).toBe(own);
-  // Every sign that it's left with is one that the font has.
-  const text = readFileSync(new URL("../quran/quran-uthmani.txt", import.meta.url), "utf8").split("\n").filter((line) => /^\d/.test(line)).join(" ").replace(/[\d|]/g, "");
-  expect(HAFS_FONT.blank?.test(text)).toBe(true);
-  expect(HAFS_FONT.blank?.test(writtenIn(HAFS_FONT, text))).toBe(false);
+  // Every sign that it's left with is one that the font has, for both Uthmani and IndoPak texts.
+  for (const file of ["quran-uthmani.txt", "quran-indopak.txt"]) {
+    const text = readFileSync(new URL(`../quran/${file}`, import.meta.url), "utf8").split("\n").filter((line) => /^\d/.test(line)).join(" ").replace(/[\d|]/g, "");
+    expect(HAFS_FONT.blank?.test(writtenIn(HAFS_FONT, text))).toBe(false);
+  }
+  const uthmaniText = readFileSync(new URL("../quran/quran-uthmani.txt", import.meta.url), "utf8").split("\n").filter((line) => /^\d/.test(line)).join(" ").replace(/[\d|]/g, "");
+  expect(HAFS_FONT.blank?.test(uthmaniText)).toBe(true);
+});
+
+test("DigitalKhatt IndoPak maps IndoPak and Quranic signs to its native codepoints", () => {
+  for (const [source, own] of [
+    ["الضَّا\u06E4لِّيْنَ", "الضَّا\u089Cلِّيْنَ"],
+    ["اَنَا\u06E0", "اَنَا\u06DF"],
+    ["بَص\u06E3ْطَةً", "بَص\u06DCْطَةً"],
+    ["وَلِيِّ\u06E7َ", "وَلِيِّ\u06E6َ"],
+    ["مَجْرٰ\u06EAىهَا", "مَجْرٰ\u0614ىهَا"],
+    ["\u06E8الَّذِيْ", "ا\u08D9لَّذِيْ"],
+    ["عُزَيْرُ \u06E8ِابْنُ", "عُزَيْرُ ا\u08D9بْنُ"],
+    ["رَيْبَ\u00A0\u06DB", "رَيْبَ\u06DB"],
+    ["قَبْلِكَ\u00A0\u06D7", "قَبْلِكَ\u00A0\u06D7"],
+  ]) expect(writtenIn(DIGITAL_KHATT, source)).toBe(own);
+  // Every word of the IndoPak text (without the fallback pause mark ۗ) uses only glyphs native to DigitalKhatt IndoPak.
+  const indopakWords = readFileSync(new URL("../quran/quran-indopak.txt", import.meta.url), "utf8")
+    .split("\n")
+    .filter((line) => /^\d/.test(line))
+    .join(" ")
+    .replace(/[\d|]/g, "")
+    .replace(/ [\u06D6-\u06DC](?= |$)/g, "");
+  expect(DIGITAL_KHATT.blank?.test(writtenIn(DIGITAL_KHATT, indopakWords))).toBe(false);
 });
 
 test("the characters that are blank in a font come from another one", () => {
-  for (const [font, blank] of [[MISBAH, "،؛؟٪٫٬٭"], [QURAN_FONT, "\u061E"], [HAFS_FONT, "،؛؟٪\u06D4"]] as const) {
-    const spare = facesOf(font.name).filter((face) => face.includes("unicode-range"));
+  for (const [font, blank, ok] of [
+    [MISBAH, "،؛؟٪٫٬٭", "قُلْ هُوَ اللَّهُ أَحَدٌ ١"],
+    [QURAN_FONT, "\u061E", "قُلْ هُوَ اللَّهُ أَحَدٌ ١"],
+    [HAFS_FONT, "،؛؟٪\u06D4", "قُلْ هُوَ اللَّهُ أَحَدٌ ١"],
+    [DIGITAL_KHATT, "،؛؟٪\u06D7\uFD3E\uFD3F", "قُلْ هُوَ اللَّهُ أَحَدٌ اَفَمَنْ يَّمْشِيْ عَلٰى وَجْهِهٖٓ لَهٗ \u06DD٢٢"],
+  ] as const) {
+    const spare = facesOf(font.css).filter((face) => face.includes("unicode-range"));
     expect(spare).toHaveLength(font.weights.length);
     for (const face of spare) {
       const ranges = (face.match(/unicode-range: ([^;]+)/)?.[1] ?? "").split(", ").map((range) => range.slice(2).split("-").map((code) => Number.parseInt(code, 16)));
       for (const sign of blank) expect(ranges.some(([first, last = first]) => sign.charCodeAt(0) >= first && sign.charCodeAt(0) <= last)).toBe(true);
     }
     for (const sign of blank) expect(font.blank?.test(sign)).toBe(true);
-    expect(font.blank?.test("قُلْ هُوَ اللَّهُ أَحَدٌ ١")).toBe(false);
+    expect(font.blank?.test(ok)).toBe(false);
   }
 });
 

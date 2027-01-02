@@ -1,10 +1,11 @@
 import { ayahsIn, type Facts } from "../pipeline/ayahs.ts";
 import type { Word } from "../pipeline/types.ts";
 
-// The ways in which the verses can be written, as the Tanzil Project publishes them. A transcript always holds the Simple
-// text, which is what people hear, type and search for; the others only take its place where verses are shown.
+// The ways in which the verses can be written: Tanzil's six texts and the Mushaf Standar Indonesia (IndoPak harakat) text.
+// A transcript always holds the Simple text, which is what people hear, type and search for; the others only take its place
+// where verses are shown.
 
-export const QURAN_TEXTS = ["simple", "simple-plain", "simple-min", "simple-clean", "uthmani", "uthmani-min"] as const;
+export const QURAN_TEXTS = ["simple", "simple-plain", "simple-min", "simple-clean", "uthmani", "uthmani-min", "indopak"] as const;
 export type QuranText = (typeof QURAN_TEXTS)[number];
 
 /** What somebody wants verses to look like. */
@@ -15,6 +16,7 @@ export interface Writing {
 }
 
 export const isUthmani = ({ quranText }: Writing) => quranText === "uthmani" || quranText === "uthmani-min";
+export const isIndoPak = ({ quranText }: Writing) => quranText === "indopak";
 
 /** A name for a way to write the verses; null: that is the text of the transcript itself. */
 export const writingOf = ({ quranText, pauseMarks }: Writing): string | null => (quranText !== "simple" || pauseMarks ? `${quranText}${pauseMarks ? "+" : ""}` : null);

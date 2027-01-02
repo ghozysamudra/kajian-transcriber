@@ -1,0 +1,7 @@
+Teks Al-Qur'an Mushaf Standar Indonesia (IndoPak / Indonesian Standard harakat)
+
+Source: Lajnah Pentashihan Mushaf Al-Qur'an (LPMQ), Kementerian Agama Republik Indonesia (https://quran.kemenag.go.id).
+
+Used for the IndoPak / Indonesian Standard Mushaf option (src/quran/quran-indopak.txt), formatted in surah|ayah|text
+lines with mid-verse pause marks separated as standalone tokens (matching the app's pause-mark toggle) and with
+whitespace/combining-mark spacing normalized so words align with the Simple transcript text.

@@ -1,7 +1,7 @@
 {
   "name": "kajian-transcriber",
   "private": true,
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Transcribes long Indonesian, Arabic and English recordings in the browser, and makes subtitles from them.",
   "type": "module",
   "scripts": {

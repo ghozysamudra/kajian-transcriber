@@ -1,4 +1,4 @@
-import { isUthmani, type Writing } from "../quran/writing.ts";
+import { isIndoPak, isUthmani, type Writing } from "../quran/writing.ts";
 
 export interface Font {
   /** The family name, also the one an installed copy of the font has. */
@@ -12,7 +12,7 @@ export interface Font {
   blank?: RegExp;
   /** How a text has to be written for it, where it doesn't draw everything as it is written elsewhere. */
   written?: (text: string) => string;
-  /** What it has of the signs that the Simple text of the Qur'an does without: pause marks, or those and all that the Uthmani text has. */
+  /** What it has of the signs that the Simple text of the Qur'an does without: pause marks and IndoPak signs, or those and all that the Uthmani text has. */
   signs?: "pauses" | "all";
   /** How far apart the lines of a verse are, in em, if its vowel signs need more room than those of other fonts. */
   verseLine?: number;
@@ -44,6 +44,22 @@ const IN_HAFS: readonly [RegExp, string][] = [
   [NUMBER, "\u06DD$1"],
 ];
 
+/**
+ * DigitalKhatt IndoPak uses Unicode 14+ IndoPak codepoints (such as madda waajib U+089C and low nun iwad U+08D9) and its own
+ * ayah ornament. Mapping these keeps every mid-word mark inside the font so Arabic shaping never breaks across fallback runs.
+ */
+const IN_DIGITAL_KHATT: readonly [RegExp, string][] = [
+  [/\u06E4/g, "\u089C"],
+  [/\u06E0/g, "\u06DF"],
+  [/\u06E3/g, "\u06DC"],
+  [/\u06E7/g, "\u06E6"],
+  [/[\u06EA-\u06EC]/g, "\u0614"],
+  [/\u06E8\u0650?(\u0627)/g, "$1\u08D9"],
+  // Native pause marks attach to their word; qaf-la (ۗ) keeps its space so it falls back cleanly.
+  [/([^\u06D6\u06D8-\u06DC])\u00A0(?=[\u06D6\u06D8-\u06DC])/g, "$1"],
+  [NUMBER, "\u06DD$1"],
+];
+
 export const LATIN_FONTS: readonly Font[] = [
   { name: "Plus Jakarta Sans", css: "Plus Jakarta Sans Variable", weights: ALL, win: [1.296, 0.356] },
   { name: "Inter", css: "Inter Variable", weights: ALL, win: [1.1079, 0.3223] },
@@ -65,6 +81,16 @@ export const ARABIC_FONTS: readonly Font[] = [
     signs: "all",
   },
   { name: "LPMQ Isep Misbah", css: "LPMQ Isep Misbah", weights: [400], win: [1.5625, 0.7036], blank: /([،؛؟٪٫٬٭]+)/, written: (text) => text.replace(NUMBER, "$1"), signs: "pauses", verseLine: 1.65 },
+  {
+    name: "DigitalKhatt IndoPak",
+    css: "DigitalKhatt IndoPak",
+    weights: [400],
+    win: [1.5, 0.7],
+    blank: /([\u0600-\u0613\u0616\u0618-\u0620\u063B-\u063F\u0658-\u065F\u066A-\u066F\u0672-\u06D5\u06D7\u06E0\u06E1\u06E3-\u06E5\u06E7\u06EA-\u06EC\u06EE-\u06FF\uFD3E\uFD3F]+)/,
+    written: (text) => IN_DIGITAL_KHATT.reduce((all, [sign, own]) => all.replace(sign, own), text),
+    signs: "all",
+    verseLine: 1.65,
+  },
   { name: "Noto Naskh Arabic", css: "Noto Naskh Arabic Variable", weights: [400, 500, 600, 700], win: [1.405, 0.634], signs: "all" },
   { name: "Amiri", css: "Amiri", weights: [400, 700], win: [1.85, 0.91], signs: "all" },
   { name: "Scheherazade New", css: "Scheherazade New", weights: [400, 700], win: [1.4082, 1.0254], signs: "all" },
@@ -83,11 +109,15 @@ export const SPARE_FONT = arabicFont("Noto Naskh Arabic");
 /** and in this one, if they are written with signs that the other doesn't have. */
 export const HAFS_FONT = arabicFont("KFGQPC Hafs V3");
 
+/** The font of the Mushaf of Indonesia, for IndoPak / Indonesian Standard Mushaf vowel signs. */
+export const MISBAH_FONT = arabicFont("LPMQ Isep Misbah");
+
 /** Whether a font has all signs that verses are written with. */
-export const canWrite = ({ signs }: Font, writing: Writing) => signs === "all" || (!isUthmani(writing) && (signs === "pauses" || !writing.pauseMarks));
+export const canWrite = ({ signs }: Font, writing: Writing) =>
+  signs === "all" || (!isUthmani(writing) && (signs === "pauses" || (!isIndoPak(writing) && !writing.pauseMarks)));
 
 /** The font for verses wherever the look of the subtitles doesn't matter. */
-export const quranFont = (writing: Writing) => (canWrite(QURAN_FONT, writing) ? QURAN_FONT : HAFS_FONT);
+export const quranFont = (writing: Writing) => (isIndoPak(writing) ? MISBAH_FONT : canWrite(QURAN_FONT, writing) ? QURAN_FONT : HAFS_FONT);
 
 /** A text as it is written in a font: "﴿٢﴾" is "٢" where numbers have an ornament around them already. */
 export const writtenIn = (font: Font, text: string) => font.written?.(text) ?? text;

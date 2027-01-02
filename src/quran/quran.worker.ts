@@ -57,9 +57,11 @@ const TEXTS: Record<QuranText, () => Promise<{ default: string }>> = {
   "simple-clean": () => import("./quran-simple-clean.txt?raw"),
   uthmani: () => import("./quran-uthmani.txt?raw"),
   "uthmani-min": () => import("./quran-uthmani-min.txt?raw"),
+  indopak: () => import("./quran-indopak.txt?raw"),
 };
-/** The only one that came with the pause marks. */
-const MARKED = "uthmani";
+/** Texts that carry their own pause marks; the rest borrow them from Uthmani. */
+const HAS_MARKS = new Set<QuranText>(["uthmani", "indopak"]);
+const MARKED: QuranText = "uthmani";
 const texts: Partial<Record<QuranText, Map<string, Written>>> = {};
 const textIn = async (text: QuranText) => (texts[text] ??= readText((await TEXTS[text]()).default));
 
@@ -67,7 +69,10 @@ const textIn = async (text: QuranText) => (texts[text] ??= readText((await TEXTS
 async function writerOf(writing: Writing): Promise<(ref: string, simple: string[]) => Facts["written"]> {
   const name = writingOf(writing);
   if (name === null) return () => undefined;
-  const [own, marked] = await Promise.all([textIn(writing.quranText), writing.pauseMarks ? textIn(MARKED) : undefined]);
+  const [own, marked] =
+    writing.pauseMarks && HAS_MARKS.has(writing.quranText)
+      ? await textIn(writing.quranText).then((loaded) => [loaded, loaded] as const)
+      : await Promise.all([textIn(writing.quranText), writing.pauseMarks ? textIn(MARKED) : undefined]);
   return (ref, simple) => {
     const verse = own.get(ref);
     return verse && { [name]: writtenOut(simple, verse, marked?.get(ref)) };

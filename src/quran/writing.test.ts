@@ -18,13 +18,15 @@ const simple = factsOf(readCorpus(fileOf("simple").toString("utf8")));
 const bare = (text: string) => text.replace(/\p{M}/gu, "");
 
 /** What is known about these verses, as the worker finds it. */
+const HAS_MARKS = new Set<QuranText>(["uthmani", "indopak"]);
 function lookUp(writing: Writing, ...refs: string[]): Map<string, Facts> {
   return new Map(
     refs.map((ref) => {
       const verse = simple.get(ref) as Facts;
       const own = texts[writing.quranText].get(ref);
       if (!own) throw new Error(ref);
-      const written = writtenOut(verse.words, own, writing.pauseMarks ? texts.uthmani.get(ref) : undefined);
+      const marked = writing.pauseMarks ? texts[HAS_MARKS.has(writing.quranText) ? writing.quranText : "uthmani"].get(ref) : undefined;
+      const written = writtenOut(verse.words, own, marked);
       return [ref, { ...verse, written: { [writingOf(writing) as string]: written } }];
     }),
   );
@@ -39,8 +41,9 @@ const shownIn = (writing: Writing, words: Word[]) => inWriting(words, lookUp(wri
 const linesOf = (words: Word[], options: Partial<CueOptions> = {}) => buildCues(words, { ...CUE_DEFAULTS, references: false, ...options }).map((cue) => cueLines(words, cue).map(lineText).join("\n"));
 
 describe("the texts of the Qur'an", () => {
+  const TANZIL = QURAN_TEXTS.filter((text) => text !== "indopak");
   test("are Tanzil's, to the letter", () => {
-    expect(QURAN_TEXTS.map((text) => sum(fileOf(text)))).toEqual([
+    expect(TANZIL.map((text) => sum(fileOf(text)))).toEqual([
       "f3268cfe7a400add8a8024fe23368d66f58cc8baa51773fe94e323625c66344b",
       "8086e309ca0abd6411d36243341b6c7328b3ddd05403f284e3a20c3c10c1de5a",
       "c143bcc6bf3893b63f16b33c3d2ff1525e18082736c800be807039523e08a5a5",
@@ -50,13 +53,15 @@ describe("the texts of the Qur'an", () => {
     ]);
   });
 
-  test("are Tanzil's also without the pause marks, which only one of them came with", () => {
+  test("are Tanzil's also without the pause marks, and IndoPak carries its own", () => {
     const without = (text: string) => sum(fileOf(text).toString("utf8").replace(/ [\u06D6-\u06DC](?= |$)/gm, ""));
     expect(without("uthmani")).toBe("56b9cd34d10c350cb213b79cb564159f445832630cf4347f328dcc71539b0433");
-    const verses = [...texts.uthmani.values()];
-    expect(verses.flatMap(({ words }) => words).some((word) => /^[\u06D6-\u06DC]+$/.test(word))).toBe(false);
-    expect(verses.flatMap(({ marks }) => marks).filter(Boolean).length).toBeGreaterThan(4000);
-    for (const text of QURAN_TEXTS) if (text !== "uthmani") expect([...texts[text].values()].every(({ marks }) => marks.every((mark) => mark === ""))).toBe(true);
+    for (const text of ["uthmani", "indopak"] as const) {
+      const verses = [...texts[text].values()];
+      expect(verses.flatMap(({ words }) => words).some((word) => /^[\u06D6-\u06DC]+$/.test(word))).toBe(false);
+      expect(verses.flatMap(({ marks }) => marks).filter(Boolean).length).toBeGreaterThan(4000);
+    }
+    for (const text of QURAN_TEXTS) if (!HAS_MARKS.has(text)) expect([...texts[text].values()].every(({ marks }) => marks.every((mark) => mark === ""))).toBe(true);
   });
 
   test("have every verse, and the words of the transcript in the same order", () => {
@@ -96,6 +101,11 @@ describe("the texts of the Qur'an", () => {
     expect(written("uthmani", "2:2")).toBe("ذَٰلِكَ ٱلْكِتَٰبُ لَا رَيْبَ\u00A0ۛ فِيهِ\u00A0ۛ هُدًى لِّلْمُتَّقِينَ");
     expect(written("simple", "2:2")).toBe("ذَٰلِكَ الْكِتَابُ لَا رَيْبَ\u00A0ۛ فِيهِ\u00A0ۛ هُدًى لِّلْمُتَّقِينَ");
     expect(written("simple-clean", "2:2")).toBe("ذلك الكتاب لا ريب\u00A0ۛ فيه\u00A0ۛ هدى للمتقين");
+    expect(written("indopak", "2:2")).toBe("ذٰلِكَ الْكِتٰبُ لَا رَيْبَ\u00A0ۛ فِيْهِ\u00A0ۛ هُدًى لِّلْمُتَّقِيْنَ");
+    expect(written("indopak", "67:1")).toBe("تَبٰرَكَ الَّذِيْ بِيَدِهِ الْمُلْكُ\u00A0ۖ وَهُوَ عَلٰى كُلِّ شَيْءٍ قَدِيْرٌ");
+    expect(lookUp({ quranText: "indopak", pauseMarks: false }, "67:22").get("67:22")?.written?.indopak?.filter(Boolean).join(" ")).toBe(
+      "اَفَمَنْ يَّمْشِيْ مُكِبًّا عَلٰى وَجْهِهٖٓ اَهْدٰىٓ اَمَّنْ يَّمْشِيْ سَوِيًّا عَلٰى صِرَاطٍ مُّسْتَقِيْمٍ",
+    );
     // Two after one word.
     expect(written("uthmani", "36:52")).toContain("مَّرْقَدِنَا\u00A0ۜ\u00A0ۗ هَٰذَا");
     for (const [ref, { words }] of simple) {

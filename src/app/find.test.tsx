@@ -27,7 +27,7 @@ describe("finding a setting", () => {
     expect(isFound(wordsOf("dark"), wordsForFeature("locale"))).toBe(false);
     for (const said of ["cadangan", "backup", "pindah"]) expect(isFound(wordsOf(said), wordsForFeature("exportBackup"))).toBe(true);
     for (const said of ["dua bahasa", "bilingual", "both languages"]) expect(isFound(wordsOf(said), wordsFor("bilingual"))).toBe(true);
-    for (const said of ["uthmani", "utsmani", "tanzil", "mushaf", "harakat"]) expect(isFound(wordsOf(said), wordsFor("quranText"))).toBe(true);
+    for (const said of ["uthmani", "utsmani", "indopak", "kemenag", "tanzil", "mushaf", "harakat"]) expect(isFound(wordsOf(said), wordsFor("quranText"))).toBe(true);
     for (const said of ["waqaf", "waqf", "stop signs"]) expect(isFound(wordsOf(said), wordsFor("pauseMarks"))).toBe(true);
   });
 

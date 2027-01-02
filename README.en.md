@@ -52,8 +52,9 @@ that finds the times of verses (7 MB, in `public/quran`) and the one that correc
 - **Makes subtitles of the length you want.** Set the most words or the most characters shown at a time, one or two
   lines, and where a new subtitle starts. Single subtitles can be split, joined and edited.
 - **Shows verses as a mushaf does.** Choose any of the six Tanzil Quran texts (Simple, Simple Plain, Simple Minimal,
-  Simple Clean, Uthmani and Uthmani Minimal), with or without pause marks; Uthmani and pause marks use the font of the
-  Madinah Mushaf (KFGQPC Hafs V3) or another font that has all their signs. Every verse has one subtitle with its number,
+  Simple Clean, Uthmani and Uthmani Minimal) or the IndoPak / Indonesian Standard Mushaf text (Kemenag RI), with or
+  without pause marks; Uthmani and pause marks use the font of the Madinah Mushaf (KFGQPC Hafs V3), IndoPak uses LPMQ
+  Isep Misbah, and other fonts that support all their signs (such as DigitalKhatt IndoPak) can be chosen too. Every verse has one subtitle with its number,
   an Indonesian or English translation and its reference; each can be turned off. The time of each word is found in the
   sound of the recitation itself, so the subtitle appears as soon as the reciter's voice is heard, is not cut up by
   breaths, and stays until the voice ends. If only a part of a verse is recited, for example because the recording starts
@@ -214,9 +215,11 @@ verses is made. The word lists in `src/pipeline` come from
 [wordfreq](https://github.com/rspeer/wordfreq) and are under CC BY-SA 4.0
 ([details](src/pipeline/words.LICENSE.md)). The model of Arabic phrases in `public/arabic` is made from
 [Arabic Wikisource](https://ar.wikisource.org), [hadith-api](https://github.com/fawazahmed0/hadith-api), Tanzil's text and
-wordfreq, and is under CC BY-SA 4.0 too ([details](src/licenses/arabic-phrases.txt)). The text of the Quran in
-`src/quran/quran-*.txt` come from the
-[Tanzil Project](https://tanzil.net), are under CC BY 3.0 and must not be changed. Its two translations, by the
+wordfreq, and is under CC BY-SA 4.0 too ([details](src/licenses/arabic-phrases.txt)). The Tanzil Quran texts in
+`src/quran/quran-*.txt` (Simple through Uthmani Minimal) come from the
+[Tanzil Project](https://tanzil.net), are under CC BY 3.0 and must not be changed. The IndoPak text in
+`src/quran/quran-indopak.txt` comes from the Indonesian Standard Mushaf by the Lajnah Pentashihan Mushaf Al-Qur'an,
+Indonesian Ministry of Religious Affairs ([details](src/licenses/kemenag-quran.txt)). Its two translations, by the
 Indonesian Ministry of Religious Affairs and Saheeh International, come from [QuranEnc.com](https://quranenc.com). They
 must not be changed either, and have to follow the latest version: replace the CSV file, then the version in
 `src/quran/meaning.ts`, `src/app/works.ts` and `src/licenses/quranenc.txt`. The fonts KFGQPC Uthman Taha Naskh and KFGQPC
@@ -225,5 +228,6 @@ can be distributed free of charge, but must not be sold or changed, so they aren
 ([Naskh](src/licenses/kfgqpc-naskh.txt), [Hafs](src/licenses/kfgqpc-hafs.txt)). The font LPMQ Isep Misbah
 in `src/fonts` is by the Lajnah Pentashihan Mushaf Al-Qur'an of the same ministry, which states that developers of Quran
 apps and the general public can use it free of charge; it comes without a license text
-([details](src/licenses/lpmq-isep-misbah.txt)). Everything else the app
+([details](src/licenses/lpmq-isep-misbah.txt)). The font DigitalKhatt IndoPak in `src/fonts` is by DigitalKhatt
+(sponsored by Tarteel AI / QUL) under OFL 1.1 ([details](src/licenses/digital-khatt-indopak.txt)). Everything else the app
 contains is listed in [`src/app/works.ts`](src/app/works.ts) and shown on the [licenses page](https://srt.syameela.id/licenses).

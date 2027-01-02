@@ -4,7 +4,7 @@ import { CUE_DEFAULTS } from "../pipeline/cues.ts";
 import { isArabic, lengthOf } from "../pipeline/text.ts";
 import type { Word } from "../pipeline/types.ts";
 import { passagesOf, rowsOf } from "../quran/rows.ts";
-import { HAFS_FONT } from "../style/fonts.ts";
+import { HAFS_FONT, MISBAH_FONT } from "../style/fonts.ts";
 import { manuscript, type Paragraph, partsOfDocx } from "./docx.ts";
 
 const say = (text: string, more: Partial<Word> = {}): Word[] => text.split(" ").map((t, i) => ({ text: t, start: i, end: i + 0.8, lang: isArabic(t) ? "ar" : "id", conf: 0, ...more }));
@@ -92,6 +92,16 @@ describe("the document of a talk", () => {
     const xml = partsOfDocx(manuscript(content(words, { options })), "id", "Kajian", new Date("2027-01-01T08:00:00.123Z"), HAFS_FONT);
     expect(xml["word/styles.xml"]).toContain('w:ascii="KFGQPC Hafs V3"');
     expect(xml["word/fontTable.xml"]).toContain('w:name="KFGQPC Hafs V3"');
+  });
+
+  test("writes IndoPak verses for LPMQ Isep Misbah", () => {
+    const words = ayah(1).map((w, i) => ({ ...w, written: ["قُلْ", "هُوَ", "اللّٰهُ", "اَحَدٌ"][i] }));
+    const options = { ...CUE_DEFAULTS, quranText: "indopak" as const };
+    const [verse] = list(words, { options });
+    expect(textOf(verse)).toBe("قُلْ هُوَ اللّٰهُ اَحَدٌ\u00A0١");
+    const xml = partsOfDocx(manuscript(content(words, { options })), "id", "Kajian", new Date("2027-01-01T08:00:00.123Z"), MISBAH_FONT);
+    expect(xml["word/styles.xml"]).toContain('w:ascii="LPMQ Isep Misbah"');
+    expect(xml["word/fontTable.xml"]).toContain('w:name="LPMQ Isep Misbah"');
   });
 });
 

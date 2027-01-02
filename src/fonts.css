@@ -92,3 +92,22 @@
   src: url("@fontsource-variable/noto-naskh-arabic/files/noto-naskh-arabic-arabic-wght-normal.woff2") format("woff2");
   unicode-range: U+606-60F, U+61B, U+61E-61F, U+66A-66D, U+671-6D5;
 }
+
+/* An IndoPak Qur'an font by DigitalKhatt, sponsored by Tarteel AI (OFL 1.1). */
+@font-face {
+  font-family: "DigitalKhatt IndoPak";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("./fonts/digital-khatt-indopak.otf") format("opentype");
+}
+
+/* It is made for the Qur'an: punctuation, pause mark ۗ, small waw and letters of other languages come from Noto Naskh Arabic. */
+@font-face {
+  font-family: "DigitalKhatt IndoPak";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("@fontsource-variable/noto-naskh-arabic/files/noto-naskh-arabic-arabic-wght-normal.woff2") format("woff2");
+  unicode-range: U+600-613, U+616, U+618-620, U+63B-63F, U+658-65F, U+66A-66F, U+672-6D5, U+6D7, U+6E0-6E1, U+6E3-6E5, U+6E7, U+6EA-6EC, U+6EE-6FF, U+FD3E-FD3F;
+}

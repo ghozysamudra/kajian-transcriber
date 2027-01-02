@@ -57,6 +57,12 @@ describe("styled subtitles", () => {
     expect(texts(ass, /^Arabic$/)).toEqual(["\\h؟ رحمكم الله،نعم"]);
     expect(ass).toContain("\\fnNoto Naskh Arabic}\u202b؟\u202c");
     expect(toAss(words, whole(words), place(words, [2, 1, 0], true), STYLE_DEFAULTS, frame, "t")).not.toContain("\\fn");
+    // Punctuation and ۗ missing in DigitalKhatt IndoPak fall back to Noto Naskh Arabic while keeping its family name in styles.
+    const dkWords = say("قَبْلِكَ\u00A0ۗ وَبِالْاٰخِرَةِ؟");
+    const dk = toAss(dkWords, whole(dkWords), place(dkWords, [1, 0], true), { ...STYLE_DEFAULTS, arabicFont: "DigitalKhatt IndoPak" }, frame, "t");
+    expect(dk).toContain("Style: Arabic,DigitalKhatt IndoPak,");
+    expect(dk).toContain("\\fnNoto Naskh Arabic}\u202b؟\u202c");
+    expect(dk).toContain("\\fnNoto Naskh Arabic}\u202bۗ\u202c");
   });
 
   test("a comma after a Latin phrase stands on its left in a line that reads from right to left", () => {

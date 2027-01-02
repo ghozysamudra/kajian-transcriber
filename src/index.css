@@ -8,6 +8,7 @@
   --font-arabic: "Noto Naskh Arabic Variable", "Noto Naskh Arabic", serif;
   --font-quran: "KFGQPC Uthman Taha Naskh", "Noto Naskh Arabic Variable", serif;
   --font-hafs: "KFGQPC Hafs V3", "Noto Naskh Arabic Variable", serif;
+  --font-indopak: "LPMQ Isep Misbah", "Noto Naskh Arabic Variable", serif;
 
   /* The three languages, on the timeline and wherever they are named. */
   --color-lang-id: light-dark(#8c8c8c, #8f8f8f);
@@ -96,6 +97,11 @@
 /* The same with signs that only the script of the Mushaf of Madinah has. */
 @utility quran-uthmani {
   font-family: var(--font-hafs);
+  font-size: 1.3em;
+}
+/* The same with IndoPak / Indonesian Standard Mushaf vowel signs. */
+@utility quran-indopak {
+  font-family: var(--font-indopak);
   font-size: 1.3em;
 }
 

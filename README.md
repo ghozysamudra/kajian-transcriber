@@ -53,8 +53,10 @@ repositori ini: yang menemukan waktu ayat (7 MB, di `public/quran`) dan yang men
 - **Membuat subtitle sepanjang yang Anda mau.** Atur jumlah kata atau karakter maksimal yang ditampilkan sekaligus, satu
   atau dua baris, dan di mana subtitle baru dimulai. Setiap subtitle bisa dipisah, digabung, dan diedit.
 - **Menampilkan ayat seperti dalam mushaf.** Pilih salah satu dari enam teks Al-Qur'an dari Tanzil (Simple, Simple
-  Plain, Simple Minimal, Simple Clean, Uthmani, dan Uthmani Minimal), dengan atau tanpa tanda waqaf; teks Uthmani dan
-  tanda waqaf memakai font Mushaf Madinah (KFGQPC Hafs V3) atau font lain yang mendukung semua tandanya. Setiap ayat
+  Plain, Simple Minimal, Simple Clean, Uthmani, dan Uthmani Minimal) atau teks IndoPak / Mushaf Standar Indonesia
+  (Kemenag RI), dengan atau tanpa tanda waqaf; teks Uthmani dan tanda waqaf memakai font Mushaf Madinah (KFGQPC Hafs V3),
+  teks IndoPak memakai LPMQ Isep Misbah, dan font lain yang mendukung semua tandanya (seperti DigitalKhatt IndoPak) juga
+  bisa dipilih. Setiap ayat
   mendapat satu subtitle dengan nomornya, terjemahan Indonesia atau Inggris, dan rujukannya; masing-masing bisa dimatikan.
   Waktu setiap katanya dicari langsung dalam suara bacaan, sehingga subtitle muncul begitu suara qari terdengar, tidak
   terpotong jeda napas, dan tampil sampai suaranya berhenti. Jika hanya sebagian ayat yang dibaca, misalnya karena
@@ -220,9 +222,10 @@ TinyASR berada di bawah Apache License 2.0, begitu juga
 [wordfreq](https://github.com/rspeer/wordfreq) dan berada di bawah CC BY-SA 4.0
 ([rincian](src/pipeline/words.LICENSE.md)). Model frasa Arab di `public/arabic` dibuat dari
 [Wikisource berbahasa Arab](https://ar.wikisource.org), [hadith-api](https://github.com/fawazahmed0/hadith-api), teks
-Tanzil, dan wordfreq, dan juga berada di bawah CC BY-SA 4.0 ([rincian](src/licenses/arabic-phrases.txt)). Teks
-Al-Qur'an di `src/quran/quran-*.txt` berasal dari
-[Tanzil Project](https://tanzil.net), berada di bawah CC BY 3.0, dan tidak boleh diubah. Kedua terjemahannya, dari
+Tanzil, dan wordfreq, dan juga berada di bawah CC BY-SA 4.0 ([rincian](src/licenses/arabic-phrases.txt)). Teks Al-Qur'an Tanzil di `src/quran/quran-*.txt` (Simple hingga Uthmani Minimal) berasal dari
+[Tanzil Project](https://tanzil.net), berada di bawah CC BY 3.0, dan tidak boleh diubah. Teks IndoPak di
+`src/quran/quran-indopak.txt` bersumber dari Mushaf Standar Indonesia, Lajnah Pentashihan Mushaf Al-Qur'an, Kementerian
+Agama RI ([rincian](src/licenses/kemenag-quran.txt)). Kedua terjemahannya, dari
 Kementerian Agama RI dan Saheeh International, berasal dari [QuranEnc.com](https://quranenc.com). Isinya juga tidak boleh
 diubah, dan versinya perlu mengikuti versi terbaru: ganti file CSV-nya, lalu sesuaikan nomor versi di
 `src/quran/meaning.ts`, `src/app/works.ts`, dan `src/licenses/quranenc.txt`. Font KFGQPC Uthman Taha Naskh dan KFGQPC Hafs
@@ -231,5 +234,6 @@ dibagikan secara gratis, tetapi tidak boleh dijual atau diubah, termasuk dikompr
 ([Naskh](src/licenses/kfgqpc-naskh.txt), [Hafs](src/licenses/kfgqpc-hafs.txt)). Font LPMQ Isep
 Misbah di `src/fonts` dibuat oleh Lajnah Pentashihan Mushaf Al-Qur'an dari kementerian yang sama, yang menyatakan bahwa pengembang
 aplikasi Al-Qur'an dan masyarakat umum boleh memakainya secara gratis; font ini tidak disertai teks lisensi
-([rincian](src/licenses/lpmq-isep-misbah.txt)). Semua karya lain
+([rincian](src/licenses/lpmq-isep-misbah.txt)). Font DigitalKhatt IndoPak di `src/fonts` dibuat oleh DigitalKhatt
+(disponsori Tarteel AI / QUL) di bawah OFL 1.1 ([rincian](src/licenses/digital-khatt-indopak.txt)). Semua karya lain
 yang dimuat aplikasi ini tercantum di [`src/app/works.ts`](src/app/works.ts) dan ditampilkan di [halaman lisensi](https://srt.syameela.id/licenses).

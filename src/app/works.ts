@@ -1,8 +1,10 @@
 import phrases from "../licenses/arabic-phrases.txt?raw";
+import digitalKhatt from "../licenses/digital-khatt-indopak.txt?raw";
 import ffmpeg from "../licenses/ffmpeg.txt?raw";
 import fonts from "../licenses/fonts.txt?raw";
 import hafs from "../licenses/kfgqpc-hafs.txt?raw";
 import naskh from "../licenses/kfgqpc-naskh.txt?raw";
+import kemenagQuran from "../licenses/kemenag-quran.txt?raw";
 import kumo from "../licenses/kumo.txt?raw";
 import misbah from "../licenses/lpmq-isep-misbah.txt?raw";
 import aligner from "../licenses/mfa-quran-hafs.txt?raw";
@@ -57,6 +59,16 @@ export const WORKS: Work[] = [
     text: tanzil,
   },
   {
+    name: "Mushaf Standar Indonesia (Kemenag RI)",
+    license: "© Kemenag RI",
+    about: {
+      id: "Teks Al-Qur’an dengan harakat IndoPak / Mushaf Standar Indonesia dari Lajnah Pentashihan Mushaf Al-Qur’an, Kementerian Agama RI (quran.kemenag.go.id), untuk pilihan teks IndoPak.",
+      en: "Qur’an text with IndoPak / Indonesian Standard Mushaf diacritics by the Lajnah Pentashihan Mushaf Al-Qur’an, Indonesian Ministry of Religious Affairs (quran.kemenag.go.id), used for the IndoPak text option.",
+    },
+    links: ["https://quran.kemenag.go.id"],
+    text: kemenagQuran,
+  },
+  {
     name: "mfa-quran-hafs",
     license: "Apache 2.0",
     about: {
@@ -105,6 +117,16 @@ export const WORKS: Work[] = [
     },
     links: ["https://lajnah.kemenag.go.id/unduhan"],
     text: misbah,
+  },
+  {
+    name: "DigitalKhatt IndoPak",
+    license: "OFL 1.1",
+    about: {
+      id: "Font Al-Qur’an gaya IndoPak dari DigitalKhatt (disponsori Tarteel AI / QUL), berdasarkan mushaf IndoPak 13 baris.",
+      en: "IndoPak Qur’an font by DigitalKhatt (sponsored by Tarteel AI / QUL), based on the 13-line IndoPak Mushaf.",
+    },
+    links: ["https://qul.tarteel.ai/resources/font/digital-khatt-indopak-font", "https://github.com/DigitalKhatt/indopakfont", "https://openfontlicense.org/"],
+    text: digitalKhatt,
   },
   {
     name: "Wikisource, hadith-api",
